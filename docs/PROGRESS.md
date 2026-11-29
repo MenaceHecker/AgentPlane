@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current phase: Phase 1 — P1-T1 merged through PR #14. P1-T2 onward and Phase 1 completion remain unapproved. Owner accepted the Phase 0 exit gate at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58` and approved the P1-T1 plan.
+Current phase: Phase 1 — P1-T1 merged; the P1-T2 Tenant controller plan is drafted and awaits owner approval. P1-T2 implementation, P1-T3 onward, and Phase 1 completion remain unapproved. Owner accepted the Phase 0 exit gate at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58` and approved the P1-T1 plan.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -17,7 +17,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P0-T4 | `phase-0/mockmodel` | MERGED | [PR #7](https://github.com/MenaceHecker/AgentPlane/pull/7) | 2026-11-26 |
 | P0-T5 | `phase-0/kind` | MERGED | [PR #8](https://github.com/MenaceHecker/AgentPlane/pull/8) | 2026-11-27 |
 | P1-T1 | `phase-1/scaffold` | MERGED | [PR #13](https://github.com/MenaceHecker/AgentPlane/pull/13), [PR #14](https://github.com/MenaceHecker/AgentPlane/pull/14) | 2026-11-28 |
-| P1-T2 | `phase-1/tenant-controller` | DRAFT | — | 2026-11-26 |
+| P1-T2 | `phase-1/tenant-controller` | DRAFT | — | 2026-11-29 |
 | P1-T3 | `phase-1/agent-controller` | DRAFT | — | 2026-11-26 |
 | P1-T4 | `phase-1/validation-webhook` | DRAFT | — | 2026-11-26 |
 | P1-T5 | `phase-1/controller-integration` | DRAFT | — | 2026-11-26 |
@@ -76,5 +76,7 @@ The local unstaged root-prompt deletion remains unrelated owner-managed workspac
 
 [P1-T1 plan](../agents/plans/P1-T1.md), [run report](../agents/runs/P1-T1.md): merged through [PR #14](https://github.com/MenaceHecker/AgentPlane/pull/14) at merge commit `cf246562456137708bd4577cba87cb3dfa4b91b7`; original scaffold PR #13 merged at `d737fdc95bb88dfeef123a253b2a767303fe2848`. PR #14 final-head CI run `46169573606` passed all eight jobs, including generated checks and envtest on Kubernetes 1.35.0 and 1.37.0; GitGuardian passed. The signed-int32 fix and raw-JSON boundary tests resolve the r1 major. The full Phase 0 batch, secret scans, and clean-clone procedure were not rerun for this narrow fix. R1 minor findings 2–4 remain deferred as documented in r2; PR #14's description records them. No reconciliation, cross-resource webhook (P1-T4), runtime status/events, quota or registry policy, leader election (P1-T7), or Phase 1 completion is claimed. P1-T2 to P1-T7 remain DRAFT and are not started.
 - [Phase 1 draft roadmap](../agents/plans/P1.md): P1-T1 through P1-T7 proposed, execution gated on owner-confirmed Phase 0 exit. Individual approved task plans still required.
+
+**P1-T2 plan draft:** [plan](../agents/plans/P1-T2.md) on `phase-1/tenant-controller`; Claude handoff prompt: [P1-T2-CLAUDE-PROMPT.md](../P1-T2-CLAUDE-PROMPT.md). The plan is DRAFT and implementation is not authorized. Owner approval must explicitly accept or revise the proposed namespace naming, ownership/conflict and finalizer semantics, ResourceQuota mapping, LimitRange maxima, and namespaced RBAC group/permissions. No product code or live cluster operation is part of this planning handoff.
 
 **P1-T1 review r1 fix — Codex r2 APPROVE and owner merge:** [review](../agents/reviews/P1-T1-r2.md). Commits `9a65805` and `b9bbfbe` implement the schema/test fix; `dd176e6`, `7325b4a`, and `5e225a7` record its results, review, and tracker. The fix was pushed and merged through PR #14 after all final-head CI jobs passed. R1 minors 2–4 remain deferred, with the PR description refreshed on #14. No other Phase 1 task or phase-completion approval is granted.
