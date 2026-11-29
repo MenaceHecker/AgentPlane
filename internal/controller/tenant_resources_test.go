@@ -1,10 +1,12 @@
 package controller
 
 import (
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
@@ -162,5 +164,78 @@ func TestApplyNetworkPolicyUndoesAnyAllowRuleOrNarrowing(t *testing.T) {
 		if len(p.Spec.Ingress) != 0 || len(p.Spec.Egress) != 0 || len(p.Spec.PolicyTypes) != 2 || len(p.Spec.PodSelector.MatchLabels) != 0 || p.Annotations["keep"] != "me" {
 			t.Errorf("%s: spec not restored or metadata lost: %+v", name, p)
 		}
+	}
+}
+
+func TestDesiredRoleIsReadOnlyOverTheAgreedKindsOnly(t *testing.T) {
+	r := DesiredRole(quotaTenant("4", "8Gi", 10))
+	if r.Name != ReadRoleName || r.Namespace != "team-a" || r.Labels[LabelTenantUID] != "uid-1" || r.Labels[LabelTenant] != "team-a" {
+		t.Errorf("metadata = %+v", r.ObjectMeta)
+	}
+	want := map[string]bool{
+		"/pods": true, "/services": true, "/events": true, "/resourcequotas": true, "/limitranges": true,
+		"networking.k8s.io/networkpolicies": true, "apps/deployments": true, "agentplane.io/agents": true,
+	}
+	got := map[string]bool{}
+	for _, rule := range r.Rules {
+		if len(rule.Verbs) != 3 || rule.Verbs[0] != "get" || rule.Verbs[1] != "list" || rule.Verbs[2] != "watch" {
+			t.Errorf("verbs = %v, want exactly get, list, watch", rule.Verbs)
+		}
+		if len(rule.ResourceNames) != 0 || len(rule.NonResourceURLs) != 0 {
+			t.Errorf("unexpected resourceNames or nonResourceURLs: %+v", rule)
+		}
+		for _, g := range rule.APIGroups {
+			for _, res := range rule.Resources {
+				if g == "*" || res == "*" || res == "secrets" || strings.Contains(res, "/") {
+					t.Errorf("forbidden grant %s/%s", g, res)
+				}
+				got[g+"/"+res] = true
+			}
+		}
+	}
+	for k := range want {
+		if !got[k] {
+			t.Errorf("missing %s", k)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("granted %v, want exactly %v", got, want)
+	}
+}
+
+func TestDesiredRoleBindingBindsOnlyTheTenantGroupToTheReadRole(t *testing.T) {
+	b := DesiredRoleBinding(quotaTenant("4", "8Gi", 10))
+	if b.Name != ReadRoleName || b.Namespace != "team-a" {
+		t.Errorf("metadata = %+v", b.ObjectMeta)
+	}
+	if b.RoleRef.Kind != "Role" || b.RoleRef.Name != ReadRoleName || b.RoleRef.APIGroup != "rbac.authorization.k8s.io" {
+		t.Errorf("roleRef = %+v (a namespaced Role, never a ClusterRole)", b.RoleRef)
+	}
+	if len(b.Subjects) != 1 || b.Subjects[0].Kind != "Group" || b.Subjects[0].Name != "agentplane.io:tenant:team-a" || b.Subjects[0].Namespace != "" {
+		t.Errorf("subjects = %+v, want the single group agentplane.io:tenant:team-a", b.Subjects)
+	}
+}
+
+func TestApplyRoleAndBindingRestoreOnlyTheirManagedFields(t *testing.T) {
+	tn := quotaTenant("4", "8Gi", 10)
+	role := DesiredRole(tn)
+	role.Annotations = map[string]string{"keep": "me"}
+	role.Rules = append(role.Rules, rbacv1.PolicyRule{APIGroups: []string{""}, Resources: []string{"secrets"}, Verbs: []string{"*"}})
+	if !applyRole(role, DesiredRole(tn)) || len(role.Rules) != 4 || role.Annotations["keep"] != "me" {
+		t.Errorf("a granted Secret rule must be undone and metadata kept: %+v", role)
+	}
+	if applyRole(DesiredRole(tn), DesiredRole(tn)) {
+		t.Error("an identical Role reported a change")
+	}
+	b := DesiredRoleBinding(tn)
+	b.Subjects = append(b.Subjects, rbacv1.Subject{Kind: "User", Name: "mallory"})
+	if !applyRoleBinding(b, DesiredRoleBinding(tn)) || len(b.Subjects) != 1 {
+		t.Errorf("an added subject must be removed: %+v", b.Subjects)
+	}
+	other := DesiredRoleBinding(tn)
+	other.RoleRef.Name = "cluster-admin"
+	other.RoleRef.Kind = "ClusterRole"
+	if !roleRefDiffers(other, DesiredRoleBinding(tn)) || roleRefDiffers(DesiredRoleBinding(tn), DesiredRoleBinding(tn)) {
+		t.Error("roleRefDiffers must report exactly a different roleRef")
 	}
 }
