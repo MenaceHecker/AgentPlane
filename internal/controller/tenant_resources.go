@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -19,6 +20,8 @@ import (
 const (
 	QuotaName      = "agentplane-tenant-quota"
 	LimitRangeName = "agentplane-tenant-limits"
+	// NetworkPolicyName is the default-deny policy.
+	NetworkPolicyName = "default-deny-all"
 )
 
 // steps lists the children applied after the namespace, in order.
@@ -29,6 +32,9 @@ func (r *TenantReconciler) steps(t *v1alpha1.Tenant) []step {
 		},
 		func(ctx context.Context) (outcome, bool) {
 			return ensure(ctx, r, t, "LimitRange", DesiredLimitRange(t), func() *corev1.LimitRange { return &corev1.LimitRange{} }, applyLimitRange)
+		},
+		func(ctx context.Context) (outcome, bool) {
+			return ensure(ctx, r, t, "NetworkPolicy", DesiredNetworkPolicy(t), func() *networkingv1.NetworkPolicy { return &networkingv1.NetworkPolicy{} }, applyNetworkPolicy)
 		},
 	}
 }
@@ -115,5 +121,29 @@ func applyLimitRange(existing, desired *corev1.LimitRange) bool {
 		return false
 	}
 	existing.Spec.Limits = desired.Spec.Limits
+	return true
+}
+
+// DesiredNetworkPolicy is the default-deny policy (ADR-008, decision 5): it selects every Pod in the
+// namespace, lists both policy types and has no allow rules, so a CNI that enforces NetworkPolicy
+// denies all ingress and egress. The object is only a declaration; kind's default network does not
+// enforce it, and nothing here claims that traffic is blocked. Gateway and DNS exceptions are later work.
+func DesiredNetworkPolicy(t *v1alpha1.Tenant) *networkingv1.NetworkPolicy {
+	return &networkingv1.NetworkPolicy{
+		ObjectMeta: childMeta(t, NetworkPolicyName),
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress},
+		},
+	}
+}
+
+// applyNetworkPolicy restores the whole spec of an owned policy and reports whether it differed. Any
+// allow rule, narrowed selector or dropped policy type is a change to undo.
+func applyNetworkPolicy(existing, desired *networkingv1.NetworkPolicy) bool {
+	if equality.Semantic.DeepEqual(existing.Spec, desired.Spec) {
+		return false
+	}
+	existing.Spec = desired.Spec
 	return true
 }

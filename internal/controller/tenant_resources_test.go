@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 
 	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
@@ -121,5 +122,45 @@ func TestApplyLimitRangeWritesOnlyWhenLimitsDiffer(t *testing.T) {
 	withMin.Spec.Limits[0].Min = corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")}
 	if !applyLimitRange(withMin, desired) {
 		t.Error("an added minimum is a change to undo")
+	}
+}
+
+func TestDesiredNetworkPolicyDeniesAllIngressAndEgressWithNoAllowRules(t *testing.T) {
+	np := DesiredNetworkPolicy(quotaTenant("4", "8Gi", 10))
+	if np.Name != NetworkPolicyName || np.Namespace != "team-a" || np.Labels[LabelTenantUID] != "uid-1" || np.Labels[LabelTenant] != "team-a" {
+		t.Errorf("metadata = %+v", np.ObjectMeta)
+	}
+	if len(np.Spec.PodSelector.MatchLabels) != 0 || len(np.Spec.PodSelector.MatchExpressions) != 0 {
+		t.Errorf("the selector must select every Pod (empty), got %+v", np.Spec.PodSelector)
+	}
+	if len(np.Spec.PolicyTypes) != 2 || np.Spec.PolicyTypes[0] != networkingv1.PolicyTypeIngress || np.Spec.PolicyTypes[1] != networkingv1.PolicyTypeEgress {
+		t.Errorf("policy types = %v, want [Ingress Egress]", np.Spec.PolicyTypes)
+	}
+	if len(np.Spec.Ingress) != 0 || len(np.Spec.Egress) != 0 {
+		t.Errorf("a default-deny policy has no allow rules, got ingress %v egress %v", np.Spec.Ingress, np.Spec.Egress)
+	}
+}
+
+func TestApplyNetworkPolicyUndoesAnyAllowRuleOrNarrowing(t *testing.T) {
+	desired := DesiredNetworkPolicy(quotaTenant("4", "8Gi", 10))
+	if applyNetworkPolicy(DesiredNetworkPolicy(quotaTenant("4", "8Gi", 10)), desired) {
+		t.Error("an identical policy reported a change")
+	}
+	for name, edit := range map[string]func(*networkingv1.NetworkPolicy){
+		"an ingress rule":       func(p *networkingv1.NetworkPolicy) { p.Spec.Ingress = []networkingv1.NetworkPolicyIngressRule{{}} },
+		"an egress rule":        func(p *networkingv1.NetworkPolicy) { p.Spec.Egress = []networkingv1.NetworkPolicyEgressRule{{}} },
+		"a narrowed selector":   func(p *networkingv1.NetworkPolicy) { p.Spec.PodSelector.MatchLabels = map[string]string{"a": "b"} },
+		"a dropped policy type": func(p *networkingv1.NetworkPolicy) { p.Spec.PolicyTypes = p.Spec.PolicyTypes[:1] },
+	} {
+		p := DesiredNetworkPolicy(quotaTenant("4", "8Gi", 10))
+		p.Annotations = map[string]string{"keep": "me"}
+		edit(p)
+		if !applyNetworkPolicy(p, desired) {
+			t.Errorf("%s must report a change", name)
+			continue
+		}
+		if len(p.Spec.Ingress) != 0 || len(p.Spec.Egress) != 0 || len(p.Spec.PolicyTypes) != 2 || len(p.Spec.PodSelector.MatchLabels) != 0 || p.Annotations["keep"] != "me" {
+			t.Errorf("%s: spec not restored or metadata lost: %+v", name, p)
+		}
 	}
 }
