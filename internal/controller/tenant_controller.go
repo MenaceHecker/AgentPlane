@@ -151,9 +151,6 @@ func (r *TenantReconciler) reconcileNormal(ctx context.Context, t *v1alpha1.Tena
 // done=true with the outcome when the pass must stop.
 type step func(ctx context.Context) (outcome, bool)
 
-// steps lists the children applied after the namespace, in order.
-func (r *TenantReconciler) steps(_ *v1alpha1.Tenant) []step { return nil }
-
 func conflict(kind, name string, what string) outcome {
 	msg := fmt.Sprintf("%s %q exists but is not owned by this Tenant (%s); it is left untouched", kind, name, what)
 	return outcome{reason: ReasonOwnershipConflict, message: msg, after: conflictRetryDelay}
@@ -237,7 +234,9 @@ func (r *TenantReconciler) builder(mgr ctrl.Manager) *ctrl.Builder {
 }
 
 // ownedKinds are the kinds the controller watches by ownership label.
-func ownedKinds() []client.Object { return []client.Object{&corev1.Namespace{}} }
+func ownedKinds() []client.Object {
+	return []client.Object{&corev1.Namespace{}, &corev1.ResourceQuota{}}
+}
 
 // tenantOf maps an owned object back to its Tenant by label. Objects without the label map to nothing.
 func tenantOf(_ context.Context, obj client.Object) []reconcile.Request {

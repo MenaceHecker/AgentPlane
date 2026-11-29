@@ -46,7 +46,14 @@ func (s *testSuite) typedClient(t *testing.T) client.WithWatch {
 // and the object, so no Terminating Tenant outlives the test.
 func (s *testSuite) tenantFixture(t *testing.T, c client.Client, name string) *v1alpha1.Tenant {
 	t.Helper()
-	requireCreated(t, s.createTenant(t, validTenant(name)))
+	return s.tenantFixtureFrom(t, c, validTenant(name))
+}
+
+// tenantFixtureFrom is tenantFixture for a caller-supplied (raw) Tenant object.
+func (s *testSuite) tenantFixtureFrom(t *testing.T, c client.Client, obj map[string]any) *v1alpha1.Tenant {
+	t.Helper()
+	name := obj["metadata"].(map[string]any)["name"].(string)
+	requireCreated(t, s.createTenant(t, obj))
 	t.Cleanup(func() {
 		s.do(t, http.MethodPatch, tenantsPath+"/"+name, "application/merge-patch+json", "application/json", []byte(`{"metadata":{"finalizers":null}}`))
 		s.delete(t, tenantsPath+"/"+name)
