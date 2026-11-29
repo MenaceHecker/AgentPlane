@@ -1,16 +1,41 @@
-# Controller and API development (P1-T1)
+# Controller and API development (P1-T1, P1-T2)
 
-This page covers the Kubernetes API scaffold: the generated Tenant and Agent CRDs, the schema
-admission tests, and the controller manager startup scaffold. Nothing here reconciles anything.
+This page covers the Kubernetes API scaffold (P1-T1: the generated Tenant and Agent CRDs, the schema
+admission tests, the manager startup scaffold) and the Tenant controller (P1-T2). Only Tenants are
+reconciled; there is no Agent controller.
+
+## Tenant controller (P1-T2)
+
+The policy is [ADR-008](adr/ADR-008-tenant-controller.md). For each Tenant the controller keeps, in a
+namespace named after the Tenant: the namespace itself, a ResourceQuota, a Pod-type LimitRange, a
+default-deny NetworkPolicy and a read-only Role and RoleBinding for the group
+`agentplane.io:tenant:<name>`. Everything it owns carries `agentplane.io/tenant=<name>` and
+`agentplane.io/tenant-uid=<UID>`; an object of the same name without both labels is foreign and is never
+changed, adopted or deleted (the Tenant reports `OwnershipConflict`).
+
+What this does not give you, stated plainly:
+- A NetworkPolicy is a declaration. It is enforced only by a CNI that implements it; kind's default
+  network does not, so no network isolation is claimed.
+- The LimitRange is a **per-Pod** ceiling (cpu and memory equal to the quota), not per container. A Pod
+  that sets no limits is refused by it, and an Agent that sets no resources will therefore not be
+  admitted once the Agent controller exists.
+- The Role is read-only and the group is only a name: nothing creates or authenticates its members.
+- Deleting a Tenant deletes its namespace and everything inside. The finalizer is released only once the
+  namespace is gone; if ownership cannot be proved it stays.
+- Drift is corrected through watches. The under-30-second drift target is measured in P1-T6, not here.
+- envtest has no namespace controller, so the deletion tests finish the namespace through its
+  `finalize` call; real namespace deletion is not exercised.
+- The manager needs RBAC to do this (including granting the Role's permissions). Manager RBAC and
+  deployment are not part of this task.
 
 ## What exists, and what does not
 
 | Exists (P1-T1) | Does not exist yet |
 | --- | --- |
-| `agentplane.io/v1alpha1` Go types with generated deepcopy code | Tenant or Agent reconciliation, finalizers, owned objects |
-| Generated CRDs `config/crd/bases/` (Tenant cluster-scoped, Agent namespaced, status subresource) | Real status, conditions or events (the schema only defines their shape) |
+| `agentplane.io/v1alpha1` Go types with generated deepcopy code | Agent reconciliation, any Agent-owned object (P1-T3) |
+| Generated CRDs `config/crd/bases/` (Tenant cluster-scoped, Agent namespaced, status subresource) | Agent status, conditions or events |
 | Schema admission: required fields, bounds, the sandbox enum, list-map conditions, printer columns | The cross-resource webhook (agent budget not above tenant budget, P1-T4), TLS or certificates |
-| A manager that starts, serves loopback health and metrics, and stops | Any controller, watch, RBAC role, leader election (P1-T7) or deployment |
+| A manager that starts, serves loopback health and metrics, runs the Tenant controller (P1-T2) and stops | An Agent controller, webhook, manager RBAC role, leader election (P1-T7) or deployment |
 
 Schema admission only checks the shape of an object. Compute quantities are checked to be
 quantity-shaped, not sensible: a negative CPU quantity or an empty `resources` object is accepted by
@@ -82,13 +107,14 @@ bin/manager --kubeconfig <path>      # or run in-cluster
 
 `bin/manager` never reads `$KUBECONFIG` or `~/.kube/config`: it needs an explicit `--kubeconfig`
 or an in-cluster configuration, so starting it by accident cannot reach whichever cluster your
-current context names. Do not point it at a cluster you care about: it installs nothing and
-reconciles nothing, but it is not a supported deployment.
+current context names. Do not point it at a cluster you care about: it now creates and deletes
+namespaces for Tenants it finds and is not a supported deployment.
 
 - Metrics (`--metrics-bind-address`, default `127.0.0.1:8082`, plain HTTP) and health
   (`--health-probe-bind-address`, default `127.0.0.1:8083`, `/healthz` and `/readyz`) accept only a
   loopback address; the two must differ. A port that is already in use fails the start.
 - `/readyz` reports that the manager and its cache have started. It says nothing about any Tenant
-  or Agent being reconciled, because nothing reconciles them.
+  or Agent having been reconciled; read the Tenant's `Ready` condition for that.
 - Leader election is off. It is enabled and tested with the deployed manager in P1-T7.
-- No webhook, certificate, Role, ClusterRole or Deployment is created by this scaffold.
+- No webhook, certificate, ClusterRole or Deployment is created by the manager; the Tenant controller
+  creates the namespaced objects listed above.

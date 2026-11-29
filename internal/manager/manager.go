@@ -151,7 +151,7 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating the manager: %w", err)
 	}
-	tenants := &controller.TenantReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader()}
+	tenants := &controller.TenantReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Recorder: mgr.GetEventRecorder("tenant-controller")}
 	if err := tenants.SetupWithManager(mgr); err != nil {
 		return nil, fmt.Errorf("registering the Tenant controller: %w", err)
 	}

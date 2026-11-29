@@ -232,14 +232,22 @@ func TestTenantNamesThatCannotBeNamespacesCreateNothing(t *testing.T) {
 		t.Run(name[:min(len(name), 20)], func(t *testing.T) {
 			defer guard(t)
 			s.tenantFixture(t, c, name)
-			rv := s.getTenant(t, c, name).ResourceVersion
 			res, err := reconcileOnce(t, &controller.TenantReconciler{Client: c}, name)
 			if err != nil || res.RequeueAfter != 0 {
 				t.Fatalf("an invalid name is a stable state, not an error to retry: %+v, %v", res, err)
 			}
 			got := s.getTenant(t, c, name)
-			if len(got.Finalizers) != 0 || got.ResourceVersion != rv {
-				t.Errorf("the Tenant was modified (finalizers %v, rv %s -> %s); nothing was created so nothing needs a finalizer", got.Finalizers, rv, got.ResourceVersion)
+			// Only the status may change (Ready=False, InvalidTenantName, from the status commit); nothing was
+			// created, so no finalizer, and the spec is untouched.
+			if len(got.Finalizers) != 0 || got.Generation != 1 {
+				t.Errorf("the Tenant was modified (finalizers %v, generation %d); nothing was created so nothing needs a finalizer", got.Finalizers, got.Generation)
+			}
+			if c := cond(t, got, v1alpha1.ConditionReady); c.Status != metav1.ConditionFalse || c.Reason != controller.ReasonInvalidTenantName {
+				t.Errorf("Ready = %s/%s, want False/InvalidTenantName", c.Status, c.Reason)
+			}
+			again := s.getTenant(t, c, name).ResourceVersion
+			if _, err := reconcileOnce(t, &controller.TenantReconciler{Client: c}, name); err != nil || s.getTenant(t, c, name).ResourceVersion != again {
+				t.Errorf("a repeated pass must write nothing (err %v)", err)
 			}
 			var list corev1.NamespaceList
 			if err := c.List(context.Background(), &list); err != nil {

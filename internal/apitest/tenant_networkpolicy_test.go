@@ -134,3 +134,11 @@ func TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName(t *te
 		})
 	}
 }
+
+// foreignNetworkPolicy is a NetworkPolicy with the controller's name that the controller does not own.
+func foreignNetworkPolicy(ns string, labels map[string]string) *networkingv1.NetworkPolicy {
+	return &networkingv1.NetworkPolicy{
+		ObjectMeta: metav1.ObjectMeta{Name: controller.NetworkPolicyName, Namespace: ns, Labels: labels, Annotations: map[string]string{"owner": "someone-else"}},
+		Spec:       networkingv1.NetworkPolicySpec{PodSelector: metav1.LabelSelector{}, PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress}},
+	}
+}

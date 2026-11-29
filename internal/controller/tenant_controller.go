@@ -29,6 +29,7 @@ import (
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -69,6 +70,8 @@ type TenantReconciler struct {
 	Client client.Client
 	// Reader does the reads that decide ownership. It must not be cache-backed. If nil, Client is used.
 	Reader client.Reader
+	// Recorder emits events on state changes. It may be nil (no events).
+	Recorder events.EventRecorder
 }
 
 func (r *TenantReconciler) reader() client.Reader {
@@ -99,11 +102,13 @@ func IsOwnedBy(obj metav1.Object, t *v1alpha1.Tenant) bool {
 
 // outcome is the result of one reconcile pass.
 type outcome struct {
-	ready   bool
-	reason  string
-	message string
-	err     error
-	after   time.Duration
+	ready bool
+	// released is set only by the pass that actually removed the finalizer.
+	released bool
+	reason   string
+	message  string
+	err      error
+	after    time.Duration
 }
 
 func failed(reason string, err error) outcome {
@@ -113,7 +118,10 @@ func failed(reason string, err error) outcome {
 // Reconcile implements reconcile.Reconciler.
 func (r *TenantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	var t v1alpha1.Tenant
-	if err := r.Client.Get(ctx, req.NamespacedName, &t); err != nil {
+	// The Tenant is read through the uncached reader: a stale cached copy (the watch event for our own
+	// status write can arrive late) would make a finished pass look unfinished and repeat its status
+	// write and event.
+	if err := r.reader().Get(ctx, req.NamespacedName, &t); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	var out outcome
@@ -123,7 +131,25 @@ func (r *TenantReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctr
 		out = r.reconcileNormal(ctx, &t)
 	}
 	logf.FromContext(ctx).V(1).Info("reconciled", "tenant", t.Name, "ready", out.ready, "reason", out.reason)
-	return ctrl.Result{RequeueAfter: out.after}, out.err
+	serr := r.report(ctx, &t, out)
+	if out.err != nil {
+		return ctrl.Result{}, out.err
+	}
+	if serr != nil {
+		return ctrl.Result{}, serr
+	}
+	if out.released {
+		r.event(&t, corev1.EventTypeNormal, ReasonCleanupComplete, "Cleanup", "the owned namespace is gone and the finalizer was released")
+	}
+	return ctrl.Result{RequeueAfter: out.after}, nil
+}
+
+// event records one event about the Tenant (events.k8s.io API). The note goes through "%s" so a message
+// containing a percent sign is never treated as a format string.
+func (r *TenantReconciler) event(t *v1alpha1.Tenant, typ, reason, action, msg string) {
+	if r.Recorder != nil {
+		r.Recorder.Eventf(t, nil, typ, reason, action, "%s", msg)
+	}
 }
 
 func (r *TenantReconciler) reconcileNormal(ctx context.Context, t *v1alpha1.Tenant) outcome {
@@ -256,7 +282,7 @@ func (r *TenantReconciler) releaseFinalizer(ctx context.Context, t *v1alpha1.Ten
 		}
 		return failed(ReasonReconcileError, fmt.Errorf("removing the finalizer: %w", err))
 	}
-	return outcome{reason: ReasonCleanupComplete}
+	return outcome{reason: ReasonCleanupComplete, released: true}
 }
 
 // SetupWithManager registers the reconciler. It watches Tenants and, through the ownership label,
