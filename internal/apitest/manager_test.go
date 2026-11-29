@@ -117,27 +117,31 @@ func TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly(t *testing.T) 
 	}
 }
 
-func TestManagerReconcilesNothingAndAddsNoLeaseOrOwnedObjects(t *testing.T) {
+// With the Tenant controller registered (P1-T2) a Tenant is reconciled (see
+// TestManagerReconcilesATenantIntoItsOwnedNamespaceThroughTheWatches). There is still no Agent
+// controller: an Agent alone must not be touched and must not create a namespace, and leader
+// election stays off.
+func TestManagerAgentAloneCreatesNoTenantNamespaceAndNoLease(t *testing.T) {
 	defer guard(t)
 	s := need(t)
 	opts := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
 	s.startManager(t, opts)
 	waitForStatus(t, opts.HealthAddr, "/readyz", http.StatusOK)
 
-	name := s.unique("tenant-untouched")
-	created := requireCreated(t, s.createTenant(t, validTenant(name)))
+	name := s.unique("agent-untouched")
+	created := requireCreated(t, s.createAgent(t, "default", validAgent(name)))
 	rv, _ := dig(created, "metadata", "resourceVersion")
 	time.Sleep(3 * time.Second) // long enough for any reconciler to have acted
 
-	got := decode(t, s.get(t, tenantsPath+"/"+name).Body)
+	got := decode(t, s.get(t, agentsPath("default")+"/"+name).Body)
 	if v, _ := dig(got, "metadata", "resourceVersion"); toString(v) != toString(rv) {
-		t.Errorf("the Tenant changed after creation (resourceVersion %v -> %v): something reconciled it", rv, v)
+		t.Errorf("the Agent changed after creation (resourceVersion %v -> %v): something reconciled it", rv, v)
 	}
 	if _, ok := dig(got, "status"); ok {
-		t.Errorf("a status appeared on the Tenant: %v", got["status"])
+		t.Errorf("a status appeared on the Agent: %v", got["status"])
 	}
 	if f, ok := dig(got, "metadata", "finalizers"); ok {
-		t.Errorf("finalizers appeared on the Tenant: %v", f)
+		t.Errorf("finalizers appeared on the Agent: %v", f)
 	}
 	// Leader election is off: no Lease other than the API server's own identity leases (those carry
 	// the apiserver.kubernetes.io/identity label and exist with or without a manager).
@@ -151,7 +155,13 @@ func TestManagerReconcilesNothingAndAddsNoLeaseOrOwnedObjects(t *testing.T) {
 		}
 	}
 	if r := s.get(t, "/api/v1/namespaces/"+name); r.Code != http.StatusNotFound {
-		t.Errorf("a namespace named after the Tenant exists (%d); nothing may create owned objects", r.Code)
+		t.Errorf("a namespace named after the Agent exists (%d); only a Tenant creates namespaces", r.Code)
+	}
+	if r := s.get(t, "/apis/apps/v1/namespaces/default/deployments"); r.Code == http.StatusOK {
+		d := decode(t, r.Body)
+		if items, _ := d["items"].([]any); len(items) != 0 {
+			t.Errorf("a Deployment exists although no Agent controller exists: %v", items)
+		}
 	}
 }
 

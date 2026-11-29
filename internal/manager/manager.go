@@ -1,14 +1,14 @@
 // Package manager builds the controller-runtime manager scaffold for the AgentPlane API (P1-T1).
 //
-// This is a startup scaffold only. It registers the core and agentplane.io/v1alpha1 types in the
-// scheme, serves loopback-only metrics and health endpoints, and runs until its context ends. It
-// adds NO controller, reconciler, watch, webhook, certificate, finalizer or owned object, and it
-// asks the API server for no RBAC beyond what the supplied rest.Config already has. Leader
-// election is off because nothing here needs a single active instance; P1-T7 turns it on and tests
-// it with a deployed manager.
+// It registers the core and agentplane.io/v1alpha1 types in the scheme, serves loopback-only
+// metrics and health endpoints, registers the Tenant controller (P1-T2) and runs until its context
+// ends. There is still no Agent controller, webhook or certificate, and the manager asks the API
+// server for no RBAC beyond what the supplied rest.Config already has (deployment manifests and
+// manager RBAC are later work). Leader election is off; P1-T7 turns it on and tests it with a
+// deployed manager.
 //
 // Readiness reports only that the manager process and its cache have started. It says nothing
-// about whether any Tenant or Agent was reconciled, because nothing reconciles them yet.
+// about whether any Tenant or Agent was reconciled.
 package manager
 
 import (
@@ -23,11 +23,16 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/config"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	agentplanev1alpha1 "github.com/MenaceHecker/AgentPlane/api/v1alpha1"
+	"github.com/MenaceHecker/AgentPlane/internal/controller"
 )
 
 const (
@@ -102,7 +107,8 @@ func NewScheme() (*runtime.Scheme, error) {
 }
 
 // New builds the manager for an explicitly supplied rest.Config. It never discovers a kubeconfig.
-// It validates the options first and registers only health and readiness checks.
+// It validates the options first, then registers the health and readiness checks and the Tenant
+// controller.
 func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	if cfg == nil {
 		return nil, errors.New("a rest.Config is required; the manager never discovers one")
@@ -115,8 +121,18 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 		return nil, err
 	}
 	shutdown := ShutdownTimeout
+	// The kinds the Tenant controller owns are cached only when they carry the tenant label. The
+	// controller's ownership decisions read through the uncached API reader, never this cache.
+	byObject := map[client.Object]cache.ByObject{}
+	for _, obj := range controller.OwnedCacheObjects() {
+		byObject[obj] = cache.ByObject{Label: controller.CacheSelector()}
+	}
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
-		Scheme:                  scheme,
+		Scheme: scheme,
+		Cache:  cache.Options{ByObject: byObject},
+		// controller-runtime rejects a second controller with the same name in one process. A process
+		// builds one manager; the tests build many, so name validation is skipped.
+		Controller:              config.Controller{SkipNameValidation: ptr.To(true)},
 		Metrics:                 metricsserver.Options{BindAddress: opts.MetricsAddr},
 		HealthProbeBindAddress:  opts.HealthAddr,
 		LeaderElection:          false,
@@ -124,6 +140,10 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	})
 	if err != nil {
 		return nil, fmt.Errorf("creating the manager: %w", err)
+	}
+	tenants := &controller.TenantReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader()}
+	if err := tenants.SetupWithManager(mgr); err != nil {
+		return nil, fmt.Errorf("registering the Tenant controller: %w", err)
 	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return nil, fmt.Errorf("adding the health check: %w", err)

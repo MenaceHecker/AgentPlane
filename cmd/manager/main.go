@@ -1,5 +1,6 @@
-// Command manager is the AgentPlane controller manager scaffold (P1-T1). It starts a
-// controller-runtime manager with loopback-only metrics and health endpoints and no controllers.
+// Command manager is the AgentPlane controller manager. It starts a controller-runtime manager
+// with loopback-only metrics and health endpoints and the Tenant controller (P1-T2); there is no
+// Agent controller yet.
 //
 // It never discovers a kubeconfig on its own: it needs an explicit --kubeconfig path, or it runs
 // in-cluster. $KUBECONFIG and ~/.kube/config are not read, so starting it by accident cannot reach
