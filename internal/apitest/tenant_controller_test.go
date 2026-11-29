@@ -296,6 +296,17 @@ func TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace(t *testing.T) {
 			if after.ResourceVersion != before.ResourceVersion || after.Annotations["owner"] != "someone-else" {
 				t.Errorf("case %d: the foreign namespace was modified: %+v -> %+v", i, before.ObjectMeta, after.ObjectMeta)
 			}
+			// Decision 7: an initial foreign collision gets no finalizer, so the Tenant can still be deleted.
+			if got := s.getTenant(t, c, name); len(got.Finalizers) != 0 {
+				t.Errorf("a Tenant that conflicts with a foreign namespace must not get a finalizer: %v", got.Finalizers)
+			}
+			s.delete(t, tenantsPath+"/"+name)
+			if r := s.get(t, tenantsPath+"/"+name); r.Code != http.StatusNotFound {
+				t.Errorf("the conflicting Tenant could not be deleted (%d)", r.Code)
+			}
+			if got := mustNamespace(t, c, name); !got.DeletionTimestamp.IsZero() {
+				t.Error("deleting the conflicting Tenant deleted the foreign namespace")
+			}
 			if len(after.Labels) != len(before.Labels) || after.Labels[controller.LabelTenant] != before.Labels[controller.LabelTenant] || after.Labels[controller.LabelTenantUID] != before.Labels[controller.LabelTenantUID] {
 				t.Errorf("the foreign namespace's labels changed (adopted?): %v -> %v", before.Labels, after.Labels)
 			}
@@ -484,7 +495,7 @@ func TestTenantReconcilerKeepsStateSafeWhenTheAPIFails(t *testing.T) {
 
 func (s *testSuite) runManager(t *testing.T) {
 	t.Helper()
-	opts := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
+	opts := testManagerOptions(t)
 	s.startManager(t, opts)
 	waitForStatus(t, opts.HealthAddr, "/readyz", http.StatusOK)
 }
@@ -533,5 +544,133 @@ func TestManagerLeavesAForeignNamespaceAlone(t *testing.T) {
 	ns := mustNamespace(t, c, name)
 	if ns.ResourceVersion != rv || ns.Labels[controller.LabelTenant] != "" {
 		t.Errorf("the manager changed a foreign namespace: %+v", ns.ObjectMeta)
+	}
+}
+
+func (s *testSuite) addTenantFinalizer(t *testing.T, name string) {
+	t.Helper()
+	s.patchTenantSpec(t, name, `{"metadata":{"finalizers":["`+controller.Finalizer+`"]}}`)
+}
+
+func TestTenantPreflightAddsTheFinalizerForAnAlreadyOwnedNamespaceBeforeChildren(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	c := s.typedClient(t)
+	name := s.unique("tc-pre-owned")
+	tn := s.tenantFixture(t, c, name)
+	owned := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: name, Labels: controller.Labels(tn)}}
+	if err := c.Create(context.Background(), owned); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, &controller.TenantReconciler{Client: c}, name)
+	if got := s.getTenant(t, c, name); len(got.Finalizers) != 1 {
+		t.Errorf("an owned namespace needs the finalizer before children: %v", got.Finalizers)
+	}
+	mustQuota(t, c, name)
+}
+
+func TestTenantPreflightReadFailureAddsNoFinalizerAndCreatesNothing(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	base := s.typedClient(t)
+	name := s.unique("tc-pre-err")
+	s.tenantFixture(t, base, name)
+	boom := errors.New("injected API failure")
+	c := interceptor.NewClient(base, interceptor.Funcs{Get: func(ctx context.Context, w client.WithWatch, k client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+		if _, ok := o.(*corev1.Namespace); ok {
+			return boom
+		}
+		return w.Get(ctx, k, o, opts...)
+	}})
+	if _, err := reconcileOnce(t, &controller.TenantReconciler{Client: c}, name); !errors.Is(err, boom) {
+		t.Fatalf("want the injected error, got %v", err)
+	}
+	if got := s.getTenant(t, base, name); len(got.Finalizers) != 0 {
+		t.Errorf("an unreadable namespace must not lead to a finalizer: %v", got.Finalizers)
+	}
+	requireNoNamespace(t, base, name)
+}
+
+// racingCreate makes the namespace create lose a race: a foreign namespace appears just before the
+// controller's own create, which then fails with the real AlreadyExists from the API server.
+func racingCreate(t *testing.T, base client.WithWatch, name string) client.WithWatch {
+	return interceptor.NewClient(base, interceptor.Funcs{Create: func(ctx context.Context, w client.WithWatch, o client.Object, opts ...client.CreateOption) error {
+		if ns, ok := o.(*corev1.Namespace); ok && ns.Name == name {
+			foreignNamespace(t, w, name, nil)
+		}
+		return w.Create(ctx, o, opts...)
+	}})
+}
+
+func TestTenantLosingTheNamespaceCreateRaceTakesBackAFinalizerItJustAdded(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	base := s.typedClient(t)
+	name := s.unique("tc-race-new")
+	s.tenantFixture(t, base, name)
+
+	res, err := reconcileOnce(t, &controller.TenantReconciler{Client: racingCreate(t, base, name)}, name)
+	if err != nil || res.RequeueAfter == 0 {
+		t.Fatalf("a lost race is a reported conflict, got %+v, %v", res, err)
+	}
+	if got := s.getTenant(t, base, name); len(got.Finalizers) != 0 {
+		t.Errorf("the finalizer added in this very pass must be taken back: %v", got.Finalizers)
+	}
+	ns := mustNamespace(t, base, name)
+	if ns.Annotations["owner"] != "someone-else" || ns.Labels[controller.LabelTenant] != "" {
+		t.Errorf("the foreign namespace was changed: %+v", ns.ObjectMeta)
+	}
+}
+
+func TestTenantLosingTheNamespaceCreateRaceKeepsAFinalizerThatAlreadyExisted(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	base := s.typedClient(t)
+	name := s.unique("tc-race-old")
+	s.tenantFixture(t, base, name)
+	s.addTenantFinalizer(t, name) // ownership was established earlier
+
+	res, err := reconcileOnce(t, &controller.TenantReconciler{Client: racingCreate(t, base, name)}, name)
+	if err != nil || res.RequeueAfter == 0 {
+		t.Fatalf("a lost race is a reported conflict, got %+v, %v", res, err)
+	}
+	if got := s.getTenant(t, base, name); len(got.Finalizers) != 1 {
+		t.Errorf("a finalizer that existed before the pass must be kept: %v", got.Finalizers)
+	}
+	if mustNamespace(t, base, name).Annotations["owner"] != "someone-else" {
+		t.Error("the foreign namespace was changed")
+	}
+}
+
+func TestTenantFinalizerReleaseFailureKeepsTheFinalizerAndIsRetried(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	base := s.typedClient(t)
+	name := s.unique("tc-err-release")
+	s.tenantFixture(t, base, name)
+	mustReconcile(t, &controller.TenantReconciler{Client: base}, name)
+	s.delete(t, tenantsPath+"/"+name)
+	mustReconcile(t, &controller.TenantReconciler{Client: base}, name) // starts namespace deletion
+	s.finishNamespace(t, name)                                         // namespace is now NotFound
+
+	boom := errors.New("injected API failure")
+	fail := true
+	c := interceptor.NewClient(base, interceptor.Funcs{Patch: func(ctx context.Context, w client.WithWatch, o client.Object, p client.Patch, opts ...client.PatchOption) error {
+		if _, ok := o.(*v1alpha1.Tenant); ok && fail {
+			return boom
+		}
+		return w.Patch(ctx, o, p, opts...)
+	}})
+	r := &controller.TenantReconciler{Client: c}
+	if _, err := reconcileOnce(t, r, name); !errors.Is(err, boom) {
+		t.Fatalf("want the injected error returned for retry, got %v", err)
+	}
+	if got := s.getTenant(t, base, name); len(got.Finalizers) != 1 {
+		t.Fatalf("a failed release must keep the finalizer: %v", got.Finalizers)
+	}
+	fail = false
+	mustReconcile(t, r, name)
+	if r := s.get(t, tenantsPath+"/"+name); r.Code != http.StatusNotFound {
+		t.Fatalf("the retry must release the Tenant, got %d", r.Code)
 	}
 }

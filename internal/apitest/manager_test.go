@@ -63,6 +63,18 @@ func (s *testSuite) startManager(t *testing.T, opts manager.Options) (cancel fun
 	return cancel
 }
 
+// testManagerOptions are loopback endpoints plus the test-only switch that lets the suite build many
+// managers in one process (see manager.Options.SkipControllerNameValidation).
+func testManagerOptions(t *testing.T) manager.Options {
+	t.Helper()
+	return withSkip(manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)})
+}
+
+func withSkip(o manager.Options) manager.Options {
+	o.SkipControllerNameValidation = true
+	return o
+}
+
 func httpGetStatus(addr, path string) (int, error) {
 	c := &http.Client{Timeout: 2 * time.Second}
 	resp, err := c.Get("http://" + addr + path)
@@ -99,7 +111,7 @@ func errString(err error) string {
 func TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly(t *testing.T) {
 	defer guard(t)
 	s := need(t)
-	opts := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
+	opts := testManagerOptions(t)
 	cancel := s.startManager(t, opts)
 
 	waitForStatus(t, opts.HealthAddr, "/healthz", http.StatusOK)
@@ -124,7 +136,7 @@ func TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly(t *testing.T) 
 func TestManagerAgentAloneCreatesNoTenantNamespaceAndNoLease(t *testing.T) {
 	defer guard(t)
 	s := need(t)
-	opts := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
+	opts := testManagerOptions(t)
 	s.startManager(t, opts)
 	waitForStatus(t, opts.HealthAddr, "/readyz", http.StatusOK)
 
@@ -178,7 +190,7 @@ func TestManagerFailsWhenAnEndpointPortIsAlreadyInUse(t *testing.T) {
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		done <- manager.Run(ctx, s.cfg, manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: busy.Addr().String()})
+		done <- manager.Run(ctx, s.cfg, withSkip(manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: busy.Addr().String()}))
 	}()
 	select {
 	case err := <-done:
@@ -210,7 +222,7 @@ func TestManagerRefusesBadAddressesWithoutStarting(t *testing.T) {
 func TestManagerSchemeRecognizesTheServedCRDKinds(t *testing.T) {
 	defer guard(t)
 	s := need(t)
-	mgr, err := manager.New(s.cfg, manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)})
+	mgr, err := manager.New(s.cfg, testManagerOptions(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,5 +240,24 @@ func mustObject(kind string) runtime.Object {
 		return &v1alpha1.Tenant{}
 	default:
 		return &v1alpha1.Agent{}
+	}
+}
+
+// Production keeps controller-runtime's duplicate-name check: without the test-only switch, a second
+// manager in the same process cannot register another "tenant" controller. (If an earlier run in this
+// process already registered the name, the first call fails too; either way the second must fail.)
+func TestManagerKeepsControllerNameValidationUnlessAskedOtherwise(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	plain := func() manager.Options {
+		return manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
+	}
+	_, _ = manager.New(s.cfg, plain())
+	if _, err := manager.New(s.cfg, plain()); err == nil {
+		t.Fatal("a second manager registered a duplicate controller name; production name validation is off")
+	}
+	// The explicit test-only switch still works.
+	if _, err := manager.New(s.cfg, testManagerOptions(t)); err != nil {
+		t.Fatalf("with the switch set, building another manager must work: %v", err)
 	}
 }

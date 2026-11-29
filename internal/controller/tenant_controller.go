@@ -129,13 +129,6 @@ func (r *TenantReconciler) reconcileNormal(ctx context.Context, t *v1alpha1.Tena
 		// Nothing is created, so no finalizer is added either.
 		return outcome{reason: ReasonInvalidTenantName, message: err.Error()}
 	}
-	if !controllerutil.ContainsFinalizer(t, Finalizer) {
-		base := t.DeepCopy()
-		controllerutil.AddFinalizer(t, Finalizer)
-		if err := r.Client.Patch(ctx, t, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
-			return failed(ReasonReconcileError, fmt.Errorf("adding the finalizer: %w", err))
-		}
-	}
 	if out, done := r.ensureNamespace(ctx, t); done {
 		return out
 	}
@@ -156,23 +149,70 @@ func conflict(kind, name string, what string) outcome {
 	return outcome{reason: ReasonOwnershipConflict, message: msg, after: conflictRetryDelay}
 }
 
-// ensureNamespace creates the Tenant's namespace if it is absent and checks ownership if present.
+// setFinalizer adds or removes the cleanup finalizer with an optimistic-lock patch, so it can never
+// overwrite another controller's finalizer.
+func (r *TenantReconciler) setFinalizer(ctx context.Context, t *v1alpha1.Tenant, add bool) error {
+	base := t.DeepCopy()
+	if add {
+		controllerutil.AddFinalizer(t, Finalizer)
+	} else {
+		controllerutil.RemoveFinalizer(t, Finalizer)
+	}
+	return r.Client.Patch(ctx, t, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{}))
+}
+
+// ensureNamespace applies the namespace preflight of ADR-008 decision 7. The namespace is read
+// through the uncached reader first:
+//   - foreign: report the conflict and add NO finalizer (an existing finalizer is kept, because it
+//     means ownership was established earlier and only an operator can resolve a replacement);
+//   - absent: add the finalizer, then create the namespace; if creation loses a race to a foreign
+//     namespace, take back a finalizer this very pass added (nothing was created), or keep one that
+//     already existed;
+//   - owned: add the finalizer before any child is reconciled.
+//
 // It returns done=true with the outcome when the pass must stop.
 func (r *TenantReconciler) ensureNamespace(ctx context.Context, t *v1alpha1.Tenant) (outcome, bool) {
 	var ns corev1.Namespace
 	err := r.reader().Get(ctx, types.NamespacedName{Name: t.Name}, &ns)
 	switch {
 	case apierrors.IsNotFound(err):
+		added := false
+		if !controllerutil.ContainsFinalizer(t, Finalizer) {
+			if err := r.setFinalizer(ctx, t, true); err != nil {
+				return failed(ReasonReconcileError, fmt.Errorf("adding the finalizer: %w", err)), true
+			}
+			added = true
+		}
 		ns = corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: t.Name, Labels: Labels(t)}}
-		if err := r.Client.Create(ctx, &ns); err != nil {
+		err := r.Client.Create(ctx, &ns)
+		if err == nil {
+			return outcome{}, false
+		}
+		if !apierrors.IsAlreadyExists(err) {
 			return failed(ReasonReconcileError, fmt.Errorf("creating namespace %q: %w", t.Name, err)), true
 		}
-		return outcome{}, false
+		// Lost a race: look again before deciding anything.
+		ns = corev1.Namespace{}
+		if err := r.reader().Get(ctx, types.NamespacedName{Name: t.Name}, &ns); err != nil {
+			return failed(ReasonReconcileError, fmt.Errorf("reading namespace %q after a create conflict: %w", t.Name, err)), true
+		}
+		if !IsOwnedBy(&ns, t) {
+			if added {
+				if err := r.setFinalizer(ctx, t, false); err != nil {
+					return failed(ReasonReconcileError, fmt.Errorf("removing the finalizer added before the lost create race: %w", err)), true
+				}
+			}
+			return conflict("namespace", t.Name, "its "+LabelTenant+" and "+LabelTenantUID+" labels do not match"), true
+		}
 	case err != nil:
 		return failed(ReasonReconcileError, fmt.Errorf("reading namespace %q: %w", t.Name, err)), true
-	}
-	if !IsOwnedBy(&ns, t) {
+	case !IsOwnedBy(&ns, t):
 		return conflict("namespace", t.Name, "its "+LabelTenant+" and "+LabelTenantUID+" labels do not match"), true
+	}
+	if !controllerutil.ContainsFinalizer(t, Finalizer) {
+		if err := r.setFinalizer(ctx, t, true); err != nil {
+			return failed(ReasonReconcileError, fmt.Errorf("adding the finalizer: %w", err)), true
+		}
 	}
 	if !ns.DeletionTimestamp.IsZero() {
 		return outcome{reason: ReasonCleanupInProgress, message: fmt.Sprintf("namespace %q is terminating; nothing is applied until it is gone", t.Name), after: retryDelay}, true
@@ -208,9 +248,7 @@ func (r *TenantReconciler) reconcileDelete(ctx context.Context, t *v1alpha1.Tena
 }
 
 func (r *TenantReconciler) releaseFinalizer(ctx context.Context, t *v1alpha1.Tenant) outcome {
-	base := t.DeepCopy()
-	controllerutil.RemoveFinalizer(t, Finalizer)
-	if err := r.Client.Patch(ctx, t, client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})); err != nil {
+	if err := r.setFinalizer(ctx, t, false); err != nil {
 		if apierrors.IsNotFound(err) {
 			return outcome{reason: ReasonCleanupComplete}
 		}

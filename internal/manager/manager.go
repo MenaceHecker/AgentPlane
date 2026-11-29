@@ -53,6 +53,18 @@ type Options struct {
 	MetricsAddr string
 	// HealthAddr is the host:port of the /healthz and /readyz endpoints (loopback only).
 	HealthAddr string
+	// SkipControllerNameValidation turns off controller-runtime's per-process check that controller
+	// names are unique. It exists only because the test suite builds many managers in one process;
+	// the manager command never sets it, so production keeps the check.
+	SkipControllerNameValidation bool
+}
+
+// skipNameValidation is nil (controller-runtime's default, validation on) unless explicitly asked.
+func skipNameValidation(o Options) *bool {
+	if !o.SkipControllerNameValidation {
+		return nil
+	}
+	return ptr.To(true)
 }
 
 // DefaultOptions returns the loopback defaults.
@@ -128,11 +140,9 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 		byObject[obj] = cache.ByObject{Label: controller.CacheSelector()}
 	}
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
-		Scheme: scheme,
-		Cache:  cache.Options{ByObject: byObject},
-		// controller-runtime rejects a second controller with the same name in one process. A process
-		// builds one manager; the tests build many, so name validation is skipped.
-		Controller:              config.Controller{SkipNameValidation: ptr.To(true)},
+		Scheme:                  scheme,
+		Cache:                   cache.Options{ByObject: byObject},
+		Controller:              config.Controller{SkipNameValidation: skipNameValidation(opts)},
 		Metrics:                 metricsserver.Options{BindAddress: opts.MetricsAddr},
 		HealthProbeBindAddress:  opts.HealthAddr,
 		LeaderElection:          false,
