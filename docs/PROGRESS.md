@@ -17,7 +17,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P0-T4 | `phase-0/mockmodel` | MERGED | [PR #7](https://github.com/MenaceHecker/AgentPlane/pull/7) | 2026-11-26 |
 | P0-T5 | `phase-0/kind` | MERGED | [PR #8](https://github.com/MenaceHecker/AgentPlane/pull/8) | 2026-11-27 |
 | P1-T1 | `phase-1/scaffold` | MERGED | [PR #13](https://github.com/MenaceHecker/AgentPlane/pull/13), [PR #14](https://github.com/MenaceHecker/AgentPlane/pull/14) | 2026-11-28 |
-| P1-T2 | `phase-1/tenant-controller` | PLANNED | — | 2026-11-29 |
+| P1-T2 | `phase-1/tenant-controller` | IN_PROGRESS (BLOCKED, needs plan revision) | — | 2026-11-29 |
 | P1-T3 | `phase-1/agent-controller` | DRAFT | — | 2026-11-26 |
 | P1-T4 | `phase-1/validation-webhook` | DRAFT | — | 2026-11-26 |
 | P1-T5 | `phase-1/controller-integration` | DRAFT | — | 2026-11-26 |
@@ -80,3 +80,5 @@ The local unstaged root-prompt deletion remains unrelated owner-managed workspac
 **P1-T2 plan approved:** [plan](../agents/plans/P1-T2.md) on `phase-1/tenant-controller`; Claude handoff prompt: [P1-T2-CLAUDE-PROMPT.md](../P1-T2-CLAUDE-PROMPT.md). The owner approved the plan and its proposed namespace naming, ownership/conflict and finalizer semantics, ResourceQuota mapping, LimitRange maxima, and namespaced RBAC group/permissions on 2026-11-29. Claude may implement P1-T2 within this scope. No product code or live cluster operation has been performed in this planning handoff; P1-T3 onward and Phase 1 completion remain unapproved.
 
 **P1-T1 review r1 fix — Codex r2 APPROVE and owner merge:** [review](../agents/reviews/P1-T1-r2.md). Commits `9a65805` and `b9bbfbe` implement the schema/test fix; `dd176e6`, `7325b4a`, and `5e225a7` record its results, review, and tracker. The fix was pushed and merged through PR #14 after all final-head CI jobs passed. R1 minors 2–4 remain deferred, with the PR description refreshed on #14. No other Phase 1 task or phase-completion approval is granted.
+
+**P1-T2 blocked (executor, 2026-11-29):** commits 1 to 3 are done on `phase-1/tenant-controller` (`cbb0402` ADR-008, `83063c5` namespace reconcile, `fb97696` ResourceQuota). Commit 4 stopped: on both pinned API servers a Container LimitRange with only `max` is stored with `default` and `defaultRequest` equal to `max`, which contradicts decision 4's "no defaults" and would give unconfigured containers a request equal to the whole Tenant quota. Needs a Codex plan revision and an owner choice; details and raw evidence in [the partial run report](../agents/runs/P1-T2.md). No acceptance run, push or PR yet; not READY_FOR_REVIEW. P1-T3 onward remain unapproved.
