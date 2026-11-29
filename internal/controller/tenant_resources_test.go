@@ -83,3 +83,43 @@ func TestApplyQuotaWritesOnlyWhenHardDiffersAndOnlyReplacesHard(t *testing.T) {
 		t.Errorf("only spec.hard may be replaced: cpu %s, annotations %v, labels %v", cpu.String(), drift.Annotations, drift.Labels)
 	}
 }
+
+func TestDesiredLimitRangeIsOnePodItemWithOnlyMaxCPUAndMemory(t *testing.T) {
+	lr := DesiredLimitRange(quotaTenant("2500m", "1536Mi", 7))
+	if lr.Name != LimitRangeName || lr.Namespace != "team-a" || lr.Labels[LabelTenantUID] != "uid-1" || lr.Labels[LabelTenant] != "team-a" {
+		t.Errorf("metadata = %+v", lr.ObjectMeta)
+	}
+	if len(lr.Spec.Limits) != 1 {
+		t.Fatalf("want exactly one limit item, got %d", len(lr.Spec.Limits))
+	}
+	it := lr.Spec.Limits[0]
+	if it.Type != corev1.LimitTypePod {
+		t.Errorf("type = %s, want Pod: a Container item would be defaulted by the API server", it.Type)
+	}
+	if len(it.Max) != 2 || it.Max.Cpu().String() != "2500m" || it.Max.Memory().String() != "1536Mi" {
+		t.Errorf("max = %v, want cpu 2500m and memory 1536Mi only", it.Max)
+	}
+	if len(it.Default) != 0 || len(it.DefaultRequest) != 0 || len(it.Min) != 0 || len(it.MaxLimitRequestRatio) != 0 {
+		t.Errorf("unplanned policy present: default %v defaultRequest %v min %v ratio %v", it.Default, it.DefaultRequest, it.Min, it.MaxLimitRequestRatio)
+	}
+}
+
+func TestApplyLimitRangeWritesOnlyWhenLimitsDiffer(t *testing.T) {
+	desired := DesiredLimitRange(quotaTenant("4", "8Gi", 10))
+	if applyLimitRange(DesiredLimitRange(quotaTenant("4000m", "8192Mi", 10)), desired) {
+		t.Error("equal quantities written differently reported a change")
+	}
+	drift := DesiredLimitRange(quotaTenant("5", "8Gi", 10))
+	drift.Annotations = map[string]string{"keep": "me"}
+	if !applyLimitRange(drift, desired) {
+		t.Fatal("a different max must report a change")
+	}
+	if drift.Spec.Limits[0].Max.Cpu().String() != "4" || drift.Annotations["keep"] != "me" {
+		t.Errorf("limits not restored or metadata lost: %+v", drift)
+	}
+	withMin := DesiredLimitRange(quotaTenant("4", "8Gi", 10))
+	withMin.Spec.Limits[0].Min = corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")}
+	if !applyLimitRange(withMin, desired) {
+		t.Error("an added minimum is a change to undo")
+	}
+}

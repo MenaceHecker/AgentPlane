@@ -273,7 +273,7 @@ func (r *TenantReconciler) builder(mgr ctrl.Manager) *ctrl.Builder {
 
 // ownedKinds are the kinds the controller watches by ownership label.
 func ownedKinds() []client.Object {
-	return []client.Object{&corev1.Namespace{}, &corev1.ResourceQuota{}}
+	return []client.Object{&corev1.Namespace{}, &corev1.ResourceQuota{}, &corev1.LimitRange{}}
 }
 
 // tenantOf maps an owned object back to its Tenant by label. Objects without the label map to nothing.

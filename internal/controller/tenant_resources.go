@@ -17,7 +17,8 @@ import (
 // Fixed names of the owned children. Because the names are fixed, a same-name object that is not
 // ours is a conflict, never something to adopt.
 const (
-	QuotaName = "agentplane-tenant-quota"
+	QuotaName      = "agentplane-tenant-quota"
+	LimitRangeName = "agentplane-tenant-limits"
 )
 
 // steps lists the children applied after the namespace, in order.
@@ -25,6 +26,9 @@ func (r *TenantReconciler) steps(t *v1alpha1.Tenant) []step {
 	return []step{
 		func(ctx context.Context) (outcome, bool) {
 			return ensure(ctx, r, t, "ResourceQuota", DesiredQuota(t), func() *corev1.ResourceQuota { return &corev1.ResourceQuota{} }, applyQuota)
+		},
+		func(ctx context.Context) (outcome, bool) {
+			return ensure(ctx, r, t, "LimitRange", DesiredLimitRange(t), func() *corev1.LimitRange { return &corev1.LimitRange{} }, applyLimitRange)
 		},
 	}
 }
@@ -84,5 +88,32 @@ func applyQuota(existing, desired *corev1.ResourceQuota) bool {
 		return false
 	}
 	existing.Spec.Hard = desired.Spec.Hard
+	return true
+}
+
+// DesiredLimitRange is the LimitRange for a Tenant (ADR-008, decision 4, revised): one `Pod` item
+// whose max cpu and memory equal the Tenant quota. This is a per-Pod ceiling, not a per-container
+// one. A Container item is not used because the API server defaults its default and defaultRequest
+// to max (verified on Kubernetes 1.35.0 and 1.37.0); the API server does not default a Pod item, so
+// no request or limit defaults exist.
+func DesiredLimitRange(t *v1alpha1.Tenant) *corev1.LimitRange {
+	q := t.Spec.Quota
+	return &corev1.LimitRange{
+		ObjectMeta: childMeta(t, LimitRangeName),
+		Spec: corev1.LimitRangeSpec{Limits: []corev1.LimitRangeItem{{
+			Type: corev1.LimitTypePod,
+			Max:  corev1.ResourceList{corev1.ResourceCPU: q.CPU.DeepCopy(), corev1.ResourceMemory: q.Memory.DeepCopy()},
+		}}},
+	}
+}
+
+// applyLimitRange copies the desired limits onto an owned LimitRange and reports whether they
+// differed. The whole item list is the controller's: for a Pod item the API server adds no fields,
+// so anything beyond type and max (a min, a default, another item) is a change to undo.
+func applyLimitRange(existing, desired *corev1.LimitRange) bool {
+	if equality.Semantic.DeepEqual(existing.Spec.Limits, desired.Spec.Limits) {
+		return false
+	}
+	existing.Spec.Limits = desired.Spec.Limits
 	return true
 }
