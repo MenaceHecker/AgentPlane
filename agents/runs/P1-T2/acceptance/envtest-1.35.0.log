@@ -1,0 +1,364 @@
+test-envtest: Kubernetes 1.35.0 assets at <tmp>/agentplane-p1t2-final.R58Rcu/repo/bin/envtest-assets/k8s/1.35.0-darwin-arm64 (kube-apiserver and etcd match the pinned official SHA-512)
+=== RUN   TestAgentCRDIsStructuralNamespacedAndEstablished
+--- PASS: TestAgentCRDIsStructuralNamespacedAndEstablished (0.00s)
+=== RUN   TestAgentValidObjectIsAcceptedAndStoredExactly
+--- PASS: TestAgentValidObjectIsAcceptedAndStoredExactly (2.01s)
+=== RUN   TestAgentReplicasAbsentStaysAbsentAndExplicitZeroIsKept
+--- PASS: TestAgentReplicasAbsentStaysAbsentAndExplicitZeroIsKept (0.01s)
+=== RUN   TestAgentToolsAndSandboxClassAreOptional
+--- PASS: TestAgentToolsAndSandboxClassAreOptional (0.01s)
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.image
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.model
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.resources
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute
+--- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.image (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.model (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.resources (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute (0.00s)
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_image
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_model
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_image
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_replicas
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/replicas_above_int32
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/fractional_replicas
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_replicas
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/unsupported_sandbox_class
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_sandbox_class
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/resources_that_is_not_an_object
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/cpu_request_that_is_not_a_quantity
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/boolean_memory_limit
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/object_tools
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_tools_item
+--- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected (0.01s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_image (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_model (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_image (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_replicas (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/replicas_above_int32 (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/fractional_replicas (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_replicas (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64 (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32 (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/unsupported_sandbox_class (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_sandbox_class (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/resources_that_is_not_an_object (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/cpu_request_that_is_not_a_quantity (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/boolean_memory_limit (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/object_tools (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_tools_item (0.00s)
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.strategy
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.steps
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.errorRate
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.p95LatencyMs
+--- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields (0.01s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.strategy (0.00s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.steps (0.01s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo (0.00s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.errorRate (0.00s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.p95LatencyMs (0.00s)
+=== RUN   TestAgentResourcePolicyIsDeferredSchemaOnlyChecksTheShape
+--- PASS: TestAgentResourcePolicyIsDeferredSchemaOnlyChecksTheShape (0.00s)
+=== RUN   TestAgentUnknownFieldsArePrunedNotRejected
+--- PASS: TestAgentUnknownFieldsArePrunedNotRejected (0.00s)
+=== RUN   TestAgentIsNamespacedAndSameNameCanLiveInTwoNamespaces
+--- PASS: TestAgentIsNamespacedAndSameNameCanLiveInTwoNamespaces (0.00s)
+=== RUN   TestAgentStatusIsWrittenOnlyThroughTheStatusSubresource
+--- PASS: TestAgentStatusIsWrittenOnlyThroughTheStatusSubresource (0.01s)
+=== RUN   TestAgentConditionsAreAListMapKeyedByType
+--- PASS: TestAgentConditionsAreAListMapKeyedByType (0.01s)
+=== RUN   TestAgentTableLeavesUnknownReplicasAndReadyBlank
+--- PASS: TestAgentTableLeavesUnknownReplicasAndReadyBlank (0.00s)
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_just_above_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_zero
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_maximum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_below_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_above_int32_maximum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_just_above_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_zero
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_maximum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_below_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_above_int32_maximum
+--- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore (0.02s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_just_above_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_zero (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_maximum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_below_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_above_int32_maximum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_just_above_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_zero (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_maximum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_below_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_above_int32_maximum (0.00s)
+=== RUN   TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly
+--- PASS: TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly (1.11s)
+=== RUN   TestManagerAgentAloneCreatesNoTenantNamespaceAndNoLease
+--- PASS: TestManagerAgentAloneCreatesNoTenantNamespaceAndNoLease (3.12s)
+=== RUN   TestManagerFailsWhenAnEndpointPortIsAlreadyInUse
+--- PASS: TestManagerFailsWhenAnEndpointPortIsAlreadyInUse (0.00s)
+=== RUN   TestManagerRefusesBadAddressesWithoutStarting
+--- PASS: TestManagerRefusesBadAddressesWithoutStarting (0.00s)
+=== RUN   TestManagerSchemeRecognizesTheServedCRDKinds
+--- PASS: TestManagerSchemeRecognizesTheServedCRDKinds (0.00s)
+=== RUN   TestManagerKeepsControllerNameValidationUnlessAskedOtherwise
+--- PASS: TestManagerKeepsControllerNameValidationUnlessAskedOtherwise (0.01s)
+=== RUN   TestTenantReconcilerAddsTheFinalizerBeforeCreatingTheOwnedNamespace
+--- PASS: TestTenantReconcilerAddsTheFinalizerBeforeCreatingTheOwnedNamespace (0.02s)
+=== RUN   TestTenantReconcilerCreatesTheNamespaceWithBothOwnershipLabelsAndNoOwnerReference
+--- PASS: TestTenantReconcilerCreatesTheNamespaceWithBothOwnershipLabelsAndNoOwnerReference (0.01s)
+=== RUN   TestTenantReconcilerSecondPassChangesNothing
+--- PASS: TestTenantReconcilerSecondPassChangesNothing (0.02s)
+=== RUN   TestTenantNamesThatCannotBeNamespacesCreateNothing
+=== RUN   TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-a-67.dotted
+=== RUN   TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-long-68xxxxxxxxxx
+--- PASS: TestTenantNamesThatCannotBeNamespacesCreateNothing (0.11s)
+    --- PASS: TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-a-67.dotted (0.01s)
+    --- PASS: TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-long-68xxxxxxxxxx (0.10s)
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/no_labels
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_tenant_label
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_uid_label
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/another_Tenant's_uid
+--- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace (0.03s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/no_labels (0.01s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_tenant_label (0.01s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_uid_label (0.01s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/another_Tenant's_uid (0.01s)
+=== RUN   TestTenantDeletionWaitsForTheOwnedNamespaceThenReleasesTheFinalizer
+--- PASS: TestTenantDeletionWaitsForTheOwnedNamespaceThenReleasesTheFinalizer (0.03s)
+=== RUN   TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns
+=== RUN   TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/markers_removed
+=== RUN   TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/uid_marker_points_at_another_Tenant
+--- PASS: TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns (0.04s)
+    --- PASS: TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/markers_removed (0.02s)
+    --- PASS: TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/uid_marker_points_at_another_Tenant (0.02s)
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_create_fails
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/reading_the_namespace_fails_during_cleanup
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_fails
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_is_guarded_by_the_observed_uid
+--- PASS: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails (0.06s)
+    --- PASS: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_create_fails (0.02s)
+    --- PASS: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/reading_the_namespace_fails_during_cleanup (0.01s)
+    --- PASS: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_fails (0.01s)
+    --- PASS: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_is_guarded_by_the_observed_uid (0.01s)
+=== RUN   TestManagerReconcilesATenantIntoItsOwnedNamespaceThroughTheWatches
+--- PASS: TestManagerReconcilesATenantIntoItsOwnedNamespaceThroughTheWatches (1.52s)
+=== RUN   TestManagerLeavesAForeignNamespaceAlone
+--- PASS: TestManagerLeavesAForeignNamespaceAlone (3.12s)
+=== RUN   TestTenantPreflightAddsTheFinalizerForAnAlreadyOwnedNamespaceBeforeChildren
+--- PASS: TestTenantPreflightAddsTheFinalizerForAnAlreadyOwnedNamespaceBeforeChildren (0.02s)
+=== RUN   TestTenantPreflightReadFailureAddsNoFinalizerAndCreatesNothing
+--- PASS: TestTenantPreflightReadFailureAddsNoFinalizerAndCreatesNothing (0.01s)
+=== RUN   TestTenantLosingTheNamespaceCreateRaceTakesBackAFinalizerItJustAdded
+--- PASS: TestTenantLosingTheNamespaceCreateRaceTakesBackAFinalizerItJustAdded (0.01s)
+=== RUN   TestTenantLosingTheNamespaceCreateRaceKeepsAFinalizerThatAlreadyExisted
+--- PASS: TestTenantLosingTheNamespaceCreateRaceKeepsAFinalizerThatAlreadyExisted (0.02s)
+=== RUN   TestTenantFinalizerReleaseFailureKeepsTheFinalizerAndIsRetried
+--- PASS: TestTenantFinalizerReleaseFailureKeepsTheFinalizerAndIsRetried (0.02s)
+=== RUN   TestTenantLimitRangeIsAPodMaximumWithNoAPIAddedDefaults
+--- PASS: TestTenantLimitRangeIsAPodMaximumWithNoAPIAddedDefaults (0.01s)
+=== RUN   TestTenantPodWithoutResourcesGetsNoDefaultsFromTheLimitRange
+--- PASS: TestTenantPodWithoutResourcesGetsNoDefaultsFromTheLimitRange (0.01s)
+=== RUN   TestTenantLimitRangeEnforcesThePerPodMaximum
+--- PASS: TestTenantLimitRangeEnforcesThePerPodMaximum (0.01s)
+=== RUN   TestTenantLimitRangeFollowsSpecCorrectsAcceptedDriftAndIsStable
+--- PASS: TestTenantLimitRangeFollowsSpecCorrectsAcceptedDriftAndIsStable (0.03s)
+=== RUN   TestTenantLimitRangeDefaultsOnAPodItemAreRejectedByTheAPIServer
+--- PASS: TestTenantLimitRangeDefaultsOnAPodItemAreRejectedByTheAPIServer (0.01s)
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid
+--- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName (0.06s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels (0.02s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label (0.01s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label (0.02s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid (0.01s)
+=== RUN   TestTenantNetworkPolicyIsDefaultDenyForIngressAndEgress
+--- PASS: TestTenantNetworkPolicyIsDefaultDenyForIngressAndEgress (0.01s)
+=== RUN   TestTenantNetworkPolicyDriftIsCorrectedAndIsStable
+--- PASS: TestTenantNetworkPolicyDriftIsCorrectedAndIsStable (0.03s)
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid
+--- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName (0.06s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels (0.02s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label (0.01s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label (0.01s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid (0.02s)
+=== RUN   TestTenantQuotaIsCreatedWithTheExactMapping
+--- PASS: TestTenantQuotaIsCreatedWithTheExactMapping (0.01s)
+=== RUN   TestTenantQuotaZeroValuesStayRealZeroLimits
+--- PASS: TestTenantQuotaZeroValuesStayRealZeroLimits (0.01s)
+=== RUN   TestTenantQuotaFollowsTheTenantSpecAndKeepsOtherMetadata
+--- PASS: TestTenantQuotaFollowsTheTenantSpecAndKeepsOtherMetadata (0.02s)
+=== RUN   TestTenantQuotaDriftIsCorrectedAndADeletedQuotaIsRecreated
+--- PASS: TestTenantQuotaDriftIsCorrectedAndADeletedQuotaIsRecreated (0.02s)
+=== RUN   TestTenantQuotaUnchangedReconcileDoesNotWrite
+--- PASS: TestTenantQuotaUnchangedReconcileDoesNotWrite (0.02s)
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/another_Tenant's_uid
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/no_labels
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_tenant_label
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_uid_label
+--- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName (0.06s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/another_Tenant's_uid (0.02s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/no_labels (0.01s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_tenant_label (0.01s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_uid_label (0.01s)
+=== RUN   TestTenantQuotaAPIFailuresAreRetriedAndNeverReportedAsSuccess
+--- PASS: TestTenantQuotaAPIFailuresAreRetriedAndNeverReportedAsSuccess (0.01s)
+=== RUN   TestTenantRBACIsOneNamespacedReadOnlyRoleBoundToTheTenantGroup
+--- PASS: TestTenantRBACIsOneNamespacedReadOnlyRoleBoundToTheTenantGroup (0.01s)
+=== RUN   TestTenantGroupMayReadTheAgreedKindsAndNothingElse
+--- PASS: TestTenantGroupMayReadTheAgreedKindsAndNothingElse (0.04s)
+=== RUN   TestTenantRBACDriftIsCorrectedAndIsStable
+--- PASS: TestTenantRBACDriftIsCorrectedAndIsStable (0.03s)
+=== RUN   TestTenantRoleBindingWithAnotherRoleRefIsReplaced
+--- PASS: TestTenantRoleBindingWithAnotherRoleRefIsReplaced (0.02s)
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_tenant_label
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_uid_label
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/another_Tenant's_uid
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/no_labels
+--- PASS: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName (0.11s)
+    --- PASS: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_tenant_label (0.03s)
+    --- PASS: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_uid_label (0.03s)
+    --- PASS: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/another_Tenant's_uid (0.03s)
+    --- PASS: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/no_labels (0.02s)
+=== RUN   TestTenantStatusReadyOnlyAfterEverythingIsInPlaceAndOneEventIsEmitted
+--- PASS: TestTenantStatusReadyOnlyAfterEverythingIsInPlaceAndOneEventIsEmitted (0.01s)
+=== RUN   TestTenantUnchangedReconcilesWriteNothingAndEmitNoEvents
+--- PASS: TestTenantUnchangedReconcilesWriteNothingAndEmitNoEvents (0.03s)
+=== RUN   TestTenantObservedGenerationFollowsOnlyFullyAppliedSpecs
+--- PASS: TestTenantObservedGenerationFollowsOnlyFullyAppliedSpecs (0.02s)
+=== RUN   TestTenantInvalidNameIsReportedOnceAndNeverReady
+--- PASS: TestTenantInvalidNameIsReportedOnceAndNeverReady (0.01s)
+=== RUN   TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce
+=== RUN   TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/foreign_namespace_from_the_start
+=== RUN   TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/a_foreign_child_replaces_an_owned_one_after_Ready
+--- PASS: TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce (0.03s)
+    --- PASS: TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/foreign_namespace_from_the_start (0.01s)
+    --- PASS: TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/a_foreign_child_replaces_an_owned_one_after_Ready (0.01s)
+=== RUN   TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent
+=== RUN   TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/object_write_fails
+=== RUN   TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/status_write_fails
+--- PASS: TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent (0.03s)
+    --- PASS: TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/object_write_fails (0.01s)
+    --- PASS: TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/status_write_fails (0.01s)
+=== RUN   TestTenantCleanupIsReportedWhileWaitingAndOnCompletion
+--- PASS: TestTenantCleanupIsReportedWhileWaitingAndOnCompletion (0.02s)
+=== RUN   TestTenantCleanupWithoutProofOfOwnershipIsAWarningAndKeepsTheFinalizer
+--- PASS: TestTenantCleanupWithoutProofOfOwnershipIsAWarningAndKeepsTheFinalizer (0.01s)
+=== RUN   TestManagerRecordsARealEventForTheTenantBecomingReady
+--- PASS: TestManagerRecordsARealEventForTheTenantBecomingReady (2.33s)
+=== RUN   TestManagerRestoresDeletedAndEditedOwnedChildrenAndLeavesUnownedObjectsAlone
+--- PASS: TestManagerRestoresDeletedAndEditedOwnedChildrenAndLeavesUnownedObjectsAlone (0.98s)
+=== RUN   TestTenantCRDIsStructuralClusterScopedAndEstablished
+--- PASS: TestTenantCRDIsStructuralClusterScopedAndEstablished (0.00s)
+=== RUN   TestTenantValidObjectIsAcceptedAndStoredExactly
+--- PASS: TestTenantValidObjectIsAcceptedAndStoredExactly (0.00s)
+=== RUN   TestTenantZeroValuesAreAcceptedAndKeptNotTreatedAsAbsent
+--- PASS: TestTenantZeroValuesAreAcceptedAndKeptNotTreatedAsAbsent (0.00s)
+=== RUN   TestTenantEgressAllowedToolsMayBeAbsentOrEmptyAndIsKeptAsGiven
+--- PASS: TestTenantEgressAllowedToolsMayBeAbsentOrEmptyAndIsKeptAsGiven (0.00s)
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.displayName
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.egress
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.cpu
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.memory
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.pods
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute
+--- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses (0.01s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.displayName (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.egress (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.cpu (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.memory (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.pods (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute (0.00s)
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/empty_displayName
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_pods
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/pods_above_int32
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_tokensPerDay
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_pods
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_displayName
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/boolean_cpu
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/cpu_that_is_not_a_quantity
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/memory_that_is_not_a_quantity
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/object_allowedTools
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_allowedTools_item
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_budget
+--- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected (0.01s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/empty_displayName (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_pods (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64 (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32 (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/pods_above_int32 (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_tokensPerDay (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_pods (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_displayName (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/boolean_cpu (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/cpu_that_is_not_a_quantity (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/memory_that_is_not_a_quantity (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/object_allowedTools (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_allowedTools_item (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_budget (0.00s)
+=== RUN   TestTenantQuantityPolicyIsDeferredSchemaOnlyChecksTheShape
+--- PASS: TestTenantQuantityPolicyIsDeferredSchemaOnlyChecksTheShape (0.00s)
+=== RUN   TestTenantUnknownFieldsArePrunedNotRejected
+--- PASS: TestTenantUnknownFieldsArePrunedNotRejected (0.00s)
+=== RUN   TestTenantIsClusterScopedNotNamespaced
+--- PASS: TestTenantIsClusterScopedNotNamespaced (0.00s)
+=== RUN   TestTenantStatusIsWrittenOnlyThroughTheStatusSubresource
+--- PASS: TestTenantStatusIsWrittenOnlyThroughTheStatusSubresource (0.01s)
+=== RUN   TestTenantConditionsAreAListMapKeyedByType
+--- PASS: TestTenantConditionsAreAListMapKeyedByType (0.01s)
+=== RUN   TestTenantTableShowsDisplayNameAndAnUnknownReadyIsBlankNotSuccess
+--- PASS: TestTenantTableShowsDisplayNameAndAnUnknownReadyIsBlankNotSuccess (0.00s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	20.288s
+test-envtest: Kubernetes 1.35.0 OK

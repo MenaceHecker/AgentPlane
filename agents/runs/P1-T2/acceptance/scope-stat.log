@@ -1,0 +1,16 @@
+ P1-T2-CLAUDE-PROMPT.md                        |  41 ++
+ cmd/manager/main.go                           |   5 +-
+ internal/apitest/manager_test.go              |  65 ++-
+ internal/apitest/tenant_controller_test.go    | 684 ++++++++++++++++++++++++++
+ internal/apitest/tenant_limitrange_test.go    | 227 +++++++++
+ internal/apitest/tenant_networkpolicy_test.go | 144 ++++++
+ internal/apitest/tenant_quota_test.go         | 238 +++++++++
+ internal/apitest/tenant_rbac_test.go          | 302 ++++++++++++
+ internal/apitest/tenant_status_test.go        | 503 +++++++++++++++++++
+ internal/controller/tenant_controller.go      | 327 ++++++++++++
+ internal/controller/tenant_controller_test.go | 106 ++++
+ internal/controller/tenant_resources.go       | 227 +++++++++
+ internal/controller/tenant_resources_test.go  | 241 +++++++++
+ internal/controller/tenant_status.go          |  90 ++++
+ internal/manager/manager.go                   |  46 +-
+ 15 files changed, 3224 insertions(+), 22 deletions(-)
