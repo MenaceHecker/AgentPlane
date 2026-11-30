@@ -74,6 +74,9 @@ func (r *AgentReconciler) reader() client.Reader {
 type agentOutcome struct {
 	// reconciled: the current generation passed validation and every child matches.
 	reconciled bool
+	// ready: the Deployment reports every desired replica updated and available. Only meaningful when
+	// reconciled.
+	ready bool
 	// reason and message describe the state: the failure when not reconciled, otherwise why Ready is
 	// not (yet) true.
 	reason  string
@@ -155,9 +158,13 @@ func (r *AgentReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 		return ctrl.Result{}, nil
 	}
 	out := r.reconcileAgent(ctx, &a)
-	logf.FromContext(ctx).V(1).Info("reconciled", "agent", req.String(), "reconciled", out.reconciled, "reason", out.reason)
+	logf.FromContext(ctx).V(1).Info("reconciled", "agent", req.String(), "reconciled", out.reconciled, "ready", out.ready, "reason", out.reason)
+	serr := r.report(ctx, &a, out)
 	if out.err != nil {
 		return ctrl.Result{}, out.err
+	}
+	if serr != nil {
+		return ctrl.Result{}, serr
 	}
 	return ctrl.Result{RequeueAfter: out.after}, nil
 }
@@ -179,7 +186,8 @@ func (r *AgentReconciler) reconcileAgent(ctx context.Context, a *v1alpha1.Agent)
 			return out
 		}
 	}
-	return agentOutcome{reconciled: true, reason: ReasonReconciled}
+	ready, reason, message := rolloutState(a, st.deployment)
+	return agentOutcome{reconciled: true, ready: ready, reason: reason, message: message}
 }
 
 // SetupWithManager registers the reconciler. It watches Agents, and the Tenant namespace and the

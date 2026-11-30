@@ -51,7 +51,7 @@ func TestAgentDeploymentHasTheApprovedHardenedTenantWorkloadShape(t *testing.T) 
 	tn := s.tenantNS(t, c)
 	obj := with(validAgent(s.unique("agent")), "registry.example.invalid/team-a/agent:1.0.0@sha256:0123456789abcdef", "spec", "image")
 	a := s.agentFixture(t, c, tn.Name, obj)
-	rv := a.ResourceVersion
+	gen := a.Generation
 	mustAgentReconcile(t, agentRec(c), tn.Name, a.Name)
 
 	d := mustDeployment(t, c, tn.Name, a.Name)
@@ -59,8 +59,8 @@ func TestAgentDeploymentHasTheApprovedHardenedTenantWorkloadShape(t *testing.T) 
 	if *d.Spec.Replicas != 1 {
 		t.Errorf("replicas = %d, want 1 for an Agent without spec.replicas", *d.Spec.Replicas)
 	}
-	if got := s.getAgent(t, c, tn.Name, a.Name); got.Spec.Replicas != nil || got.ResourceVersion != rv {
-		t.Errorf("the default replica count was written back to the Agent (replicas %v, rv %s -> %s)", got.Spec.Replicas, rv, got.ResourceVersion)
+	if got := s.getAgent(t, c, tn.Name, a.Name); got.Spec.Replicas != nil || got.Generation != gen {
+		t.Errorf("the default replica count was written back to the Agent spec (replicas %v, generation %d -> %d)", got.Spec.Replicas, gen, got.Generation)
 	}
 	if len(d.Spec.Selector.MatchLabels) != 4 {
 		t.Errorf("selector = %v", d.Spec.Selector.MatchLabels)

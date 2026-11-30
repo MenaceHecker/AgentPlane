@@ -129,11 +129,10 @@ func TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly(t *testing.T) 
 	}
 }
 
-// With the Tenant controller registered (P1-T2) a Tenant is reconciled (see
-// TestManagerReconcilesATenantIntoItsOwnedNamespaceThroughTheWatches). There is still no Agent
-// controller: an Agent alone must not be touched and must not create a namespace, and leader
-// election stays off.
-func TestManagerAgentAloneCreatesNoTenantNamespaceAndNoLease(t *testing.T) {
+// With the Tenant and Agent controllers registered, an Agent outside a Tenant namespace is only
+// reported: its status says why, and it gets no namespace, no children and no Lease (leader election
+// is off). Its spec is untouched.
+func TestManagerAgentOutsideATenantNamespaceIsOnlyReportedAndCreatesNothing(t *testing.T) {
 	defer guard(t)
 	s := need(t)
 	opts := testManagerOptions(t)
@@ -142,18 +141,29 @@ func TestManagerAgentAloneCreatesNoTenantNamespaceAndNoLease(t *testing.T) {
 
 	name := s.unique("agent-untouched")
 	created := requireCreated(t, s.createAgent(t, "default", validAgent(name)))
-	rv, _ := dig(created, "metadata", "resourceVersion")
+	gen, _ := dig(created, "metadata", "generation")
 	time.Sleep(3 * time.Second) // long enough for any reconciler to have acted
 
 	got := decode(t, s.get(t, agentsPath("default")+"/"+name).Body)
-	if v, _ := dig(got, "metadata", "resourceVersion"); toString(v) != toString(rv) {
-		t.Errorf("the Agent changed after creation (resourceVersion %v -> %v): something reconciled it", rv, v)
-	}
-	if _, ok := dig(got, "status"); ok {
-		t.Errorf("a status appeared on the Agent: %v", got["status"])
+	if v, _ := dig(got, "metadata", "generation"); toString(v) != toString(gen) {
+		t.Errorf("the Agent's spec generation changed (%v -> %v)", gen, v)
 	}
 	if f, ok := dig(got, "metadata", "finalizers"); ok {
 		t.Errorf("finalizers appeared on the Agent: %v", f)
+	}
+	conds, _ := dig(got, "status", "conditions")
+	found := false
+	for _, c := range conds.([]any) {
+		m := c.(map[string]any)
+		if m["type"] == "Reconciled" {
+			found = true
+			if m["status"] != "False" || m["reason"] != "NamespaceNotManaged" {
+				t.Errorf("Reconciled = %v/%v, want False/NamespaceNotManaged", m["status"], m["reason"])
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no Reconciled condition: %v", got["status"])
 	}
 	// Leader election is off: no Lease other than the API server's own identity leases (those carry
 	// the apiserver.kubernetes.io/identity label and exist with or without a manager).
@@ -169,10 +179,9 @@ func TestManagerAgentAloneCreatesNoTenantNamespaceAndNoLease(t *testing.T) {
 	if r := s.get(t, "/api/v1/namespaces/"+name); r.Code != http.StatusNotFound {
 		t.Errorf("a namespace named after the Agent exists (%d); only a Tenant creates namespaces", r.Code)
 	}
-	if r := s.get(t, "/apis/apps/v1/namespaces/default/deployments"); r.Code == http.StatusOK {
-		d := decode(t, r.Body)
-		if items, _ := d["items"].([]any); len(items) != 0 {
-			t.Errorf("a Deployment exists although no Agent controller exists: %v", items)
+	for _, p := range []string{"/apis/apps/v1/namespaces/default/deployments/" + name, "/api/v1/namespaces/default/services/" + name, "/api/v1/namespaces/default/serviceaccounts/" + name} {
+		if r := s.get(t, p); r.Code != http.StatusNotFound {
+			t.Errorf("%s exists (%d) although the namespace is not a Tenant namespace", p, r.Code)
 		}
 	}
 }
