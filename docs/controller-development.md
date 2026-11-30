@@ -28,6 +28,45 @@ What this does not give you, stated plainly:
 - The manager needs RBAC to do this (including granting the Role's permissions). Manager RBAC and
   deployment are not part of this task.
 
+## Agent budget webhook (P1-T4)
+
+A validating webhook rejects an Agent **create or update** whose `spec.budget.tokensPerDay` or
+`spec.budget.requestsPerMinute` exceeds its Tenant's (FR-CTL-5, FR-POL-2). Equality and zero are valid; zero
+is a real limit. Each field is compared on its own and named in the error (`spec.budget.tokensPerDay`,
+`spec.budget.requestsPerMinute`), with the Agent, the Tenant and the Tenant's limit in the message.
+
+How it decides:
+- The Tenant is found **only through the namespace**: the namespace must carry the exact
+  `agentplane.io/tenant` and `agentplane.io/tenant-uid` labels of a live Tenant of the same name (the same
+  gate the Agent controller uses). Nothing in the request names a Tenant, and labels on the Agent are ignored.
+- Reads go to the API server (an uncached reader) with a 3 second bound. A missing, deleting or mismatched
+  namespace or Tenant, and any failed read, **deny** the request (fail closed). Nothing is mutated or defaulted.
+- Delete is never validated, and an update of an Agent that is already being deleted is let through, so
+  cleanup cannot be blocked by a missing Tenant.
+- The `ValidatingWebhookConfiguration` built by `internal/webhook.AgentValidatingWebhookConfiguration` has
+  `failurePolicy: Fail`, `sideEffects: None`, `timeoutSeconds: 5`, `admissionReviewVersions: [v1]` and rules
+  for CREATE and UPDATE of `agents` only (not `agents/status`, not DELETE).
+
+What it does **not** do:
+- It does not validate Tenant updates. Lowering a Tenant's budget leaves existing Agents as they are; their
+  next update is checked against the lower limit. The gateway's aggregate Tenant enforcement (ADR-004) is a
+  separate layer.
+- It is not atomic: the Agent write and a concurrent Tenant write can interleave, so no race-free
+  cross-object invariant is claimed.
+- It is not Gatekeeper (Phase 3) and enforces no other policy (no resource, image, tool or sandbox rule).
+- It is not deployed. The repository has no webhook Service, serving certificate, Secret, CA injection or
+  live configuration, and `/readyz` still means only "the manager's cache has started": it is not webhook
+  readiness. The manager starts a webhook server only when both `--webhook-bind-address` (loopback
+  `host:port`) and `--webhook-cert-dir` (a directory with `tls.crt` and `tls.key`) are given; with neither,
+  there is no listener and no registration. Setting only one is an error, and a configured webhook that
+  cannot load its certificate stops the manager. Making the listener reachable from an API server in a
+  cluster, and issuing and rotating its certificate, belong to the manager deployment work.
+
+Tests: `make test-envtest` runs the webhook against the disposable API server with envtest's local serving
+certificate and a configuration the tests create and remove themselves (scoped by an object selector to the
+test's own Agents). That shows real admission through the API server; it does not show behavior in a live
+cluster.
+
 ## What exists, and what does not
 
 | Exists (P1-T1) | Does not exist yet |

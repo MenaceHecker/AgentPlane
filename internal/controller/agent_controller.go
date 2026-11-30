@@ -125,19 +125,26 @@ func checkPlacement(ns *corev1.Namespace, tenantName string, tenant *v1alpha1.Te
 // Placement reads the namespace and the Tenant through the uncached reader and applies checkPlacement.
 // A read error other than NotFound is returned as an error: it is not an answer.
 func (r *AgentReconciler) Placement(ctx context.Context, a *v1alpha1.Agent) (Placement, error) {
+	return ResolvePlacement(ctx, r.reader(), a.Namespace)
+}
+
+// ResolvePlacement is the ownership gate as a function of a reader and a namespace, so the Agent
+// validating webhook applies exactly the policy the controller does. The reader must not be
+// cache-backed.
+func ResolvePlacement(ctx context.Context, reader client.Reader, namespace string) (Placement, error) {
 	var ns corev1.Namespace
-	if err := r.reader().Get(ctx, types.NamespacedName{Name: a.Namespace}, &ns); err != nil {
+	if err := reader.Get(ctx, types.NamespacedName{Name: namespace}, &ns); err != nil {
 		if apierrors.IsNotFound(err) {
 			return checkPlacement(nil, "", nil), nil
 		}
-		return Placement{}, fmt.Errorf("reading namespace %q: %w", a.Namespace, err)
+		return Placement{}, fmt.Errorf("reading namespace %q: %w", namespace, err)
 	}
 	name := ns.Labels[LabelTenant]
 	if name == "" {
 		return checkPlacement(&ns, "", nil), nil
 	}
 	var t v1alpha1.Tenant
-	if err := r.reader().Get(ctx, types.NamespacedName{Name: name}, &t); err != nil {
+	if err := reader.Get(ctx, types.NamespacedName{Name: name}, &t); err != nil {
 		if apierrors.IsNotFound(err) {
 			return checkPlacement(&ns, name, nil), nil
 		}

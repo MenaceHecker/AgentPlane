@@ -1,6 +1,6 @@
 // Command manager is the AgentPlane controller manager. It starts a controller-runtime manager
-// with loopback-only metrics and health endpoints and the Tenant controller (P1-T2); there is no
-// Agent controller yet.
+// with loopback-only metrics and health endpoints, the Tenant and Agent controllers and, only when
+// --webhook-bind-address and --webhook-cert-dir are both given, the Agent budget webhook.
 //
 // It never discovers a kubeconfig on its own: it needs an explicit --kubeconfig path, or it runs
 // in-cluster. $KUBECONFIG and ~/.kube/config are not read, so starting it by accident cannot reach
@@ -33,11 +33,13 @@ func run(args []string) error {
 	defaults := manager.DefaultOptions()
 	metrics := fs.String("metrics-bind-address", defaults.MetricsAddr, "loopback host:port for the metrics endpoint")
 	health := fs.String("health-probe-bind-address", defaults.HealthAddr, "loopback host:port for /healthz and /readyz")
+	webhookAddr := fs.String("webhook-bind-address", "", "loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir")
+	webhookCerts := fs.String("webhook-cert-dir", "", "directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address")
 	kubeconfig := fs.String("kubeconfig", "", "path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	opts := manager.Options{MetricsAddr: *metrics, HealthAddr: *health}
+	opts := manager.Options{MetricsAddr: *metrics, HealthAddr: *health, WebhookAddr: *webhookAddr, WebhookCertDir: *webhookCerts}
 	if err := opts.Validate(); err != nil {
 		return err
 	}

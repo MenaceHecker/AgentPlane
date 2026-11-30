@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
 	"github.com/MenaceHecker/AgentPlane/internal/manager"
+	"github.com/MenaceHecker/AgentPlane/internal/webhook"
 )
 
 // Manager startup tests: they use only the rest.Config of the disposable envtest API server.
@@ -268,5 +270,33 @@ func TestManagerKeepsControllerNameValidationUnlessAskedOtherwise(t *testing.T) 
 	// The explicit test-only switch still works.
 	if _, err := manager.New(s.cfg, testManagerOptions(t)); err != nil {
 		t.Fatalf("with the switch set, building another manager must work: %v", err)
+	}
+}
+
+// The Agent budget webhook is registered only when an explicit address and certificate directory are
+// given. (Building the manager needs an API server for its REST mapping, hence envtest.)
+func TestTheAgentWebhookIsRegisteredOnlyWhenAskedFor(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	route := func(o manager.Options) string {
+		mgr, err := manager.New(s.cfg, withSkip(o))
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "https://127.0.0.1"+webhook.AgentPath, nil)
+		mux := mgr.GetWebhookServer().WebhookMux()
+		if mux == nil { // nothing was ever registered on the server
+			return ""
+		}
+		_, pattern := mux.Handler(req)
+		return pattern
+	}
+	off := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
+	if got := route(off); got != "" {
+		t.Errorf("by default %q is routed (pattern %q); no webhook may be registered", webhook.AgentPath, got)
+	}
+	on := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t), WebhookAddr: freeLoopbackAddr(t), WebhookCertDir: t.TempDir()}
+	if got := route(on); got != webhook.AgentPath {
+		t.Errorf("with the webhook configured the route is %q, want %q", got, webhook.AgentPath)
 	}
 }
