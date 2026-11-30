@@ -34,6 +34,17 @@ type testSuite struct {
 	ext      *apiextensionsclient.Clientset
 	k8sMinor string // "1.35" or "1.37", as reported by the running API server
 	counter  atomic.Int64
+	// webhook is the local serving setup envtest prepares for webhook tests: a loopback host and port, a
+	// directory holding the serving certificate and key, and the CA that signs it. Nothing is installed
+	// on the API server by the suite itself; a webhook test creates and removes its own configuration.
+	webhook webhookServing
+}
+
+type webhookServing struct {
+	host    string
+	port    int
+	certDir string
+	ca      []byte
 }
 
 func TestMain(m *testing.M) { os.Exit(run(m)) }
@@ -87,6 +98,12 @@ func run(m *testing.M) (code int) {
 		fmt.Fprintf(os.Stderr, "FAIL: %v\n", err)
 		return 1
 	}
+	wh := env.WebhookInstallOptions
+	if wh.LocalServingHost != "127.0.0.1" && wh.LocalServingHost != "localhost" && wh.LocalServingHost != "::1" {
+		fmt.Fprintf(os.Stderr, "FAIL: the webhook serving host %q is not loopback; refusing to continue\n", wh.LocalServingHost)
+		return 1
+	}
+	s.webhook = webhookServing{host: wh.LocalServingHost, port: wh.LocalServingPort, certDir: wh.LocalServingCertDir, ca: wh.LocalServingCAData}
 	suite = s
 	return m.Run()
 }
