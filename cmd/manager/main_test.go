@@ -37,3 +37,17 @@ func TestAMissingKubeconfigFileIsAnError(t *testing.T) {
 		t.Fatalf("run = %v, want an error naming the missing file", err)
 	}
 }
+
+func TestWebhookFlagsNeedBothAndStayOnLoopbackBeforeAnyConfigIsLoaded(t *testing.T) {
+	for _, args := range [][]string{
+		{"--webhook-bind-address", "127.0.0.1:9443"},
+		{"--webhook-cert-dir", "/certs"},
+		{"--webhook-bind-address", "0.0.0.0:9443", "--webhook-cert-dir", "/certs"},
+		{"--webhook-bind-address", "127.0.0.1:8082", "--webhook-cert-dir", "/certs"},
+	} {
+		err := run(append(args, "--kubeconfig", "/nonexistent/kubeconfig"))
+		if err == nil || strings.Contains(err.Error(), "/nonexistent/kubeconfig") {
+			t.Errorf("run(%v) = %v, want an option error before any kubeconfig is read", args, err)
+		}
+	}
+}

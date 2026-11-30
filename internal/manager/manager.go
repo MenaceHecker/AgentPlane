@@ -1,18 +1,21 @@
 // Package manager builds the controller-runtime manager scaffold for the AgentPlane API (P1-T1).
 //
 // It registers the core and agentplane.io/v1alpha1 types in the scheme, serves loopback-only
-// metrics and health endpoints, registers the Tenant controller (P1-T2) and runs until its context
-// ends. There is still no Agent controller, webhook or certificate, and the manager asks the API
+// metrics and health endpoints, registers the Tenant controller (P1-T2) and the Agent controller (P1-T3)
+// and, only when a loopback webhook address and a certificate directory are given, the Agent budget
+// validating webhook (P1-T4), and runs until its context ends. The manager creates no certificate, and asks the API
 // server for no RBAC beyond what the supplied rest.Config already has (deployment manifests and
 // manager RBAC are later work). Leader election is off; P1-T7 turns it on and tests it with a
 // deployed manager.
 //
 // Readiness reports only that the manager process and its cache have started. It says nothing
-// about whether any Tenant or Agent was reconciled.
+// about whether any Tenant or Agent was reconciled, and nothing about the webhook: it is not
+// webhook-ready, and a configured webhook that cannot load its certificate stops the manager instead.
 package manager
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -30,9 +33,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/config"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
+	ctrlwebhook "sigs.k8s.io/controller-runtime/pkg/webhook"
 
 	agentplanev1alpha1 "github.com/MenaceHecker/AgentPlane/api/v1alpha1"
 	"github.com/MenaceHecker/AgentPlane/internal/controller"
+	"github.com/MenaceHecker/AgentPlane/internal/webhook"
 )
 
 const (
@@ -53,6 +58,13 @@ type Options struct {
 	MetricsAddr string
 	// HealthAddr is the host:port of the /healthz and /readyz endpoints (loopback only).
 	HealthAddr string
+	// WebhookAddr is the loopback host:port the Agent budget webhook serves on, and WebhookCertDir the
+	// directory holding its tls.crt and tls.key. Both empty (the default) means no webhook server is
+	// started and none is registered; setting only one is an error. The listener is loopback-only like
+	// the other endpoints: making it reachable from an API server inside a cluster belongs to the
+	// manager deployment work, not here.
+	WebhookAddr    string
+	WebhookCertDir string
 	// SkipControllerNameValidation turns off controller-runtime's per-process check that controller
 	// names are unique. It exists only because the test suite builds many managers in one process;
 	// the manager command never sets it, so production keeps the check.
@@ -84,6 +96,25 @@ func (o Options) Validate() error {
 	}
 	if o.MetricsAddr == o.HealthAddr {
 		return fmt.Errorf("the metrics and health addresses must differ, both are %q", o.MetricsAddr)
+	}
+	return o.validateWebhook()
+}
+
+// WebhookEnabled reports whether the Agent budget webhook is configured.
+func (o Options) WebhookEnabled() bool { return o.WebhookAddr != "" || o.WebhookCertDir != "" }
+
+func (o Options) validateWebhook() error {
+	if !o.WebhookEnabled() {
+		return nil
+	}
+	if o.WebhookAddr == "" || o.WebhookCertDir == "" {
+		return errors.New("the webhook needs both an address and a certificate directory; set both or neither")
+	}
+	if err := validateLoopbackAddr("webhook", o.WebhookAddr); err != nil {
+		return err
+	}
+	if o.WebhookAddr == o.MetricsAddr || o.WebhookAddr == o.HealthAddr {
+		return fmt.Errorf("the webhook address %q must differ from the metrics and health addresses", o.WebhookAddr)
 	}
 	return nil
 }
@@ -142,7 +173,7 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	for _, obj := range controller.AgentOwnedCacheObjects() {
 		byObject[obj] = cache.ByObject{Label: controller.AgentCacheSelector()}
 	}
-	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+	mopts := ctrl.Options{
 		Scheme:                  scheme,
 		Cache:                   cache.Options{ByObject: byObject},
 		Controller:              config.Controller{SkipNameValidation: skipNameValidation(opts)},
@@ -150,7 +181,19 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 		HealthProbeBindAddress:  opts.HealthAddr,
 		LeaderElection:          false,
 		GracefulShutdownTimeout: &shutdown,
-	})
+	}
+	if opts.WebhookEnabled() {
+		// Only an explicit, loopback webhook address starts a TLS listener (TLS 1.2 or newer).
+		host, portStr, _ := net.SplitHostPort(opts.WebhookAddr) // validated above
+		port, _ := strconv.Atoi(portStr)
+		mopts.WebhookServer = ctrlwebhook.NewServer(ctrlwebhook.Options{
+			Host:    host,
+			Port:    port,
+			CertDir: opts.WebhookCertDir,
+			TLSOpts: []func(*tls.Config){func(c *tls.Config) { c.MinVersion = tls.VersionTLS12 }},
+		})
+	}
+	mgr, err := ctrl.NewManager(cfg, mopts)
 	if err != nil {
 		return nil, fmt.Errorf("creating the manager: %w", err)
 	}
@@ -161,6 +204,13 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	agents := &controller.AgentReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Recorder: mgr.GetEventRecorder("agent-controller")}
 	if err := agents.SetupWithManager(mgr); err != nil {
 		return nil, fmt.Errorf("registering the Agent controller: %w", err)
+	}
+	if opts.WebhookEnabled() {
+		// The validator reads the namespace and the Tenant through the uncached API reader.
+		validator := &webhook.AgentBudgetValidator{Reader: mgr.GetAPIReader()}
+		if err := ctrl.NewWebhookManagedBy(mgr, &agentplanev1alpha1.Agent{}).WithValidator(validator).Complete(); err != nil {
+			return nil, fmt.Errorf("registering the Agent budget webhook: %w", err)
+		}
 	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return nil, fmt.Errorf("adding the health check: %w", err)

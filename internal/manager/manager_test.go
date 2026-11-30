@@ -87,3 +87,30 @@ func TestSchemeRegistersCoreAndAgentPlaneTypesOnly(t *testing.T) {
 		t.Error("the scheme recognizes an agentplane.io version that does not exist")
 	}
 }
+
+func TestWebhookOptionsNeedBothAddressAndCertDirOrNeitherAndStayOnLoopback(t *testing.T) {
+	base := Options{MetricsAddr: "127.0.0.1:8082", HealthAddr: "127.0.0.1:8083"}
+	ok := base
+	ok.WebhookAddr, ok.WebhookCertDir = "127.0.0.1:9443", "/certs"
+	if err := ok.Validate(); err != nil || !ok.WebhookEnabled() {
+		t.Errorf("a loopback address with a cert dir must be valid and enabled: %v", err)
+	}
+	if err := base.Validate(); err != nil || base.WebhookEnabled() {
+		t.Errorf("the default must be valid with the webhook disabled: %v", err)
+	}
+	bad := map[string]Options{}
+	add := func(name, addr, dir string) { o := base; o.WebhookAddr, o.WebhookCertDir = addr, dir; bad[name] = o }
+	add("address without a cert dir", "127.0.0.1:9443", "")
+	add("cert dir without an address", "", "/certs")
+	add("all interfaces", "0.0.0.0:9443", "/certs")
+	add("empty host", ":9443", "/certs")
+	add("public address", "192.0.2.10:9443", "/certs")
+	add("port zero", "127.0.0.1:0", "/certs")
+	add("same as metrics", "127.0.0.1:8082", "/certs")
+	add("same as health", "127.0.0.1:8083", "/certs")
+	for name, o := range bad {
+		if err := o.Validate(); err == nil {
+			t.Errorf("%s: Validate accepted %+v", name, o)
+		}
+	}
+}
