@@ -8,7 +8,9 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 
 	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
@@ -346,5 +348,70 @@ func TestApplyDeploymentComparesOnlyManagedFieldsAndFlagsASelectorChange(t *test
 	sel.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "other"}}
 	if ch, blocked := applyDeployment(sel, desired); ch || blocked == "" {
 		t.Errorf("a changed selector cannot be updated: changed=%v blocked=%q", ch, blocked)
+	}
+}
+
+func TestDesiredServiceIsClusterIPOnTCP8080SelectingOnlyThisAgentsPods(t *testing.T) {
+	tn, a := tenantUID("team-a", "t-uid"), agentWith(nil, "img:1", res("100m", "1Mi", "1", "1Mi"))
+	svc := DesiredService(tn, a)
+	if svc.Name != "bot" || svc.Namespace != "team-a" || svc.Spec.Type != corev1.ServiceTypeClusterIP || svc.Spec.ClusterIP != "" {
+		t.Errorf("service = %+v", svc.ObjectMeta)
+	}
+	if len(svc.Spec.Ports) != 1 {
+		t.Fatalf("ports = %+v, want exactly one", svc.Spec.Ports)
+	}
+	p := svc.Spec.Ports[0]
+	if p.Port != 8080 || p.TargetPort.IntValue() != 8080 || p.TargetPort.StrVal != "" || p.Protocol != corev1.ProtocolTCP || p.NodePort != 0 {
+		t.Errorf("port = %+v, want TCP 8080 -> 8080", p)
+	}
+	if len(svc.Spec.Selector) != 4 || svc.Spec.Selector[LabelAgentUID] != "a-uid" || svc.Spec.Selector[LabelTenantUID] != "t-uid" {
+		t.Errorf("selector = %v", svc.Spec.Selector)
+	}
+	// The selector matches this Agent's pod labels and no other Agent's.
+	d := DesiredDeployment(tn, a)
+	sel := labels.SelectorFromSet(svc.Spec.Selector)
+	if !sel.Matches(labels.Set(d.Spec.Template.Labels)) {
+		t.Error("the Service does not select its own Agent's Pods")
+	}
+	other := DesiredDeployment(tn, agentNamed("team-a", "other", "o-uid"))
+	sameNameOtherUID := DesiredDeployment(tn, agentNamed("team-a", "bot", "newer-uid"))
+	otherTenant := DesiredDeployment(tenantUID("team-b", "t2"), agentNamed("team-a", "bot", "a-uid"))
+	for name, d := range map[string]*appsv1.Deployment{"another Agent": other, "a re-created Agent of the same name": sameNameOtherUID, "another Tenant": otherTenant} {
+		if sel.Matches(labels.Set(d.Spec.Template.Labels)) {
+			t.Errorf("the Service selects the Pods of %s", name)
+		}
+	}
+}
+
+func TestApplyServiceRestoresTypeSelectorAndPortsOnly(t *testing.T) {
+	tn, a := tenantUID("team-a", "t"), agentWith(nil, "img:1", res("100m", "1Mi", "1", "1Mi"))
+	desired := DesiredService(tn, a)
+	live := DesiredService(tn, a)
+	live.Spec.ClusterIP, live.Spec.ClusterIPs = "10.0.0.7", []string{"10.0.0.7"}
+	live.Spec.SessionAffinity = corev1.ServiceAffinityNone
+	if ch, _ := applyService(live, desired); ch {
+		t.Error("server-assigned fields reported as drift")
+	}
+	edits := map[string]func(*corev1.Service){
+		"type":        func(s *corev1.Service) { s.Spec.Type = corev1.ServiceTypeNodePort },
+		"selector":    func(s *corev1.Service) { s.Spec.Selector = map[string]string{"app": "x"} },
+		"port":        func(s *corev1.Service) { s.Spec.Ports[0].Port = 80 },
+		"target port": func(s *corev1.Service) { s.Spec.Ports[0].TargetPort = intstr.FromInt32(22) },
+		"protocol":    func(s *corev1.Service) { s.Spec.Ports[0].Protocol = corev1.ProtocolUDP },
+		"extra port": func(s *corev1.Service) {
+			s.Spec.Ports = append(s.Spec.Ports, corev1.ServicePort{Name: "ssh", Port: 22})
+		},
+		"node port":   func(s *corev1.Service) { s.Spec.Ports[0].NodePort = 30000 },
+		"external ip": func(s *corev1.Service) { s.Spec.ExternalIPs = []string{"1.2.3.4"} },
+	}
+	for name, edit := range edits {
+		s := DesiredService(tn, a)
+		s.Spec.ClusterIP = "10.0.0.7"
+		s.Annotations = map[string]string{"keep": "me"}
+		edit(s)
+		ch, blocked := applyService(s, desired)
+		if !ch || blocked != "" || s.Spec.ClusterIP != "10.0.0.7" || s.Annotations["keep"] != "me" || len(s.Spec.Ports) != 1 || s.Spec.Type != corev1.ServiceTypeClusterIP || len(s.Spec.ExternalIPs) != 0 {
+			t.Errorf("%s: changed=%v blocked=%q, not restored (or the cluster IP / metadata was lost): %+v", name, ch, blocked, s.Spec)
+		}
 	}
 }

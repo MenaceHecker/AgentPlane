@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -79,6 +80,9 @@ func (r *AgentReconciler) steps(t *v1alpha1.Tenant, a *v1alpha1.Agent, st *passS
 		},
 		func(ctx context.Context) (agentOutcome, bool) {
 			return ensureAgentChild(ctx, r, t, a, "Deployment", DesiredDeployment(t, a), func() *appsv1.Deployment { return &appsv1.Deployment{} }, applyDeployment, func(d *appsv1.Deployment) { st.deployment = d })
+		},
+		func(ctx context.Context) (agentOutcome, bool) {
+			return ensureAgentChild(ctx, r, t, a, "Service", DesiredService(t, a), func() *corev1.Service { return &corev1.Service{} }, applyService, nil)
 		},
 	}
 }
@@ -156,7 +160,7 @@ func AgentCacheSelector() labels.Selector {
 
 // AgentOwnedCacheObjects lists the kinds whose cache is limited by AgentCacheSelector.
 func AgentOwnedCacheObjects() []client.Object {
-	return []client.Object{&corev1.ServiceAccount{}, &appsv1.Deployment{}}
+	return []client.Object{&corev1.ServiceAccount{}, &appsv1.Deployment{}, &corev1.Service{}}
 }
 
 // ValidateResources enforces ADR-009 decision 5: positive cpu and memory in both requests and limits,
@@ -299,4 +303,37 @@ func deploymentMatches(e, d *appsv1.Deployment) bool {
 		equality.Semantic.DeepEqual(ec.Ports, dc.Ports) &&
 		equality.Semantic.DeepEqual(ec.Resources, dc.Resources) &&
 		equality.Semantic.DeepEqual(ec.SecurityContext, dc.SecurityContext)
+}
+
+// DesiredService is the Agent's Service (ADR-009 decision 6): ClusterIP, one TCP port 8080 to container
+// port 8080, selecting only this Agent's Pods by all four labels. The port is a choice of the plan, not a
+// contract of the Agent API, and the Service only provides discovery: it does not prove the process
+// listens.
+func DesiredService(t *v1alpha1.Tenant, a *v1alpha1.Agent) *corev1.Service {
+	return &corev1.Service{
+		ObjectMeta: agentChildMeta(t, a),
+		Spec: corev1.ServiceSpec{
+			Type:     corev1.ServiceTypeClusterIP,
+			Selector: AgentLabels(t, a),
+			Ports: []corev1.ServicePort{{
+				Name: ContainerPortName, Protocol: corev1.ProtocolTCP, Port: ContainerPort, TargetPort: intstr.FromInt32(ContainerPort),
+			}},
+		},
+	}
+}
+
+// applyService restores type, selector and ports. The cluster IP is assigned by the API server and is
+// not touched.
+func applyService(existing, desired *corev1.Service) (bool, string) {
+	if existing.Spec.Type == desired.Spec.Type &&
+		equality.Semantic.DeepEqual(existing.Spec.Selector, desired.Spec.Selector) &&
+		equality.Semantic.DeepEqual(existing.Spec.Ports, desired.Spec.Ports) &&
+		len(existing.Spec.ExternalIPs) == 0 {
+		return false, ""
+	}
+	existing.Spec.Type = desired.Spec.Type
+	existing.Spec.Selector = desired.Spec.Selector
+	existing.Spec.Ports = desired.Spec.Ports
+	existing.Spec.ExternalIPs = nil
+	return true, ""
 }
