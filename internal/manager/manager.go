@@ -139,6 +139,9 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	for _, obj := range controller.OwnedCacheObjects() {
 		byObject[obj] = cache.ByObject{Label: controller.CacheSelector()}
 	}
+	for _, obj := range controller.AgentOwnedCacheObjects() {
+		byObject[obj] = cache.ByObject{Label: controller.AgentCacheSelector()}
+	}
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 		Scheme:                  scheme,
 		Cache:                   cache.Options{ByObject: byObject},
@@ -154,6 +157,10 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	tenants := &controller.TenantReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Recorder: mgr.GetEventRecorder("tenant-controller")}
 	if err := tenants.SetupWithManager(mgr); err != nil {
 		return nil, fmt.Errorf("registering the Tenant controller: %w", err)
+	}
+	agents := &controller.AgentReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Recorder: mgr.GetEventRecorder("agent-controller")}
+	if err := agents.SetupWithManager(mgr); err != nil {
+		return nil, fmt.Errorf("registering the Agent controller: %w", err)
 	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return nil, fmt.Errorf("adding the health check: %w", err)
