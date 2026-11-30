@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
@@ -54,6 +55,12 @@ type AgentReconciler struct {
 	Reader client.Reader
 	// Recorder emits events on state changes. It may be nil.
 	Recorder events.EventRecorder
+}
+
+// passState carries what a step learned during one pass (it is never shared between passes).
+type passState struct {
+	// deployment is the live Deployment after the Deployment step, for rollout status.
+	deployment *appsv1.Deployment
 }
 
 func (r *AgentReconciler) reader() client.Reader {
@@ -163,7 +170,11 @@ func (r *AgentReconciler) reconcileAgent(ctx context.Context, a *v1alpha1.Agent)
 	if !p.OK() {
 		return agentOutcome{reason: p.Reason, message: p.Message, after: conflictRetryDelay}
 	}
-	for _, s := range r.steps(p.Tenant, a) {
+	if err := ValidateResources(a.Spec.Resources); err != nil {
+		return agentOutcome{reason: ReasonInvalidResources, message: err.Error()}
+	}
+	st := &passState{}
+	for _, s := range r.steps(p.Tenant, a, st) {
 		if out, done := s(ctx); done {
 			return out
 		}
@@ -180,6 +191,7 @@ func (r *AgentReconciler) SetupWithManager(mgr ctrl.Manager) error {
 func (r *AgentReconciler) builder(mgr ctrl.Manager) *ctrl.Builder {
 	return ctrl.NewControllerManagedBy(mgr).Named("agent").For(&v1alpha1.Agent{}).
 		Owns(&corev1.ServiceAccount{}).
+		Owns(&appsv1.Deployment{}).
 		Watches(&corev1.Namespace{}, handler.EnqueueRequestsFromMapFunc(r.agentsInNamespaceOf)).
 		Watches(&v1alpha1.Tenant{}, handler.EnqueueRequestsFromMapFunc(r.agentsInNamespaceOf))
 }
