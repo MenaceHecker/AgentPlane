@@ -139,6 +139,9 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	for _, obj := range controller.OwnedCacheObjects() {
 		byObject[obj] = cache.ByObject{Label: controller.CacheSelector()}
 	}
+	for _, obj := range controller.AgentOwnedCacheObjects() {
+		byObject[obj] = cache.ByObject{Label: controller.AgentCacheSelector()}
+	}
 	mgr, err := ctrl.NewManager(cfg, ctrl.Options{
 		Scheme:                  scheme,
 		Cache:                   cache.Options{ByObject: byObject},

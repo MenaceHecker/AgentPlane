@@ -163,6 +163,11 @@ func (r *AgentReconciler) reconcileAgent(ctx context.Context, a *v1alpha1.Agent)
 	if !p.OK() {
 		return agentOutcome{reason: p.Reason, message: p.Message, after: conflictRetryDelay}
 	}
+	for _, s := range r.steps(p.Tenant, a) {
+		if out, done := s(ctx); done {
+			return out
+		}
+	}
 	return agentOutcome{reconciled: true, reason: ReasonReconciled}
 }
 
@@ -174,6 +179,7 @@ func (r *AgentReconciler) SetupWithManager(mgr ctrl.Manager) error {
 
 func (r *AgentReconciler) builder(mgr ctrl.Manager) *ctrl.Builder {
 	return ctrl.NewControllerManagedBy(mgr).Named("agent").For(&v1alpha1.Agent{}).
+		Owns(&corev1.ServiceAccount{}).
 		Watches(&corev1.Namespace{}, handler.EnqueueRequestsFromMapFunc(r.agentsInNamespaceOf)).
 		Watches(&v1alpha1.Tenant{}, handler.EnqueueRequestsFromMapFunc(r.agentsInNamespaceOf))
 }
