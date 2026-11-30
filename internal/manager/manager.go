@@ -155,6 +155,10 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 	if err := tenants.SetupWithManager(mgr); err != nil {
 		return nil, fmt.Errorf("registering the Tenant controller: %w", err)
 	}
+	agents := &controller.AgentReconciler{Client: mgr.GetClient(), Reader: mgr.GetAPIReader(), Recorder: mgr.GetEventRecorder("agent-controller")}
+	if err := agents.SetupWithManager(mgr); err != nil {
+		return nil, fmt.Errorf("registering the Agent controller: %w", err)
+	}
 	if err := mgr.AddHealthzCheck("healthz", healthz.Ping); err != nil {
 		return nil, fmt.Errorf("adding the health check: %w", err)
 	}
