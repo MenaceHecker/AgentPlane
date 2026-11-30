@@ -1,0 +1,10 @@
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	1.259s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	1.485s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	1.652s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	4.995s
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	1.924s
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	3.052s
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	2.477s
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	2.879s
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	3.385s
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	4.675s
