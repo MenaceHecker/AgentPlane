@@ -1,0 +1,139 @@
+package apitest
+
+import (
+	"context"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
+	"github.com/MenaceHecker/AgentPlane/internal/controller"
+)
+
+func mustLimitRange(t *testing.T, c client.Client, ns string) *corev1.LimitRange {
+	t.Helper()
+	var lr corev1.LimitRange
+	if err := c.Get(context.Background(), types.NamespacedName{Namespace: ns, Name: controller.LimitRangeName}, &lr); err != nil {
+		t.Fatalf("getting the LimitRange in %s: %v", ns, err)
+	}
+	return &lr
+}
+
+func requireMax(t *testing.T, lr *corev1.LimitRange, cpu, memory string) {
+	t.Helper()
+	if len(lr.Spec.Limits) != 1 {
+		t.Fatalf("want exactly one limit item, got %d: %+v", len(lr.Spec.Limits), lr.Spec.Limits)
+	}
+	it := lr.Spec.Limits[0]
+	if it.Type != corev1.LimitTypeContainer {
+		t.Errorf("type = %s, want Container", it.Type)
+	}
+	wc, wm := resource.MustParse(cpu), resource.MustParse(memory)
+	if len(it.Max) != 2 || it.Max.Cpu().Cmp(wc) != 0 || it.Max.Memory().Cmp(wm) != 0 || it.Max.Cpu().String() != wc.String() || it.Max.Memory().String() != wm.String() {
+		t.Errorf("max = %v, want cpu %s and memory %s only", it.Max, cpu, memory)
+	}
+	// The API server must not have added defaults, minimums or ratios.
+	if len(it.Default) != 0 || len(it.DefaultRequest) != 0 || len(it.Min) != 0 || len(it.MaxLimitRequestRatio) != 0 {
+		t.Errorf("unplanned policy present: default %v defaultRequest %v min %v ratio %v", it.Default, it.DefaultRequest, it.Min, it.MaxLimitRequestRatio)
+	}
+}
+
+func TestTenantLimitRangeHasOnlyTheAgreedContainerMaxima(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	c := s.typedClient(t)
+	name := s.unique("tl-map")
+	tn := s.tenantFixtureFrom(t, c, quotaTenantObj(name, "2500m", "1536Mi", 7))
+	mustReconcile(t, &controller.TenantReconciler{Client: c}, name)
+
+	lr := mustLimitRange(t, c, name)
+	requireMax(t, lr, "2500m", "1536Mi")
+	if lr.Labels[controller.LabelTenant] != name || lr.Labels[controller.LabelTenantUID] != string(tn.UID) || len(lr.OwnerReferences) != 0 {
+		t.Errorf("labels %v ownerReferences %v", lr.Labels, lr.OwnerReferences)
+	}
+	var list corev1.LimitRangeList
+	if err := c.List(context.Background(), &list, client.InNamespace(name)); err != nil || len(list.Items) != 1 {
+		t.Errorf("want exactly one LimitRange in %s, got %d (%v)", name, len(list.Items), err)
+	}
+}
+
+func TestTenantLimitRangeFollowsSpecCorrectsDriftAndIsStable(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	c := s.typedClient(t)
+	name := s.unique("tl-upd")
+	s.tenantFixtureFrom(t, c, quotaTenantObj(name, "4", "8Gi", 10))
+	r := &controller.TenantReconciler{Client: c}
+	mustReconcile(t, r, name)
+	rv := mustLimitRange(t, c, name).ResourceVersion
+	mustReconcile(t, r, name)
+	if got := mustLimitRange(t, c, name).ResourceVersion; got != rv {
+		t.Errorf("an unchanged reconcile wrote the LimitRange (%s -> %s)", rv, got)
+	}
+
+	s.patchTenantSpec(t, name, `{"spec":{"quota":{"cpu":"6","memory":"12Gi"}}}`)
+	mustReconcile(t, r, name)
+	requireMax(t, mustLimitRange(t, c, name), "6", "12Gi")
+
+	// Drift: someone adds a default and changes the max.
+	lr := mustLimitRange(t, c, name)
+	lr.Annotations = map[string]string{"note": "kept"}
+	lr.Spec.Limits[0].Max[corev1.ResourceCPU] = resource.MustParse("100")
+	lr.Spec.Limits[0].Default = corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")}
+	if err := c.Update(context.Background(), lr); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, r, name)
+	got := mustLimitRange(t, c, name)
+	requireMax(t, got, "6", "12Gi")
+	if got.Annotations["note"] != "kept" {
+		t.Errorf("an update replaced metadata it does not own: %v", got.Annotations)
+	}
+
+	if err := c.Delete(context.Background(), got); err != nil {
+		t.Fatal(err)
+	}
+	mustReconcile(t, r, name)
+	requireMax(t, mustLimitRange(t, c, name), "6", "12Gi")
+}
+
+func TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	c := s.typedClient(t)
+	probe := &v1alpha1.Tenant{ObjectMeta: metav1.ObjectMeta{Name: "probe", UID: "probe-uid"}}
+	for what := range foreignLabelCases(probe) {
+		t.Run(what, func(t *testing.T) {
+			defer guard(t)
+			name := s.unique("tl-foreign")
+			tn := s.tenantFixtureFrom(t, c, quotaTenantObj(name, "4", "8Gi", 10))
+			r := &controller.TenantReconciler{Client: c}
+			mustReconcile(t, r, name)
+			if err := c.Delete(context.Background(), mustLimitRange(t, c, name)); err != nil {
+				t.Fatal(err)
+			}
+			foreign := &corev1.LimitRange{
+				ObjectMeta: metav1.ObjectMeta{Name: controller.LimitRangeName, Namespace: name, Labels: foreignLabelCases(tn)[what], Annotations: map[string]string{"owner": "someone-else"}},
+				Spec: corev1.LimitRangeSpec{Limits: []corev1.LimitRangeItem{{
+					Type: corev1.LimitTypeContainer, Max: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse("1")},
+				}}},
+			}
+			if err := c.Create(context.Background(), foreign); err != nil {
+				t.Fatal(err)
+			}
+			before := mustLimitRange(t, c, name)
+			res, err := reconcileOnce(t, r, name)
+			if err != nil || res.RequeueAfter == 0 {
+				t.Fatalf("a conflict is reported and re-checked later, got %+v, %v", res, err)
+			}
+			after := mustLimitRange(t, c, name)
+			if after.ResourceVersion != before.ResourceVersion || after.Annotations["owner"] != "someone-else" {
+				t.Errorf("the foreign LimitRange was modified: %+v -> %+v", before, after)
+			}
+		})
+	}
+}

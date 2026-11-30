@@ -1,0 +1,23 @@
+// The controller-side change attempted for commit 4 (not committed). Added to
+// internal/controller/tenant_resources.go; LimitRangeName = "agentplane-tenant-limits" joined the
+// fixed-name constants, a LimitRange step followed the ResourceQuota step in steps(), and
+// &corev1.LimitRange{} joined ownedKinds() in tenant_controller.go.
+
+func DesiredLimitRange(t *v1alpha1.Tenant) *corev1.LimitRange {
+	q := t.Spec.Quota
+	return &corev1.LimitRange{
+		ObjectMeta: childMeta(t, LimitRangeName),
+		Spec: corev1.LimitRangeSpec{Limits: []corev1.LimitRangeItem{{
+			Type: corev1.LimitTypeContainer,
+			Max:  corev1.ResourceList{corev1.ResourceCPU: q.CPU.DeepCopy(), corev1.ResourceMemory: q.Memory.DeepCopy()},
+		}}},
+	}
+}
+
+func applyLimitRange(existing, desired *corev1.LimitRange) bool {
+	if equality.Semantic.DeepEqual(existing.Spec.Limits, desired.Spec.Limits) {
+		return false
+	}
+	existing.Spec.Limits = desired.Spec.Limits
+	return true
+}
