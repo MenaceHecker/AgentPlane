@@ -678,6 +678,28 @@ class Drift:
                 problems.append("%s changed during the %s of %s: %s -> %s" % (k, operation, kind, before[k], after[k]))
         return problems
 
+    def capture_changed(self, scenario, n, target, before, after):
+        """For every non-target object whose uid or resourceVersion moved, keep the object as it is now, with its
+        managedFields (who wrote it and when), so a failure can be explained from the evidence."""
+        for k in before:
+            if k == target or before[k] == after.get(k):
+                continue
+            if k in KINDS:
+                res, namespaced, owner, name, proj, edit = KINDS[k]
+                args = ["get", res, self.ns if k == "Namespace" else name] + ([] if k == "Namespace" else ["-n", self.ns])
+            elif k == "Tenant":
+                args = ["get", "tenants.agentplane.io", self.tenant]
+            elif k == "Agent":
+                args = ["get", "agents.agentplane.io", AGENT_NAME, "-n", self.ns]
+            else:
+                args = ["get", "configmaps", SENTINEL_NAME, "-n", self.ns]
+            r = self.kubectl("changed-object", *(args + ["-o", "json", "--show-managed-fields"]))
+            try:
+                body = json.loads(r.stdout) if r.ok else {"error": r.stderr.strip()[:300]}
+            except ValueError:
+                body = {"error": "unparseable"}
+            self.write_json("snapshots/%s-%d-changed-%s.json" % (scenario.replace("/", "-"), n, k), {"before": before[k], "after": after.get(k), "object_now": body})
+
     def run_scenarios(self, phase):
         for scenario, kind, operation in scenarios():
             if (kind == "Namespace") != (phase == "namespace"):
@@ -691,6 +713,8 @@ class Drift:
                 if rec["outcome"] == "PASS":
                     after = self.full_snapshot()
                     probs = self.check_unchanged(kind, operation, before, after, rec)
+                    if probs:
+                        self.capture_changed(scenario, n, kind, before, after)
                     if kind == "Namespace":
                         self.wait_for("the Tenant to be Ready again", self.tenant_ready_again, self.args.fixture_seconds)
                         rec["full_set_restored_note"] = "Tenant Ready again after the namespace was recreated (informational, not a pass criterion)"
@@ -716,7 +740,7 @@ class Drift:
 
     # ---- negative boundaries (not repair measurements) -------------------------------------------------
     def negatives_run(self):
-        if self.args.only:
+        if self.args.only and not self.args.with_negatives:
             return
         self.say("test-drift: negative boundaries (not repair measurements)")
         # (1) immutable field edits are rejected by the API; the object is unchanged
@@ -1029,7 +1053,8 @@ def build_parser():
     ap.add_argument("--command-timeout", type=positive, default=None)
     ap.add_argument("--term-seconds", type=positive, default=10.0)
     ap.add_argument("--kill-seconds", type=positive, default=5.0)
-    ap.add_argument("--only", action="append", default=[], help="run only this scenario (debugging; the report says it is partial)")
+    ap.add_argument("--only", action="append", default=[], help="run only this scenario (the report says it is partial)")
+    ap.add_argument("--with-negatives", action="store_true", help="with --only: still run the negative boundaries")
     return ap
 
 
