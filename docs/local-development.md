@@ -113,8 +113,9 @@ here tests NetworkPolicy enforcement, a running Pod, a completed rollout, garbag
 Reading the evidence (default `tmp/drift/<utc>/`, git-ignored): `trials.jsonl` has one record per trial with
 `scenario`, `kind`, `operation`, `uid_before`/`uid_after`, `request_utc`, `accept_utc`, `read_utc`, `elapsed_ns`,
 `outcome` and the accepted mutation; `commands.jsonl` lists every command (argv, exit status, duration);
-`snapshots/` holds the before and after pictures; `preflight.json`, `cleanup.json` data are in `report.json`
-(per-scenario elapsed values and the maximum); `manager.log` is the manager's own output. No kubeconfig content is written
+`snapshots/` holds the before and after pictures; `preflight.json` records the checks made before anything was
+created; `report.json` has the per-scenario elapsed values, the maximum, the negative boundaries and the cleanup
+result; `manager.log` is the manager's own output. No kubeconfig content is written
 to the evidence.
 
 ### Controller coverage gate
