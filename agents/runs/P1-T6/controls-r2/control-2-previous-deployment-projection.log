@@ -1,0 +1,37 @@
+# CONTROL 2: the PREVIOUS Deployment projection (r1 head), without the omitted fields (temporary edit, restored afterwards)
+FAIL
+test_the_deployment_projection_covers_every_field_the_controller_enforces (test_drift.FailureTests.test_the_deployment_projection_covers_every_field_the_controller_enforces) ... FAIL
+test_the_projection_names_exactly_the_fields_deploymentMatches_checks (test_drift.FailureTests.test_the_projection_names_exactly_the_fields_deploymentMatches_checks) ... FAIL
+
+======================================================================
+FAIL: test_a_repaired_deployment_with_any_formerly_unprojected_managed_field_is_never_accepted (test_drift.FailureTests.test_a_repaired_deployment_with_any_formerly_unprojected_managed_field_is_never_accepted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<home>/Dev/AgentPlane/scripts/tests/test_drift.py", line 438, in test_a_repaired_deployment_with_any_formerly_unprojected_managed_field_is_never_accepted
+    self.assertEqual(code, 1, bad)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : extra-container
+
+======================================================================
+FAIL: test_the_deployment_projection_covers_every_field_the_controller_enforces (test_drift.FailureTests.test_the_deployment_projection_covers_every_field_the_controller_enforces)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<home>/Dev/AgentPlane/scripts/tests/test_drift.py", line 505, in test_the_deployment_projection_covers_every_field_the_controller_enforces
+    self.assertNotEqual(td.p_deployment(d), want, "a change to %s must not be accepted as restored" % name)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'replicas': 0, 'selector': {'matchLabels': {'agentplane.io/tenant': 't', 'agentplane.io/tenant-uid': 'tu', 'agentplane.io/agent': 'drift-agent', 'agentplane.io/agent-uid': 'au'}}, 'templateLabels': {'agentplane.io/tenant': 't', 'agentplane.io/tenant-uid': 'tu', 'agentplane.io/agent': 'drift-agent', 'agentplane.io/agent-uid': 'au'}, 'serviceAccountName': 'drift-agent', 'automount': False, 'nodeSelector': {'agentplane.io/pool': 'tenant'}, 'tolerations': [{'key': 'agentplane.io/pool', 'operator': 'Equal', 'value': 'tenant', 'effect': 'NoSchedule'}], 'podSecurityContext': {'runAsNonRoot': True}, 'image': 'img:1', 'command': None, 'args': None, 'env': None, 'resources': {'requests': {'cpu': '100m'}}, 'securityContext': {'runAsNonRoot': True}, 'ports': [{'name': 'http', 'containerPort': 8080, 'protocol': 'TCP'}]} == {'replicas': 0, 'selector': {'matchLabels': {'agentplane.io/tenant': 't', 'agentplane.io/tenant-uid': 'tu', 'agentplane.io/agent': 'drift-agent', 'agentplane.io/agent-uid': 'au'}}, 'templateLabels': {'agentplane.io/tenant': 't', 'agentplane.io/tenant-uid': 'tu', 'agentplane.io/agent': 'drift-agent', 'agentplane.io/agent-uid': 'au'}, 'serviceAccountName': 'drift-agent', 'automount': False, 'nodeSelector': {'agentplane.io/pool': 'tenant'}, 'tolerations': [{'key': 'agentplane.io/pool', 'operator': 'Equal', 'value': 'tenant', 'effect': 'NoSchedule'}], 'podSecurityContext': {'runAsNonRoot': True}, 'image': 'img:1', 'command': None, 'args': None, 'env': None, 'resources': {'requests': {'cpu': '100m'}}, 'securityContext': {'runAsNonRoot': True}, 'ports': [{'name': 'http', 'containerPort': 8080, 'protocol': 'TCP'}]} : a change to host network must not be accepted as restored
+
+======================================================================
+FAIL: test_the_projection_names_exactly_the_fields_deploymentMatches_checks (test_drift.FailureTests.test_the_projection_names_exactly_the_fields_deploymentMatches_checks)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<home>/Dev/AgentPlane/scripts/tests/test_drift.py", line 540, in test_the_projection_names_exactly_the_fields_deploymentMatches_checks
+    self.assertIn(key, keys, "the projection has no key %s for %s" % (key, go_field))
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'hostNetwork' not found in {'tolerations', 'args', 'replicas', 'resources', 'securityContext', 'templateLabels', 'command', 'automount', 'nodeSelector', 'env', 'ports', 'serviceAccountName', 'podSecurityContext', 'image', 'selector'} : the projection has no key hostNetwork for HostNetwork
+
+----------------------------------------------------------------------
+Ran 3 tests in 5.398s
+
+FAILED (failures=3)
+exit: see the FAILED line above (a failing control is the expected result)

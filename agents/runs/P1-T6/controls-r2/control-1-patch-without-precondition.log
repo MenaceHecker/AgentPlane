@@ -1,0 +1,17 @@
+# CONTROL 1: the restoring PATCH WITHOUT the resourceVersion precondition (temporary edit, restored afterwards)
+FAIL
+
+======================================================================
+FAIL: test_a_service_replaced_after_the_verification_read_is_not_patched_and_nothing_is_deleted (test_drift.FailureTests.test_a_service_replaced_after_the_verification_read_is_not_patched_and_nothing_is_deleted)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<home>/Dev/AgentPlane/scripts/tests/test_drift.py", line 406, in test_a_service_replaced_after_the_verification_read_is_not_patched_and_nothing_is_deleted
+    self.assertEqual(code, 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^
+AssertionError: 0 != 1
+
+----------------------------------------------------------------------
+Ran 1 test in 6.044s
+
+FAILED (failures=1)
+exit: see the FAILED line above (a failing control is the expected result)
