@@ -315,6 +315,11 @@ def kubectl(argv):
             return 1
         payload = json.loads(opts["-p"])
         o = st["objs"][k]
+        want_rv = payload.get("metadata", {}).get("resourceVersion") if isinstance(payload, dict) else None
+        if want_rv is not None and want_rv != o["metadata"]["resourceVersion"]:
+            # the API server's optimistic-concurrency precondition on a patch that carries a resourceVersion
+            sys.stderr.write('Error from server (Conflict): Operation cannot be fulfilled on %s "%s": the object has been modified; please apply your changes to the latest version and try again\n' % (rest[1], rest[2]))
+            return 1
         orig = copy.deepcopy(o)
         is_merge = opts.get("--type") == "merge" and isinstance(payload, dict)
         if is_merge and (payload.get("spec", {}).get("selector", {}).get("matchLabels") is not None or "roleRef" in payload):

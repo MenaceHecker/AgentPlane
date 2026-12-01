@@ -318,6 +318,7 @@ class Drift:
         self.trials_f = self.commands_f = None
         self.cleanup_info = {}
         self.cleaning = False
+        self.hold_cleanup = None            # set when an identity check refused an operation: nothing more is deleted
 
     # ---- output ------------------------------------------------------------------------------
     def say(self, msg):
@@ -847,16 +848,23 @@ class Drift:
                 untouched = now_obj is not None and now_obj["metadata"]["resourceVersion"] == tampered_rv and (now_obj["metadata"].get("labels") or {}).get(LABEL_AGENT_UID) == "tampered"
                 rec.update(outcome="PASS" if (refused and untouched) else "FAIL", conflict_reported=refused, tampered_child_left_untouched=untouched)
         finally:
-            # restore only our own mutation, after verifying exact identity
+            # Restore only our own mutation. The verification read fixes the exact object instance (uid and
+            # resourceVersion); the PATCH carries that resourceVersion, so the API server itself rejects it
+            # (409 Conflict) if the object was replaced or changed in between. A conflict is a failure that
+            # leaves the replacement alone and holds all cleanup (the Tenant's namespace would take it along).
             cur, _ = self.read_kind("Service", label="neg-marker-restore-check")
             if cur is not None and cur["metadata"]["uid"] == obj["metadata"]["uid"] and (cur["metadata"].get("labels") or {}).get(LABEL_AGENT_UID) == "tampered":
-                rr = self.kubectl("neg-marker-restore", "patch", "services", AGENT_NAME, "-n", self.ns, "--type", "merge", "-p", json.dumps({"metadata": {"labels": {LABEL_AGENT_UID: self.ids["agent_uid"]}}}))
+                patch = {"metadata": {"resourceVersion": cur["metadata"]["resourceVersion"], "labels": {LABEL_AGENT_UID: self.ids["agent_uid"]}}}
+                rr = self.kubectl("neg-marker-restore", "patch", "services", AGENT_NAME, "-n", self.ns, "--type", "merge", "-p", json.dumps(patch))
                 rec["restored"] = rr.ok
                 if not rr.ok:
-                    self.failures.append("could not restore the marker label of the Service it tampered with")
+                    rec["restore_refused"] = rr.stderr.strip()[:300]
+                    self.hold_cleanup = "the marker restoration was refused by the API server (%s)" % rr.stderr.strip()[:160]
+                    self.failures.append("could not restore the marker label of the Service it tampered with: %s; the object was left as it is and all cleanup is held" % rr.stderr.strip()[:200])
             else:
                 rec["restored"] = False
-                self.failures.append("the Service no longer matches the object the marker test tampered with; not restoring it")
+                self.hold_cleanup = "the Service is no longer the object the marker test tampered with"
+                self.failures.append("the Service no longer matches the object the marker test tampered with; not restoring it, and all cleanup is held")
         self.negatives.append(rec)
         self.trials_f.write(jdump(rec) + "\n")
         self.trials_f.flush()
@@ -892,6 +900,13 @@ class Drift:
         info = {"actions": []}
         self.cleanup_info = info
         if not self.created:
+            return
+        if self.hold_cleanup:
+            # Deleting the Tenant would delete its namespace and everything in it, including any object that
+            # replaced one of ours. Keep the fixture, the manager's evidence and the cluster state as they are.
+            info["kept"] = self.tenant
+            info["held"] = self.hold_cleanup
+            self.failures.append("cleanup held, nothing was deleted: %s; the fixture Tenant %s remains in the cluster" % (self.hold_cleanup, self.tenant))
             return
         if self.manager is None or self.manager.done:
             self.failures.append("the manager is not running, so the Tenant finalizer cannot be released; the fixture Tenant %s was kept" % self.tenant)

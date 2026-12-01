@@ -377,6 +377,59 @@ class FullRunTests(Base):
 
 
 class FailureTests(Base):
+    def test_a_service_replaced_after_the_verification_read_is_not_patched_and_nothing_is_deleted(self):
+        e = Env(self)
+        state_path = os.path.join(e.state, "state.json")
+        holder = {}
+
+        class Race(td.Drift):
+            def kubectl(self, label, *args, **kw):
+                result = super().kubectl(label, *args, **kw)
+                if label == "neg-marker-restore-check" and "swapped" not in holder:
+                    # The verification read has just returned the tampered Service. NOW replace it: a new object with
+                    # the same name, the same tampered label, a new UID and a new resourceVersion, then let the
+                    # restoring PATCH go out.
+                    with open(state_path) as f:
+                        st = json.load(f)
+                    svc = [o for k, o in st["objs"].items() if k.startswith("Service/")][0]
+                    holder["old_uid"], holder["old_rv"] = svc["metadata"]["uid"], svc["metadata"]["resourceVersion"]
+                    svc["metadata"]["uid"] = "replacement-service-uid"
+                    st["rv"] += 1
+                    svc["metadata"]["resourceVersion"] = str(st["rv"])
+                    holder["new_rv"] = svc["metadata"]["resourceVersion"]
+                    holder["swapped"] = True
+                    with open(state_path, "w") as f:
+                        json.dump(st, f)
+                return result
+
+        code, _out, err = e.run_cls(Race, "--only", "ResourceQuota/delete", "--with-negatives")
+        self.assertEqual(code, 1)
+        self.assertTrue(holder.get("swapped"), "the replacement must have happened between the read and the PATCH")
+        self.assertIn("could not restore the marker label", err)
+        self.assertIn("cleanup held", err)
+        patches = [sub(c["argv"]) for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["patch"] and "services" in sub(c["argv"])]
+        restore = [a for a in patches if "resourceVersion" in a[a.index("-p") + 1] and "tampered" not in a[a.index("-p") + 1]]
+        self.assertEqual(len(restore), 1)
+        self.assertEqual(json.loads(restore[0][restore[0].index("-p") + 1])["metadata"]["resourceVersion"], holder["old_rv"],
+                         "the PATCH must carry the resourceVersion the verification read observed")
+        st = e.cluster_state()
+        svc = [o for k, o in st["objs"].items() if k.startswith("Service/")][0]
+        self.assertEqual(svc["metadata"]["uid"], "replacement-service-uid", "the replacement must survive")
+        self.assertEqual(svc["metadata"]["resourceVersion"], holder["new_rv"], "the stale PATCH must not have changed the replacement")
+        self.assertEqual(svc["metadata"]["labels"]["agentplane.io/agent-uid"], "tampered", "the replacement's label was not touched")
+        fixture_deletes = [sub(c["argv"]) for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["delete"]
+                           and sub(c["argv"])[1] in ("tenants.agentplane.io", "agents.agentplane.io", "configmaps")]
+        self.assertEqual(fixture_deletes, [], "no Tenant, Agent or sentinel may be deleted while a restoration was refused")
+        self.assertTrue([k for k in st["objs"] if k.startswith("Tenant/")], "the Tenant is kept")
+        rep = e.report()
+        self.assertTrue(rep["cleanup"]["held"])
+        neg = [n for n in rep["negatives"] if n["scenario"] == "negative/ownership-marker/Service"][0]
+        self.assertFalse(neg["restored"])
+        self.assertIn("Conflict", neg["restore_refused"])
+        for a in [c["argv"] for c in e.calls() if c["tool"] == "kubectl"]:
+            self.assertNotIn("--force", a)
+            self.assertFalse("patch" in a and any("finalizers" in x for x in a))
+
     def test_a_repaired_deployment_with_any_formerly_unprojected_managed_field_is_never_accepted(self):
         for bad in ("extra-container", "volume", "host-network", "host-pid", "host-ipc", "share-process-namespace", "affinity", "init-container",
                     "ephemeral-container", "env-from", "volume-mount", "volume-device", "working-dir", "container-name", "command"):
