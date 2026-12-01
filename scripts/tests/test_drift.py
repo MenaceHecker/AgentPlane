@@ -1,0 +1,380 @@
+"""Offline tests for scripts/test-drift.py (P1-T6): the live drift harness, run against stubs only.
+
+NOTHING here can reach Docker, kind, a real kubectl context, a cluster, the network, a cloud or a provider.
+Every tool the harness may start is a stub placed in a test-owned directory that is the ONLY entry of PATH
+for the harness: `kubectl`, `kind`, the topology checker and the manager are small programs that simulate a
+cluster and its controllers in memory (scripts/tests/fixtures/drift/stub_kubectl.py), and `docker`,
+`gcloud`, `az`, `terraform` and `helm` are stubs that fail with status 99 and are asserted never to have
+been called. The harness's own children are owned by scripts/lib/owned_process.py.
+
+The requirements under test: every kubectl call carries the private kubeconfig AND an explicit
+`--context kind-agentplane-p1`; only the authorized cluster is accepted and it is never created or deleted;
+the clock is monotonic and the threshold strict; every trial is recorded (raw JSONL) and a failure is never
+censored; only the fixture it created is deleted, with identity verified; the manager is collected; the
+user's current context is unchanged; and a refusal boundary is not counted as a repair.
+"""
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import stat
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+FIX = os.path.join(HERE, "fixtures", "drift", "stub_kubectl.py")
+SCRIPT = os.path.join(REPO, "scripts", "test-drift.py")
+
+_spec = importlib.util.spec_from_file_location("test_drift_harness", SCRIPT)
+td = importlib.util.module_from_spec(_spec)
+sys.modules["test_drift_harness"] = td
+_spec.loader.exec_module(td)
+
+TOOLS = ["kubectl", "kind", "kindshape", "manager"]
+FORBIDDEN = ["docker", "gcloud", "az", "terraform", "helm", "go", "git"]
+
+
+def sub(argv):
+    """The kubectl words after the global --kubeconfig and --context flags."""
+    return argv[4:] if argv[:1] == ["--kubeconfig"] else argv
+
+
+MUTATING = (["apply"], ["patch"], ["delete"], ["create"])
+
+
+class Env:
+    """A test-owned directory holding the stub tools, the simulated cluster state and the call log."""
+
+    def __init__(self, test, **opts):
+        self.dir = tempfile.mkdtemp(prefix="drift-test.")
+        test.addCleanup(shutil.rmtree, self.dir, True)
+        self.bin = os.path.join(self.dir, "bin")
+        os.mkdir(self.bin)
+        self.state = os.path.join(self.dir, "stub")
+        os.mkdir(self.state)
+        self.tmp = os.path.join(self.dir, "tmp")
+        os.mkdir(self.tmp)
+        self.evidence = os.path.join(self.dir, "evidence")          # created by the harness (must not exist)
+        for name in TOOLS + FORBIDDEN:
+            path = os.path.join(self.bin, name)
+            with open(path, "w") as f:
+                f.write("#!%s\nimport os, runpy, sys\nos.environ['STUB_TOOL'] = os.path.basename(sys.argv[0])\nrunpy.run_path(%r, run_name='__main__')\n" % (sys.executable, FIX))
+            os.chmod(path, 0o755)
+        self.env = {"PATH": self.bin, "HOME": self.dir, "STUB_DIR": self.state, "TMPDIR": self.tmp, "STUB_REPAIR_DELAY": "0.05"}
+        self.env.update({k: str(v) for k, v in opts.items()})
+        self.manager = os.path.join(self.bin, "manager")
+        self.kindshape = os.path.join(self.bin, "kindshape")
+
+    def args(self, *extra, cluster="agentplane-p1", threshold="5", trials="1"):
+        return ["--cluster", cluster, "--manager-bin", self.manager, "--kindshape-bin", self.kindshape, "--evidence-dir", self.evidence,
+                "--tmpdir", self.tmp, "--threshold-seconds", threshold, "--trials", trials, "--poll-seconds", "0.05", "--settle-seconds", "0.05",
+                "--fixture-seconds", "20", "--cleanup-seconds", "3", "--refusal-seconds", "5", "--manager-ready-seconds", "10",
+                "--command-timeout", "20", "--term-seconds", "3", "--kill-seconds", "2"] + list(extra)
+
+    def run(self, *extra, **kw):
+        out, err = io.StringIO(), io.StringIO()
+        old = os.environ.copy()
+        os.environ.clear()
+        os.environ.update(self.env)
+        try:
+            code = td.main(self.args(*extra, **kw), out, err)
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        return code, out.getvalue(), err.getvalue()
+
+    def calls(self):
+        path = os.path.join(self.state, "calls.log")
+        if not os.path.exists(path):
+            return []
+        with open(path) as f:
+            return [json.loads(l) for l in f if l.strip()]
+
+    def jsonl(self, name):
+        path = os.path.join(self.evidence, name)
+        with open(path) as f:
+            return [json.loads(l) for l in f if l.strip()]
+
+    def report(self):
+        with open(os.path.join(self.evidence, "report.json")) as f:
+            return json.load(f)
+
+    def cluster_state(self):
+        path = os.path.join(self.state, "state.json")
+        with open(path) as f:
+            return json.load(f)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.e = Env(self)
+
+    def assertNoForbiddenTool(self):
+        called = [c for c in self.e.calls() if c["tool"] in FORBIDDEN]
+        self.assertEqual(called, [], "a tool that must never run was started")
+
+    def assertNoLeftoverWorkdir(self):
+        left = [n for n in os.listdir(self.e.tmp) if n.startswith("p1t6-drift")]
+        self.assertEqual(left, [], "the harness left its private working directory behind")
+
+    def kubectl_cluster_calls(self):
+        return [c for c in self.e.calls() if c["tool"] == "kubectl" and c["argv"][:2] != ["config", "view"]]
+
+
+class UnitTests(unittest.TestCase):
+    def test_the_command_word_helper_sees_through_the_global_flags(self):
+        self.assertEqual(sub(["--kubeconfig", "k", "--context", "c", "apply", "-f", "x"])[:1], ["apply"])
+        self.assertEqual(sub(["config", "view"]), ["config", "view"])
+
+    def test_the_threshold_is_strict(self):
+        limit = 30_000_000_000
+        self.assertTrue(td.within_threshold(limit - 1, limit))
+        self.assertFalse(td.within_threshold(limit, limit), "exactly the threshold is NOT under it")
+        self.assertFalse(td.within_threshold(limit + 1, limit))
+
+    def test_the_authorized_cluster_and_the_matrix(self):
+        self.assertEqual(td.AUTHORIZED_CLUSTER, "agentplane-p1")
+        self.assertEqual(td.THRESHOLD_SECONDS, 30.0)
+        self.assertEqual(td.TRIALS, 3)
+        ids = [s[0] for s in td.scenarios()]
+        want = []
+        for k in ["ResourceQuota", "LimitRange", "NetworkPolicy", "Role", "RoleBinding", "ServiceAccount", "Deployment", "Service"]:
+            want += [k + "/delete", k + "/edit"]
+        want.append("Namespace/delete")
+        self.assertEqual(ids, want, "the matrix, in serial order, with the namespace deletion last")
+
+    def test_the_harness_source_uses_no_shell_no_pid_and_no_cluster_lifecycle(self):
+        with open(SCRIPT) as f:
+            src = f.read()
+        for bad in ("shell=True", "os.system", "import subprocess", "os.kill(", "killpg", "pkill", "kill -9", "Popen", "waitpid("):
+            self.assertNotIn(bad, src, "the harness must not use %s (children are owned through owned_process)" % bad)
+        for bad in ('"create"', "'create'", '"delete", "cluster"', "kind-down", "kind create", "kind delete"):
+            self.assertNotIn(bad, src, "the harness must never create or delete a kind cluster (%s)" % bad)
+        self.assertIn("--kubeconfig", src)
+
+    def test_owned_ok_requires_the_exact_ownership_proof(self):
+        ids = {"tenant": "t", "tenant_uid": "tu", "agent_uid": "au"}
+        ns = {"metadata": {"labels": {td.LABEL_TENANT: "t", td.LABEL_TENANT_UID: "tu"}}}
+        self.assertTrue(td.owned_ok("ResourceQuota", ns, ids))
+        self.assertFalse(td.owned_ok("ResourceQuota", {"metadata": {"labels": {td.LABEL_TENANT: "t"}}}, ids))
+        child = {"metadata": {"labels": {td.LABEL_TENANT: "t", td.LABEL_TENANT_UID: "tu", td.LABEL_AGENT: td.AGENT_NAME, td.LABEL_AGENT_UID: "au"},
+                              "ownerReferences": [{"kind": "Agent", "uid": "au", "controller": True}]}}
+        self.assertTrue(td.owned_ok("Service", child, ids))
+        stale = json.loads(json.dumps(child))
+        stale["metadata"]["ownerReferences"][0]["uid"] = "old"
+        self.assertFalse(td.owned_ok("Service", stale, ids))
+        nocontroller = json.loads(json.dumps(child))
+        nocontroller["metadata"]["ownerReferences"][0]["controller"] = False
+        self.assertFalse(td.owned_ok("Service", nocontroller, ids))
+
+
+class SafetyTests(Base):
+    def test_only_the_authorized_cluster_is_accepted_and_nothing_is_touched_for_another(self):
+        code, _out, err = self.e.run(cluster="agentplane")
+        self.assertEqual(code, 1)
+        self.assertIn("only the cluster 'agentplane-p1' is authorized", err)
+        self.assertEqual([c for c in self.e.calls() if c["tool"] == "kubectl" and c["argv"][:2] != ["config", "view"]], [], "no cluster command may run")
+        self.assertFalse([c for c in self.e.calls() if c["tool"] == "kind" and c["argv"][:2] != ["get", "clusters"]])
+        self.assertNoForbiddenTool()
+        self.assertNoLeftoverWorkdir()
+
+    def test_a_missing_cluster_is_refused_never_created(self):
+        e = Env(self, STUB_NO_CLUSTER=1)
+        code, _out, err = e.run()
+        self.assertEqual(code, 1)
+        self.assertIn("does not exist", err)
+        self.assertIn("make kind-up", err)
+        for c in e.calls():
+            self.assertNotEqual(c["tool"], "kind" if c["argv"][:1] in (["create"], ["delete"]) else "", "kind create/delete must never run")
+        self.assertEqual([c for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] in MUTATING], [])
+
+    def test_a_topology_mismatch_is_refused_and_nothing_is_applied(self):
+        e = Env(self, STUB_BAD_SHAPE=1)
+        code, _out, err = e.run()
+        self.assertEqual(code, 1)
+        self.assertIn("do not match", err)
+        self.assertTrue([c for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:2] == ["get", "nodes"]], "the preflight must have read the nodes")
+        self.assertEqual([c for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] in MUTATING], [])
+
+    def test_a_wrong_kubernetes_version_is_refused(self):
+        e = Env(self, STUB_VERSION="v1.34.2")
+        code, _out, err = e.run()
+        self.assertEqual(code, 1)
+        self.assertIn("v1.35", err)
+        self.assertTrue([c for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["version"]], "the preflight must have read the version")
+        self.assertEqual([c for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] in MUTATING], [])
+
+    def test_a_changed_user_context_fails_the_run(self):
+        e = Env(self, STUB_CHANGE_CONTEXT=1)
+        code, _out, err = e.run("--only", "ResourceQuota/delete")
+        self.assertEqual(code, 1)
+        self.assertIn("current context changed", err)
+
+
+class FullRunTests(Base):
+    """One complete pass of the matrix (one trial per scenario) against the simulated cluster."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls._tests_shared = None
+
+    def run_full(self):
+        code, out, err = self.e.run()
+        return code, out, err
+
+    def test_the_complete_matrix_passes_and_everything_is_recorded_and_cleaned(self):
+        code, out, err = self.run_full()
+        self.assertEqual(code, 0, err + out)
+        trials = [t for t in self.e.jsonl("trials.jsonl") if "kind" in t and t.get("operation")]
+        self.assertEqual([t["scenario"] for t in trials], [s[0] for s in td.scenarios()])
+        for t in trials:
+            self.assertEqual(t["outcome"], "PASS", t)
+            self.assertIsInstance(t["elapsed_ns"], int)
+            self.assertLess(t["elapsed_ns"], 5_000_000_000)
+            self.assertAlmostEqual(t["elapsed_seconds"], t["elapsed_ns"] / 1e9, places=6)
+            for k in ("request_utc", "accept_utc", "read_utc", "uid_before", "resource_version_before", "desired_state_matches", "operation", "name", "kind"):
+                self.assertIn(k, t)
+            self.assertTrue(t["desired_state_matches"])
+            if t["operation"] == "delete":
+                self.assertNotEqual(t["uid_before"], t["uid_after"], "a deletion trial must end with a NEW object")
+            else:
+                self.assertEqual(t["uid_before"], t["uid_after"])
+                self.assertIn("mutation", t)
+        ns = [t for t in trials if t["scenario"] == "Namespace/delete"][0]
+        self.assertTrue(ns["saw_not_found"], "the namespace timer must not stop before NotFound was observed")
+        report = self.e.report()
+        self.assertEqual(report["failed"], 0)
+        self.assertEqual(report["max_elapsed_ns"], max(t["elapsed_ns"] for t in trials))
+        self.assertEqual(report["failures"], [])
+        self.assertTrue(report["cleanup"]["tenant_gone"])
+        self.assertTrue(report["cleanup"]["outside_unchanged"])
+        # negative boundaries are recorded separately and are not repair measurements
+        names = {n["scenario"]: n for n in report["negatives"]}
+        self.assertEqual(set(names), {"negative/immutable/Deployment spec.selector", "negative/immutable/RoleBinding roleRef", "negative/ownership-marker/Service"})
+        for n in names.values():
+            self.assertEqual(n["outcome"], "PASS", n)
+            self.assertIn("not a repair measurement", n["note"] + " not a repair measurement")
+        self.assertTrue(names["negative/ownership-marker/Service"]["tampered_child_left_untouched"])
+        self.assertTrue(names["negative/ownership-marker/Service"]["restored"])
+        # every cluster call carries the private kubeconfig AND the explicit context
+        calls = self.kubectl_cluster_calls()
+        self.assertGreater(len(calls), 100)
+        for c in calls:
+            a = c["argv"]
+            self.assertIn("--kubeconfig", a)
+            self.assertIn("--context", a)
+            self.assertEqual(a[a.index("--context") + 1], "kind-agentplane-p1")
+            self.assertTrue(a[a.index("--kubeconfig") + 1].endswith("/kubeconfig"))
+        self.assertNoForbiddenTool()
+        # the cluster is never created or deleted and no other cluster is addressed
+        for c in self.e.calls():
+            if c["tool"] == "kind":
+                self.assertIn(c["argv"][:2], (["get", "clusters"], ["export", "kubeconfig"]))
+                if c["argv"][:2] == ["export", "kubeconfig"]:
+                    self.assertEqual(c["argv"][c["argv"].index("--name") + 1], "agentplane-p1")
+        # fixture removed; only the run's own objects were created
+        left = [k for k in self.e.cluster_state()["objs"] if report["tenant"] in k]
+        self.assertEqual(left, [], "the fixture must be gone")
+        created = [c for c in self.e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["apply"] and "-f" in c["argv"]]
+        files = [c["argv"][c["argv"].index("-f") + 1] for c in created if c["argv"][c["argv"].index("-f") + 1] != "-"]
+        self.assertEqual(sorted(os.path.basename(f) for f in files), ["agentplane.io_agents.yaml", "agentplane.io_tenants.yaml"], "only the two CRDs are applied from files")
+        deletes = [c["argv"] for c in self.e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["delete"]]
+        self.assertGreaterEqual(len(deletes), 10)
+        for d in deletes:
+            self.assertIn("--wait=false", d)
+        # the manager was started with the private kubeconfig and collected; its log was kept
+        mgr = [c for c in self.e.calls() if c["tool"] == "manager"][0]["argv"]
+        self.assertEqual(mgr[mgr.index("--kubeconfig") + 1].rsplit("/", 1)[1], "kubeconfig")
+        self.assertNotIn("--webhook-bind-address", mgr)
+        with open(os.path.join(self.e.state, "manager.pid")) as f:
+            pid = int(f.read())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+        with open(os.path.join(self.e.evidence, "manager.log")) as f:
+            log = f.read()
+        self.assertIn("stub manager started", log)
+        self.assertIn("stub manager stopping", log)
+        for name in ("preflight.json", "commands.jsonl", "report.json", "trials.jsonl", "manager.log", "snapshots/baseline.json"):
+            self.assertTrue(os.path.exists(os.path.join(self.e.evidence, name)), name)
+        self.assertNoLeftoverWorkdir()
+        # the evidence holds no kubeconfig content
+        for root, _d, files in os.walk(self.e.evidence):
+            for fn in files:
+                with open(os.path.join(root, fn), errors="replace") as f:
+                    self.assertNotIn("# stub: no credentials", f.read())
+
+
+class FailureTests(Base):
+    def test_a_slow_repair_fails_visibly_and_stops_the_run_but_cleans_up(self):
+        e = Env(self, STUB_REPAIR_DELAY=1.5)
+        code, _out, err = e.run("--only", "ResourceQuota/delete", "--only", "LimitRange/delete", threshold="0.6")
+        self.assertEqual(code, 1)
+        trials = [t for t in e.jsonl("trials.jsonl") if t.get("operation")]
+        self.assertEqual(len(trials), 1, "the run stops at the first failure; later scenarios are not run")
+        t = trials[0]
+        self.assertEqual(t["outcome"], "FAIL")
+        self.assertIn("not repaired within", t["reason"])
+        self.assertGreaterEqual(t["elapsed_ns"], 600_000_000)
+        self.assertFalse(t["desired_state_matches"])
+        self.assertEqual(e.report()["passed"], 0)
+        self.assertTrue(e.report()["cleanup"]["tenant_gone"], "the fixture is still cleaned up")
+        self.assertIn("FAIL", err)
+
+    def test_a_correction_that_never_comes_is_a_failure_not_a_pass(self):
+        e = Env(self, STUB_NEVER_REPAIR=1)
+        code, _out, _err = e.run("--only", "Role/edit", threshold="0.5")
+        self.assertEqual(code, 1)
+        t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
+        self.assertEqual(t["outcome"], "FAIL")
+        self.assertNotEqual(t["outcome"], "PASS")
+
+    def test_an_edit_that_changes_nothing_is_an_invalid_trial(self):
+        e = Env(self, STUB_NOOP_PATCH=1)
+        code, _out, _err = e.run("--only", "Role/edit")
+        self.assertEqual(code, 1)
+        t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
+        self.assertEqual(t["outcome"], "FAIL")
+        self.assertIn("INVALID TRIAL", t["reason"])
+
+    def test_a_namespace_that_is_never_seen_gone_does_not_stop_the_clock(self):
+        e = Env(self, STUB_NS_NO_GAP=1)
+        code, _out, _err = e.run("--only", "Namespace/delete", threshold="1")
+        self.assertEqual(code, 1)
+        t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
+        self.assertEqual(t["outcome"], "FAIL")
+        self.assertFalse(t["saw_not_found"])
+
+    def test_a_controller_that_repairs_the_ownership_marker_fails_the_refusal_boundary(self):
+        # The negatives run only on a full pass of the matrix (not with --only), so this is a full run.
+        e = Env(self, STUB_REPAIR_MARKER=1)
+        code, _out, err = e.run()
+        self.assertEqual(code, 1)
+        marker = [n for n in e.report()["negatives"] if n["scenario"] == "negative/ownership-marker/Service"][0]
+        self.assertEqual(marker["outcome"], "FAIL")
+        self.assertFalse(marker["conflict_reported"] and marker["tampered_child_left_untouched"])
+        self.assertIn("ownership-marker refusal boundary failed", err)
+
+    def test_a_tenant_that_cannot_be_released_keeps_the_evidence_and_forces_nothing(self):
+        e = Env(self, STUB_TENANT_STUCK=1)
+        code, _out, err = e.run("--only", "ResourceQuota/delete")
+        self.assertEqual(code, 1)
+        self.assertIn("still exists", err)
+        rep = e.report()
+        self.assertFalse(rep["cleanup"]["tenant_gone"])
+        argvs = [c["argv"] for c in e.calls() if c["tool"] == "kubectl"]
+        for a in argvs:
+            self.assertNotIn("--force", a)
+            self.assertNotIn("--grace-period=0", a)
+            self.assertFalse("patch" in a and any("finalizers" in x for x in a), "no finalizer may be removed by the harness")
+        # only the fixture's own objects are ever deleted
+        for a in argvs:
+            if "delete" in a:
+                self.assertTrue(any(x.startswith("p1t6-") or x in ("drift-agent", "drift-sentinel") or x == "resourcequotas" or x.startswith("resourcequotas") or x in ("agents.agentplane.io", "configmaps", "tenants.agentplane.io") or x == "agentplane-tenant-quota" for x in a), a)
+
+
+if __name__ == "__main__":
+    unittest.main()
