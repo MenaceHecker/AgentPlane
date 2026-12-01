@@ -345,6 +345,21 @@ class FullRunTests(Base):
 
 
 class FailureTests(Base):
+    def test_a_deployment_whose_pod_template_labels_differ_is_never_accepted_as_restored(self):
+        e = Env(self, STUB_BAD_TEMPLATE_LABELS=1)
+        code, _out, _err = e.run("--only", "Deployment/delete", threshold="0.8")
+        self.assertEqual(code, 1)
+        t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
+        self.assertEqual(t["outcome"], "FAIL")
+        self.assertFalse(t["desired_state_matches"])
+
+    def test_the_deployment_projection_includes_the_pod_template_labels(self):
+        dep = {"spec": {"replicas": 0, "selector": {}, "template": {"metadata": {"labels": {"a": "b"}}, "spec": {"containers": [{"name": "agent"}]}}}}
+        other = json.loads(json.dumps(dep))
+        other["spec"]["template"]["metadata"]["labels"] = {"a": "c"}
+        self.assertEqual(td.p_deployment(dep)["templateLabels"], {"a": "b"})
+        self.assertNotEqual(td.p_deployment(dep), td.p_deployment(other))
+
     def test_a_same_name_replacement_with_the_run_label_but_another_uid_is_never_deleted(self):
         e = Env(self)
         state_path = os.path.join(e.state, "state.json")

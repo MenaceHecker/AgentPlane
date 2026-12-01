@@ -122,7 +122,9 @@ def p_deployment(o):
     s = o["spec"]
     pod = s["template"]["spec"]
     c = pod["containers"][0]
-    return {"replicas": s.get("replicas"), "selector": s.get("selector"), "serviceAccountName": pod.get("serviceAccountName"),
+    return {"replicas": s.get("replicas"), "selector": s.get("selector"),
+            "templateLabels": (s["template"].get("metadata") or {}).get("labels"),
+            "serviceAccountName": pod.get("serviceAccountName"),
             "automount": pod.get("automountServiceAccountToken"), "nodeSelector": pod.get("nodeSelector"),
             "tolerations": pod.get("tolerations"), "podSecurityContext": pod.get("securityContext"),
             "image": c.get("image"), "command": c.get("command"), "args": c.get("args"), "env": c.get("env"),
