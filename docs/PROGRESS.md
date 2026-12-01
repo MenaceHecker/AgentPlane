@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current phase: Phase 1 — P1-T1 through P1-T4 are merged. The owner approved the detailed P1-T5 plan; P1-T5 is under review. P1-T6 and P1-T7 still need their own detailed plans and approval. No Phase 1 completion is claimed. Owner accepted the Phase 0 exit gate at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58` and approved the P1-T1 plan.
+Current phase: Phase 1 — P1-T1 through P1-T4 are merged. P1-T5 has Codex code/test approval at TESTED_SHA; the owner merge decision awaits successful CI on the final PR head. P1-T6 and P1-T7 still need their own detailed plans and approval. No Phase 1 completion is claimed. Owner accepted the Phase 0 exit gate at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58` and approved the P1-T1 plan.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -20,7 +20,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T2 | `phase-1/tenant-controller` | MERGED | [PR #16](https://github.com/MenaceHecker/AgentPlane/pull/16) | 2026-11-29 |
 | P1-T3 | `phase-1/agent-controller` | MERGED | [PR #18](https://github.com/MenaceHecker/AgentPlane/pull/18) | 2026-11-30 |
 | P1-T4 | `phase-1/validation-webhook` | MERGED | [PR #20](https://github.com/MenaceHecker/AgentPlane/pull/20) | 2026-11-30 |
-| P1-T5 | `phase-1/controller-integration` | READY_FOR_REVIEW | [PR #22](https://github.com/MenaceHecker/AgentPlane/pull/22) | 2026-12-01 |
+| P1-T5 | `phase-1/controller-integration` | APPROVED | [PR #22](https://github.com/MenaceHecker/AgentPlane/pull/22) | 2026-12-01 |
 | P1-T6 | `phase-1/drift` | DRAFT | — | 2026-11-26 |
 | P1-T7 | `phase-1/restart-safety` | DRAFT | — | 2026-11-26 |
 
