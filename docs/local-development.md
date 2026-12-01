@@ -65,7 +65,26 @@ git clone https://github.com/MenaceHecker/AgentPlane.git && cd AgentPlane
 make fmt-check lint test secrets contracts-check   # quality checks
 make smoke-cleanup-test make-args-test kind-config-test image-scan-test   # harness tests: no cluster, no network
 make mock-smoke                                    # builds and runs a disposable mock model on loopback
+make tools && make test-controller-coverage        # Tenant and Agent controller statement coverage gate (below)
 ```
+
+### Controller coverage gate
+
+`make test-controller-coverage` measures the statement coverage of the Tenant controller and the Agent
+controller separately and fails unless **each is at least 70 percent**. The files of each group are listed
+in `scripts/controller-coverage.py` (Tenant: `tenant_controller.go`, `tenant_resources.go`,
+`tenant_status.go`; Agent: `agent_controller.go`, `agent_resources.go`, `agent_status.go`). Rules:
+- The figure is covered statements divided by total statements over those files only, weighted by
+  statements, not blocks. Other files and packages, including tests, never change it.
+- It runs the controller package's own tests and the envtest suite (which drives the controllers through
+  a disposable local API server, Kubernetes 1.35.0, using `make test-envtest` and its pinned, checksummed
+  assets) in one measurement, so `make tools` must have been run. No cluster is used.
+- It fails if a listed file has no measured statements, a profile is malformed, a controller source file
+  belongs to no group (add new files to exactly one group), or either group is below the threshold.
+- Its parser tests run first (`scripts/tests/test_controller_coverage.py`, standard library only).
+- The raw Go profiles and a summary are written under `coverage/` (git-ignored). The webhook and other
+  packages are not measured by this gate, and a coverage figure says nothing about whether the behavior is
+  right: that is what the tests assert.
 
 `make` alone lists every target and creates nothing.
 

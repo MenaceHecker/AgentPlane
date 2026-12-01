@@ -1,0 +1,637 @@
+test-envtest: Kubernetes 1.35.0 assets at <home>/Dev/AgentPlane/bin/envtest-assets/k8s/1.35.0-darwin-arm64 (kube-apiserver and etcd match the pinned official SHA-512)
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/an_owned_Tenant_namespace
+    agent_controller_test.go:79: placement = {Tenant:<nil> Reason:OwnershipConflict Message:namespace "at-1" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant "at-1"}, want allowed with the Tenant
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_namespace_that_is_not_a_Tenant_namespace
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_namespace_labelled_for_a_Tenant_that_does_not_exist
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_terminating_namespace
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_Tenant_that_is_being_deleted
+    agent_controller_test.go:117: reason = "OwnershipConflict" (namespace "at-8" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant "at-8")
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_the_uid_label_removed
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_another_uid
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_an_empty_uid
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_a_Tenant_name_that_does_not_exist
+=== RUN   TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_the_tenant_label_removed
+--- FAIL: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace (2.18s)
+    --- FAIL: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/an_owned_Tenant_namespace (2.04s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_namespace_that_is_not_a_Tenant_namespace (0.00s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_namespace_labelled_for_a_Tenant_that_does_not_exist (0.00s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_terminating_namespace (0.02s)
+    --- FAIL: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/a_Tenant_that_is_being_deleted (0.02s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_the_uid_label_removed (0.02s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_another_uid (0.02s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_an_empty_uid (0.02s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_a_Tenant_name_that_does_not_exist (0.02s)
+    --- PASS: TestAgentPlacementIsAllowedOnlyInAnExactLiveTenantNamespace/conflict:_the_tenant_label_removed (0.02s)
+=== RUN   TestAgentPlacementReadsNamespaceAndTenantOnlyThroughTheUncachedReader
+    agent_controller_test.go:168: with a working Reader the placement must not touch Client: {Tenant:<nil> Reason:OwnershipConflict Message:namespace "at-20" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant "at-20"}
+--- FAIL: TestAgentPlacementReadsNamespaceAndTenantOnlyThroughTheUncachedReader (0.02s)
+=== RUN   TestAgentUnknownAgentIsIgnoredQuietly
+--- PASS: TestAgentUnknownAgentIsIgnoredQuietly (0.00s)
+=== RUN   TestManagerRegistersTheAgentController
+--- PASS: TestManagerRegistersTheAgentController (0.11s)
+=== RUN   TestAgentDeploymentHasTheApprovedHardenedTenantWorkloadShape
+    agent_deployment_test.go:57: getting Deployment at-23/agent-24: deployments.apps "agent-24" not found
+--- FAIL: TestAgentDeploymentHasTheApprovedHardenedTenantWorkloadShape (0.02s)
+=== RUN   TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept
+=== RUN   TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept/absent
+    agent_deployment_test.go:117: getting Deployment at-25/agent-26: deployments.apps "agent-26" not found
+=== RUN   TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept/zero
+    agent_deployment_test.go:117: getting Deployment at-25/agent-27: deployments.apps "agent-27" not found
+=== RUN   TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept/three
+    agent_deployment_test.go:117: getting Deployment at-25/agent-28: deployments.apps "agent-28" not found
+--- FAIL: TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept (0.04s)
+    --- FAIL: TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept/absent (0.01s)
+    --- FAIL: TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept/zero (0.01s)
+    --- FAIL: TestAgentReplicasAbsentIsOneAndExplicitZeroOrNIsKept/three (0.01s)
+=== RUN   TestAgentResourcesAreCopiedExactlyIncludingExtraResourceNames
+    agent_deployment_test.go:134: getting Deployment at-29/agent-30: deployments.apps "agent-30" not found
+--- FAIL: TestAgentResourcesAreCopiedExactlyIncludingExtraResourceNames (0.03s)
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_negative_memory_limit
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_request_above_limit
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_empty_resources
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_cpu_request
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_memory_request
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_cpu_limit
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_memory_limit
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_zero_cpu_request
+=== RUN   TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/a_valid_Agent_edited_to_invalid_keeps_its_children_untouched
+    agent_deployment_test.go:183: getting Deployment at-31/agent-40: deployments.apps "agent-40" not found
+--- FAIL: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged (0.11s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_negative_memory_limit (0.01s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_request_above_limit (0.01s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_empty_resources (0.01s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_cpu_request (0.01s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_memory_request (0.01s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_cpu_limit (0.01s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_missing_memory_limit (0.01s)
+    --- PASS: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/new_Agent:_zero_cpu_request (0.02s)
+    --- FAIL: TestAgentWithInvalidResourcesCreatesNothingAndLeavesExistingChildrenUnchanged/a_valid_Agent_edited_to_invalid_keeps_its_children_untouched (0.01s)
+=== RUN   TestAgentDeploymentFollowsTheAgentSpecAndUnchangedPassesWriteNothing
+    agent_deployment_test.go:208: getting Deployment at-41/agent-42: deployments.apps "agent-42" not found
+--- FAIL: TestAgentDeploymentFollowsTheAgentSpecAndUnchangedPassesWriteNothing (0.04s)
+=== RUN   TestAgentDeploymentDriftIsCorrectedAndADeletedDeploymentIsRecreated
+    agent_deployment_test.go:242: getting Deployment at-43/agent-44: deployments.apps "agent-44" not found
+--- FAIL: TestAgentDeploymentDriftIsCorrectedAndADeletedDeploymentIsRecreated (0.04s)
+=== RUN   TestAgentDeploymentWithAnotherSelectorIsReportedNotReplaced
+--- PASS: TestAgentDeploymentWithAnotherSelectorIsReportedNotReplaced (0.03s)
+=== RUN   TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName
+=== RUN   TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels_and_no_owner
+=== RUN   TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName/all_labels_but_no_controller_reference
+=== RUN   TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName/a_stale_Agent_uid_in_the_reference
+--- PASS: TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName (0.09s)
+    --- PASS: TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels_and_no_owner (0.03s)
+    --- PASS: TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName/all_labels_but_no_controller_reference (0.03s)
+    --- PASS: TestAgentDeploymentNeverAdoptsOrChangesAForeignOneWithTheSameName/a_stale_Agent_uid_in_the_reference (0.02s)
+=== RUN   TestAgentPodTemplateIsAdmittedWithinTheTenantLimitsAndRejectedAboveThePodMaximum
+=== RUN   TestAgentPodTemplateIsAdmittedWithinTheTenantLimitsAndRejectedAboveThePodMaximum/within_the_maximum
+    agent_deployment_test.go:374: getting Deployment at-53/agent-54: deployments.apps "agent-54" not found
+=== RUN   TestAgentPodTemplateIsAdmittedWithinTheTenantLimitsAndRejectedAboveThePodMaximum/above_the_Pod_maximum
+    agent_deployment_test.go:391: getting Deployment at-53/agent-55: deployments.apps "agent-55" not found
+--- FAIL: TestAgentPodTemplateIsAdmittedWithinTheTenantLimitsAndRejectedAboveThePodMaximum (0.03s)
+    --- FAIL: TestAgentPodTemplateIsAdmittedWithinTheTenantLimitsAndRejectedAboveThePodMaximum/within_the_maximum (0.01s)
+    --- FAIL: TestAgentPodTemplateIsAdmittedWithinTheTenantLimitsAndRejectedAboveThePodMaximum/above_the_Pod_maximum (0.01s)
+=== RUN   TestManagerBuildsAnAgentsChildrenAndReportsOneEventPerTransition
+    agent_manager_test.go:49: timed out after 30s waiting for the Tenant to be Ready
+--- FAIL: TestManagerBuildsAnAgentsChildrenAndReportsOneEventPerTransition (30.15s)
+=== RUN   TestManagerFollowsASpecChangeAndCorrectsDriftOnEveryOwnedKindLeavingOthersAlone
+    agent_manager_test.go:95: timed out after 30s waiting for the Tenant to be Ready
+--- FAIL: TestManagerFollowsASpecChangeAndCorrectsDriftOnEveryOwnedKindLeavingOthersAlone (30.16s)
+=== RUN   TestManagerPicksUpAnAgentWhenTheNamespaceBecomesAProvedTenantNamespace
+--- PASS: TestManagerPicksUpAnAgentWhenTheNamespaceBecomesAProvedTenantNamespace (0.34s)
+=== RUN   TestManagerStopsReconcilingAgentsWhenTheirTenantIsDeleted
+    agent_manager_test.go:209: timed out after 30s waiting for the Tenant to be Ready
+--- FAIL: TestManagerStopsReconcilingAgentsWhenTheirTenantIsDeleted (30.14s)
+=== RUN   TestManagerLeavesChildrenAloneWhenAnAgentIsDeletedAndDoesNotClaimGarbageCollection
+    agent_manager_test.go:233: timed out after 30s waiting for the Tenant to be Ready
+--- FAIL: TestManagerLeavesChildrenAloneWhenAnAgentIsDeletedAndDoesNotClaimGarbageCollection (30.16s)
+=== RUN   TestAgentServiceIsClusterIPOnTCP8080AndSelectsOnlyThisAgentsPods
+    agent_service_test.go:62: getting Service at-62/agent-63: services "agent-63" not found
+--- FAIL: TestAgentServiceIsClusterIPOnTCP8080AndSelectsOnlyThisAgentsPods (0.04s)
+=== RUN   TestAgentServiceUnchangedPassesWriteNothingAndDriftIsCorrected
+    agent_service_test.go:89: getting Service at-65/agent-66: services "agent-66" not found
+--- FAIL: TestAgentServiceUnchangedPassesWriteNothingAndDriftIsCorrected (0.03s)
+=== RUN   TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName
+=== RUN   TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName/all_labels_but_no_controller_reference
+=== RUN   TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName/a_stale_Agent_uid_in_the_reference
+=== RUN   TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels_and_no_owner
+--- PASS: TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName (0.08s)
+    --- PASS: TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName/all_labels_but_no_controller_reference (0.03s)
+    --- PASS: TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName/a_stale_Agent_uid_in_the_reference (0.02s)
+    --- PASS: TestAgentServiceNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels_and_no_owner (0.02s)
+=== RUN   TestAgentNoChildIsCreatedAfterAForeignChildStopsThePass
+--- PASS: TestAgentNoChildIsCreatedAfterAForeignChildStopsThePass (0.03s)
+=== RUN   TestAgentServiceAccountIsCreatedOwnedWithoutATokenMount
+    agent_serviceaccount_test.go:78: getting ServiceAccount at-75/agent-76: serviceaccounts "agent-76" not found
+--- FAIL: TestAgentServiceAccountIsCreatedOwnedWithoutATokenMount (0.03s)
+=== RUN   TestAgentServiceAccountUnchangedReconcileWritesNothingAndDriftIsCorrected
+    agent_serviceaccount_test.go:96: getting ServiceAccount at-77/agent-78: serviceaccounts "agent-78" not found
+--- FAIL: TestAgentServiceAccountUnchangedReconcileWritesNothingAndDriftIsCorrected (0.02s)
+=== RUN   TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName
+=== RUN   TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels_and_no_owner
+=== RUN   TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/all_labels_but_no_controller_reference
+=== RUN   TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/a_stale_Agent_uid_in_the_reference
+=== RUN   TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/labels_of_another_Agent
+--- PASS: TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName (0.10s)
+    --- PASS: TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels_and_no_owner (0.02s)
+    --- PASS: TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/all_labels_but_no_controller_reference (0.02s)
+    --- PASS: TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/a_stale_Agent_uid_in_the_reference (0.03s)
+    --- PASS: TestAgentServiceAccountNeverAdoptsOrChangesAForeignOneWithTheSameName/labels_of_another_Agent (0.02s)
+=== RUN   TestAgentGetsNoChildrenWhereOwnershipIsNotProved
+=== RUN   TestAgentGetsNoChildrenWhereOwnershipIsNotProved/namespace_is_not_a_Tenant_namespace
+=== RUN   TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_Tenant_does_not_exist
+=== RUN   TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_namespace_is_terminating
+=== RUN   TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_Tenant_is_being_deleted
+=== RUN   TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_namespace_carries_another_uid
+--- PASS: TestAgentGetsNoChildrenWhereOwnershipIsNotProved (0.08s)
+    --- PASS: TestAgentGetsNoChildrenWhereOwnershipIsNotProved/namespace_is_not_a_Tenant_namespace (0.01s)
+    --- PASS: TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_Tenant_does_not_exist (0.01s)
+    --- PASS: TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_namespace_is_terminating (0.02s)
+    --- PASS: TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_Tenant_is_being_deleted (0.02s)
+    --- PASS: TestAgentGetsNoChildrenWhereOwnershipIsNotProved/the_namespace_carries_another_uid (0.02s)
+=== RUN   TestAgentBeingDeletedIsNeverReconciledIntoNewChildren
+    agent_serviceaccount_test.go:235: getting ServiceAccount at-96/agent-97: serviceaccounts "agent-97" not found
+--- FAIL: TestAgentBeingDeletedIsNeverReconciledIntoNewChildren (0.02s)
+=== RUN   TestAgentStatusFirstPassIsReconciledButNotReadyUntilTheDeploymentReports
+    agent_status_test.go:77: Reconciled = False/OwnershipConflict ("namespace \"at-98\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-98\""), want True/Reconciled
+    agent_status_test.go:77: Ready = False/OwnershipConflict ("namespace \"at-98\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-98\""), want False/RolloutInProgress
+    agent_status_test.go:79: observedGeneration 0 / condition 1, want 1
+    agent_status_test.go:81: event 0 = "Warning OwnershipConflict namespace \"at-98\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-98\"", want prefix "Normal RolloutInProgress "
+    agent_status_test.go:85: getting Deployment at-98/agent-99: deployments.apps "agent-99" not found
+--- FAIL: TestAgentStatusFirstPassIsReconciledButNotReadyUntilTheDeploymentReports (0.02s)
+=== RUN   TestAgentNotReadyWhileTheDeploymentHasNotObservedTheCurrentGenerationOrHasOldReplicas
+    agent_status_test.go:118: getting Deployment at-100/agent-101: deployments.apps "agent-101" not found
+--- FAIL: TestAgentNotReadyWhileTheDeploymentHasNotObservedTheCurrentGenerationOrHasOldReplicas (0.02s)
+=== RUN   TestAgentScaledToZeroIsReconciledButNeverReady
+    agent_status_test.go:158: Reconciled = False/OwnershipConflict ("namespace \"at-102\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-102\""), want True/Reconciled
+    agent_status_test.go:158: Ready = False/OwnershipConflict ("namespace \"at-102\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-102\""), want False/ScaledToZero
+    agent_status_test.go:159: event 0 = "Warning OwnershipConflict namespace \"at-102\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-102\"", want prefix "Normal ScaledToZero "
+    agent_status_test.go:162: getting Deployment at-102/agent-103: deployments.apps "agent-103" not found
+--- FAIL: TestAgentScaledToZeroIsReconciledButNeverReady (0.02s)
+=== RUN   TestAgentObservedGenerationAdvancesOnlyOnAFullPass
+    agent_status_test.go:184: getting Deployment at-104/agent-105: deployments.apps "agent-105" not found
+--- FAIL: TestAgentObservedGenerationAdvancesOnlyOnAFullPass (0.02s)
+=== RUN   TestAgentUnprovedOwnershipIsReportedOnceAndNeverReady
+=== RUN   TestAgentUnprovedOwnershipIsReportedOnceAndNeverReady/not_a_Tenant_namespace
+=== RUN   TestAgentUnprovedOwnershipIsReportedOnceAndNeverReady/a_foreign_child_after_Ready
+    agent_status_test.go:246: getting Deployment at-107/agent-108: deployments.apps "agent-108" not found
+--- FAIL: TestAgentUnprovedOwnershipIsReportedOnceAndNeverReady (0.03s)
+    --- PASS: TestAgentUnprovedOwnershipIsReportedOnceAndNeverReady/not_a_Tenant_namespace (0.01s)
+    --- FAIL: TestAgentUnprovedOwnershipIsReportedOnceAndNeverReady/a_foreign_child_after_Ready (0.02s)
+=== RUN   TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent
+=== RUN   TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent/a_child_write_fails
+    agent_status_test.go:285: want the injected error returned for retry, got <nil>
+=== RUN   TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent/a_child_update_fails_after_Ready
+    agent_status_test.go:303: getting Deployment at-109/agent-111: deployments.apps "agent-111" not found
+=== RUN   TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent/the_status_write_fails
+    agent_status_test.go:339: event 0 = "Warning OwnershipConflict namespace \"at-109\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-109\"", want prefix "Normal RolloutInProgress "
+--- FAIL: TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent (0.03s)
+    --- FAIL: TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent/a_child_write_fails (0.01s)
+    --- FAIL: TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent/a_child_update_fails_after_Ready (0.01s)
+    --- FAIL: TestAgentAPIFailuresAreNeverReadyAndAStatusWriteFailureEmitsNoEvent/the_status_write_fails (0.01s)
+=== RUN   TestAgentImmutableFieldDifferenceIsReportedWithItsOwnReason
+    agent_status_test.go:357: Reconciled = False/OwnershipConflict ("namespace \"at-113\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-113\""), want False/ImmutableFieldConflict
+    agent_status_test.go:357: Ready = False/OwnershipConflict ("namespace \"at-113\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-113\""), want False/ImmutableFieldConflict
+    agent_status_test.go:358: event 0 = "Warning OwnershipConflict namespace \"at-113\" does not carry the exact agentplane.io/tenant and agentplane.io/tenant-uid labels of Tenant \"at-113\"", want prefix "Warning ImmutableFieldConflict "
+--- FAIL: TestAgentImmutableFieldDifferenceIsReportedWithItsOwnReason (0.03s)
+=== RUN   TestAgentBeingDeletedGetsNoStatusWrite
+--- PASS: TestAgentBeingDeletedGetsNoStatusWrite (0.03s)
+=== RUN   TestAgentCRDIsStructuralNamespacedAndEstablished
+--- PASS: TestAgentCRDIsStructuralNamespacedAndEstablished (0.00s)
+=== RUN   TestAgentValidObjectIsAcceptedAndStoredExactly
+--- PASS: TestAgentValidObjectIsAcceptedAndStoredExactly (0.00s)
+=== RUN   TestAgentReplicasAbsentStaysAbsentAndExplicitZeroIsKept
+--- PASS: TestAgentReplicasAbsentStaysAbsentAndExplicitZeroIsKept (0.01s)
+=== RUN   TestAgentToolsAndSandboxClassAreOptional
+--- PASS: TestAgentToolsAndSandboxClassAreOptional (0.00s)
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.image
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.model
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.resources
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay
+=== RUN   TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute
+--- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.image (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.model (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.resources (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay (0.00s)
+    --- PASS: TestAgentMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute (0.00s)
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_image
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_model
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_image
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_replicas
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/replicas_above_int32
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/fractional_replicas
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_replicas
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/unsupported_sandbox_class
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_sandbox_class
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/resources_that_is_not_an_object
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/cpu_request_that_is_not_a_quantity
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/boolean_memory_limit
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/object_tools
+=== RUN   TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_tools_item
+--- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected (0.01s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_image (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_model (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_image (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_replicas (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/replicas_above_int32 (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/fractional_replicas (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_replicas (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64 (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32 (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/unsupported_sandbox_class (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/empty_sandbox_class (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/resources_that_is_not_an_object (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/cpu_request_that_is_not_a_quantity (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/boolean_memory_limit (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/object_tools (0.00s)
+    --- PASS: TestAgentOutOfRangeAndWrongTypedValuesAreRejected/numeric_tools_item (0.00s)
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.strategy
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.steps
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.errorRate
+=== RUN   TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.p95LatencyMs
+--- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields (0.01s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.strategy (0.00s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.steps (0.00s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo (0.00s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.errorRate (0.00s)
+    --- PASS: TestAgentRolloutIsOptionalTypedDataWithItsOwnRequiredFields/omit_rollout.slo.p95LatencyMs (0.00s)
+=== RUN   TestAgentResourcePolicyIsDeferredSchemaOnlyChecksTheShape
+--- PASS: TestAgentResourcePolicyIsDeferredSchemaOnlyChecksTheShape (0.00s)
+=== RUN   TestAgentUnknownFieldsArePrunedNotRejected
+--- PASS: TestAgentUnknownFieldsArePrunedNotRejected (0.00s)
+=== RUN   TestAgentIsNamespacedAndSameNameCanLiveInTwoNamespaces
+--- PASS: TestAgentIsNamespacedAndSameNameCanLiveInTwoNamespaces (0.01s)
+=== RUN   TestAgentStatusIsWrittenOnlyThroughTheStatusSubresource
+--- PASS: TestAgentStatusIsWrittenOnlyThroughTheStatusSubresource (0.01s)
+=== RUN   TestAgentConditionsAreAListMapKeyedByType
+--- PASS: TestAgentConditionsAreAListMapKeyedByType (0.01s)
+=== RUN   TestAgentTableLeavesUnknownReplicasAndReadyBlank
+--- PASS: TestAgentTableLeavesUnknownReplicasAndReadyBlank (0.00s)
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_just_above_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_zero
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_maximum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_below_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_above_int32_maximum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_just_above_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_zero
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_maximum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_below_int32_minimum
+=== RUN   TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_above_int32_maximum
+--- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore (0.02s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_just_above_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_zero (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_accepts_int32_maximum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_below_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/steps_item_rejects_just_above_int32_maximum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_just_above_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_zero (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_accepts_int32_maximum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_below_int32_minimum (0.00s)
+    --- PASS: TestAgentRolloutInt32FieldsCoverTheWholeGoRangeAndNothingMore/p95LatencyMs_rejects_just_above_int32_maximum (0.00s)
+=== RUN   TestWebhookAdmitsAgentsWithinTheTenantBudgetIncludingEqualityAndZero
+    agent_webhook_test.go:130: timed out after 30s waiting for the API server to start calling the webhook
+--- FAIL: TestWebhookAdmitsAgentsWithinTheTenantBudgetIncludingEqualityAndZero (31.32s)
+=== RUN   TestWebhookDeniesEachOverBudgetDimensionWithAFieldSpecificCause
+    agent_webhook_test.go:154: timed out after 30s waiting for the API server to start calling the webhook
+--- FAIL: TestWebhookDeniesEachOverBudgetDimensionWithAFieldSpecificCause (31.26s)
+=== RUN   TestWebhookValidatesUpdatesAndPatchesAgainstTheCurrentTenant
+    agent_webhook_test.go:192: timed out after 30s waiting for the API server to start calling the webhook
+--- FAIL: TestWebhookValidatesUpdatesAndPatchesAgainstTheCurrentTenant (31.29s)
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget
+    agent_webhook_test.go:231: timed out after 30s waiting for the API server to start calling the webhook
+--- FAIL: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget (31.24s)
+=== RUN   TestWebhookNeverBlocksDeletionAndTheCleanupOfATerminatingAgent
+    agent_webhook_test.go:280: timed out after 30s waiting for the API server to start calling the webhook
+--- FAIL: TestWebhookNeverBlocksDeletionAndTheCleanupOfATerminatingAgent (31.25s)
+=== RUN   TestLoweringATenantBudgetDoesNotTouchExistingAgentsButTheirNextUpdateIsChecked
+    agent_webhook_test.go:316: timed out after 30s waiting for the API server to start calling the webhook
+--- FAIL: TestLoweringATenantBudgetDoesNotTouchExistingAgentsButTheirNextUpdateIsChecked (31.24s)
+=== RUN   TestWebhookOutageFailsClosedWithinABoundAndDeletionStillWorks
+    agent_webhook_test.go:347: timed out after 30s waiting for the API server to start calling the webhook
+--- FAIL: TestWebhookOutageFailsClosedWithinABoundAndDeletionStillWorks (31.28s)
+=== RUN   TestWebhookServesTLSSignedByTheLocalCAAndRefusesOldProtocolVersionsAndShutsDownCleanly
+2026/11/30 21:40:48 http: TLS handshake error from 127.0.0.1:55935: EOF
+2026/11/30 21:40:48 http: TLS handshake error from 127.0.0.1:55936: remote error: tls: bad certificate
+--- PASS: TestWebhookServesTLSSignedByTheLocalCAAndRefusesOldProtocolVersionsAndShutsDownCleanly (0.12s)
+=== RUN   TestCombinedTenantAgentWebhookLifecycleWithRecoveryAndTheFinalizerBoundary
+    controller_lifecycle_test.go:84: timed out after 30s waiting for the Tenant to report a failed reconcile
+--- FAIL: TestCombinedTenantAgentWebhookLifecycleWithRecoveryAndTheFinalizerBoundary (30.24s)
+=== RUN   TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly
+--- PASS: TestManagerServesHealthAndReadinessOnLoopbackAndStopsCleanly (0.10s)
+=== RUN   TestManagerAgentOutsideATenantNamespaceIsOnlyReportedAndCreatesNothing
+--- PASS: TestManagerAgentOutsideATenantNamespaceIsOnlyReportedAndCreatesNothing (3.11s)
+=== RUN   TestManagerFailsWhenAnEndpointPortIsAlreadyInUse
+--- PASS: TestManagerFailsWhenAnEndpointPortIsAlreadyInUse (0.00s)
+=== RUN   TestManagerRefusesBadAddressesWithoutStarting
+--- PASS: TestManagerRefusesBadAddressesWithoutStarting (0.00s)
+=== RUN   TestManagerSchemeRecognizesTheServedCRDKinds
+--- PASS: TestManagerSchemeRecognizesTheServedCRDKinds (0.00s)
+=== RUN   TestManagerKeepsControllerNameValidationUnlessAskedOtherwise
+--- PASS: TestManagerKeepsControllerNameValidationUnlessAskedOtherwise (0.01s)
+=== RUN   TestTheAgentWebhookIsRegisteredOnlyWhenAskedFor
+--- PASS: TestTheAgentWebhookIsRegisteredOnlyWhenAskedFor (0.01s)
+=== RUN   TestTenantReconcilerAddsTheFinalizerBeforeCreatingTheOwnedNamespace
+--- PASS: TestTenantReconcilerAddsTheFinalizerBeforeCreatingTheOwnedNamespace (0.02s)
+=== RUN   TestTenantReconcilerCreatesTheNamespaceWithBothOwnershipLabelsAndNoOwnerReference
+    tenant_controller_test.go:192: namespace labels = map[agentplane.io/tenant:tc-ns-2161 kubernetes.io/metadata.name:tc-ns-2161], want tenant=tc-ns-2161 tenant-uid=7683b584-49b2-4f8c-92bd-5b648039a3fa
+--- FAIL: TestTenantReconcilerCreatesTheNamespaceWithBothOwnershipLabelsAndNoOwnerReference (0.02s)
+=== RUN   TestTenantReconcilerSecondPassChangesNothing
+    tenant_controller_test.go:220: Tenant resourceVersion 1262 -> 1263: an unchanged reconcile wrote
+--- FAIL: TestTenantReconcilerSecondPassChangesNothing (0.02s)
+=== RUN   TestTenantNamesThatCannotBeNamespacesCreateNothing
+=== RUN   TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-a-2163.dotted
+=== RUN   TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-long-2164xxxxxxxx
+--- PASS: TestTenantNamesThatCannotBeNamespacesCreateNothing (0.11s)
+    --- PASS: TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-a-2163.dotted (0.01s)
+    --- PASS: TestTenantNamesThatCannotBeNamespacesCreateNothing/tc-long-2164xxxxxxxx (0.10s)
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/no_labels
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_tenant_label
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_uid_label
+=== RUN   TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/another_Tenant's_uid
+--- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace (0.04s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/no_labels (0.01s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_tenant_label (0.01s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/only_the_uid_label (0.01s)
+    --- PASS: TestTenantReconcilerNeverAdoptsOrChangesAForeignNamespace/another_Tenant's_uid (0.01s)
+=== RUN   TestTenantDeletionWaitsForTheOwnedNamespaceThenReleasesTheFinalizer
+    tenant_controller_test.go:341: cleanup did not delete the owned namespace
+--- FAIL: TestTenantDeletionWaitsForTheOwnedNamespaceThenReleasesTheFinalizer (0.02s)
+=== RUN   TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns
+=== RUN   TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/markers_removed
+=== RUN   TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/uid_marker_points_at_another_Tenant
+--- PASS: TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns (0.06s)
+    --- PASS: TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/markers_removed (0.03s)
+    --- PASS: TestTenantDeletionNeverDeletesANamespaceItCannotProveItOwns/uid_marker_points_at_another_Tenant (0.03s)
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_create_fails
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/reading_the_namespace_fails_during_cleanup
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_fails
+    tenant_controller_test.go:473: want the injected error, got <nil>
+=== RUN   TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_is_guarded_by_the_observed_uid
+    tenant_controller_test.go:497: the namespace delete must carry a UID precondition equal to the observed namespace uid 19ff5813-07c1-44fc-b6ff-a7ebe6d13cf2, got <nil>
+--- FAIL: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails (0.08s)
+    --- PASS: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_create_fails (0.02s)
+    --- PASS: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/reading_the_namespace_fails_during_cleanup (0.02s)
+    --- FAIL: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_fails (0.02s)
+    --- FAIL: TestTenantReconcilerKeepsStateSafeWhenTheAPIFails/namespace_delete_is_guarded_by_the_observed_uid (0.02s)
+=== RUN   TestManagerReconcilesATenantIntoItsOwnedNamespaceThroughTheWatches
+    tenant_controller_test.go:519: timed out after 30s waiting for the owned namespace to appear
+--- FAIL: TestManagerReconcilesATenantIntoItsOwnedNamespaceThroughTheWatches (30.16s)
+=== RUN   TestManagerLeavesAForeignNamespaceAlone
+--- PASS: TestManagerLeavesAForeignNamespaceAlone (3.12s)
+=== RUN   TestTenantPreflightAddsTheFinalizerForAnAlreadyOwnedNamespaceBeforeChildren
+--- PASS: TestTenantPreflightAddsTheFinalizerForAnAlreadyOwnedNamespaceBeforeChildren (0.02s)
+=== RUN   TestTenantPreflightReadFailureAddsNoFinalizerAndCreatesNothing
+--- PASS: TestTenantPreflightReadFailureAddsNoFinalizerAndCreatesNothing (0.01s)
+=== RUN   TestTenantLosingTheNamespaceCreateRaceTakesBackAFinalizerItJustAdded
+--- PASS: TestTenantLosingTheNamespaceCreateRaceTakesBackAFinalizerItJustAdded (0.01s)
+=== RUN   TestTenantLosingTheNamespaceCreateRaceKeepsAFinalizerThatAlreadyExisted
+--- PASS: TestTenantLosingTheNamespaceCreateRaceKeepsAFinalizerThatAlreadyExisted (0.01s)
+=== RUN   TestTenantFinalizerReleaseFailureKeepsTheFinalizerAndIsRetried
+    tenant_controller_test.go:674: want the injected error returned for retry, got <nil>
+--- FAIL: TestTenantFinalizerReleaseFailureKeepsTheFinalizerAndIsRetried (0.03s)
+=== RUN   TestTenantLimitRangeIsAPodMaximumWithNoAPIAddedDefaults
+--- PASS: TestTenantLimitRangeIsAPodMaximumWithNoAPIAddedDefaults (0.02s)
+=== RUN   TestTenantPodWithoutResourcesGetsNoDefaultsFromTheLimitRange
+--- PASS: TestTenantPodWithoutResourcesGetsNoDefaultsFromTheLimitRange (0.02s)
+=== RUN   TestTenantLimitRangeEnforcesThePerPodMaximum
+--- PASS: TestTenantLimitRangeEnforcesThePerPodMaximum (0.02s)
+=== RUN   TestTenantLimitRangeFollowsSpecCorrectsAcceptedDriftAndIsStable
+    tenant_limitrange_test.go:148: max = map[cpu:{{4 0} {<nil>} 4 DecimalSI} memory:{{8589934592 0} {<nil>}  BinarySI}], want cpu 6 and memory 12Gi only
+    tenant_limitrange_test.go:161: want exactly one limit item, got 2: [{Type:Pod Max:map[cpu:{i:{value:100 scale:0} d:{Dec:<nil>} s:100 Format:DecimalSI} memory:{i:{value:8589934592 scale:0} d:{Dec:<nil>} s: Format:BinarySI}] Min:map[cpu:{i:{value:1 scale:0} d:{Dec:<nil>} s:1 Format:DecimalSI}] Default:map[] DefaultRequest:map[] MaxLimitRequestRatio:map[]} {Type:PersistentVolumeClaim Max:map[storage:{i:{value:1099511627776 scale:0} d:{Dec:<nil>} s:1Ti Format:BinarySI}] Min:map[] Default:map[] DefaultRequest:map[] MaxLimitRequestRatio:map[]}]
+--- FAIL: TestTenantLimitRangeFollowsSpecCorrectsAcceptedDriftAndIsStable (0.03s)
+=== RUN   TestTenantLimitRangeDefaultsOnAPodItemAreRejectedByTheAPIServer
+--- PASS: TestTenantLimitRangeDefaultsOnAPodItemAreRejectedByTheAPIServer (0.02s)
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label
+=== RUN   TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid
+--- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName (0.07s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels (0.02s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label (0.02s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label (0.02s)
+    --- PASS: TestTenantLimitRangeNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid (0.02s)
+=== RUN   TestTenantNetworkPolicyIsDefaultDenyForIngressAndEgress
+--- PASS: TestTenantNetworkPolicyIsDefaultDenyForIngressAndEgress (0.02s)
+=== RUN   TestTenantNetworkPolicyDriftIsCorrectedAndIsStable
+    tenant_networkpolicy_test.go:87: the selector must select every Pod (empty), got {MatchLabels:map[app:x] MatchExpressions:[]}
+    tenant_networkpolicy_test.go:87: policy types = [Ingress], want [Ingress Egress]
+    tenant_networkpolicy_test.go:87: a default-deny policy has no allow rules, got ingress [{[] []}] egress [{[] []}]
+    tenant_networkpolicy_test.go:96: getting the NetworkPolicy in tn-drift-2193: networkpolicies.networking.k8s.io "default-deny-all" not found
+--- FAIL: TestTenantNetworkPolicyDriftIsCorrectedAndIsStable (0.02s)
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels
+=== RUN   TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label
+--- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName (0.07s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_uid_label (0.02s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/another_Tenant's_uid (0.02s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/no_labels (0.02s)
+    --- PASS: TestTenantNetworkPolicyNeverAdoptsOrChangesAForeignOneWithTheSameName/only_the_tenant_label (0.02s)
+=== RUN   TestTenantQuotaIsCreatedWithTheExactMapping
+--- PASS: TestTenantQuotaIsCreatedWithTheExactMapping (0.02s)
+=== RUN   TestTenantQuotaZeroValuesStayRealZeroLimits
+--- PASS: TestTenantQuotaZeroValuesStayRealZeroLimits (0.01s)
+=== RUN   TestTenantQuotaFollowsTheTenantSpecAndKeepsOtherMetadata
+    tenant_quota_test.go:130: hard[requests.cpu] = "4" (present true), want exactly "6"
+    tenant_quota_test.go:130: hard[limits.cpu] = "4" (present true), want exactly "6"
+    tenant_quota_test.go:130: hard[requests.memory] = "8Gi" (present true), want exactly "12Gi"
+    tenant_quota_test.go:130: hard[limits.memory] = "8Gi" (present true), want exactly "12Gi"
+    tenant_quota_test.go:130: hard[pods] = "10" (present true), want exactly "20"
+--- FAIL: TestTenantQuotaFollowsTheTenantSpecAndKeepsOtherMetadata (0.03s)
+=== RUN   TestTenantQuotaDriftIsCorrectedAndADeletedQuotaIsRecreated
+    tenant_quota_test.go:152: hard has 4 entries, want exactly 5: map[limits.memory:{{8589934592 0} {<nil>}  BinarySI} pods:{{999 0} {<nil>} 999 DecimalSI} requests.cpu:{{4 0} {<nil>} 4 DecimalSI} requests.memory:{{8589934592 0} {<nil>}  BinarySI}]
+    tenant_quota_test.go:152: hard[limits.cpu] = "0" (present false), want exactly "4"
+    tenant_quota_test.go:152: hard[pods] = "999" (present true), want exactly "10"
+    tenant_quota_test.go:158: getting the ResourceQuota in tq-drift-2201: resourcequotas "agentplane-tenant-quota" not found
+--- FAIL: TestTenantQuotaDriftIsCorrectedAndADeletedQuotaIsRecreated (0.02s)
+=== RUN   TestTenantQuotaUnchangedReconcileDoesNotWrite
+--- PASS: TestTenantQuotaUnchangedReconcileDoesNotWrite (0.02s)
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/no_labels
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_tenant_label
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_uid_label
+=== RUN   TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/another_Tenant's_uid
+--- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName (0.08s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/no_labels (0.02s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_tenant_label (0.02s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/only_the_uid_label (0.02s)
+    --- PASS: TestTenantQuotaNeverAdoptsOrChangesAForeignQuotaWithTheSameName/another_Tenant's_uid (0.02s)
+=== RUN   TestTenantQuotaAPIFailuresAreRetriedAndNeverReportedAsSuccess
+    tenant_quota_test.go:237: getting the ResourceQuota in tq-err-2207: resourcequotas "agentplane-tenant-quota" not found
+--- FAIL: TestTenantQuotaAPIFailuresAreRetriedAndNeverReportedAsSuccess (0.01s)
+=== RUN   TestTenantRBACIsOneNamespacedReadOnlyRoleBoundToTheTenantGroup
+--- PASS: TestTenantRBACIsOneNamespacedReadOnlyRoleBoundToTheTenantGroup (0.02s)
+=== RUN   TestTenantGroupMayReadTheAgreedKindsAndNothingElse
+--- PASS: TestTenantGroupMayReadTheAgreedKindsAndNothingElse (0.04s)
+=== RUN   TestTenantRBACDriftIsCorrectedAndIsStable
+    tenant_rbac_test.go:192: verbs = [*], want exactly get, list, watch
+    tenant_rbac_test.go:192: verbs = [*], want exactly get, list, watch
+    tenant_rbac_test.go:192: granted map[/events:true /limitranges:true /pods:true /resourcequotas:true /secrets:true /services:true agentplane.io/agents:true apps/deployments:true networking.k8s.io/networkpolicies:true], want exactly map[/events:true /limitranges:true /pods:true /resourcequotas:true /services:true agentplane.io/agents:true apps/deployments:true networking.k8s.io/networkpolicies:true]
+    tenant_rbac_test.go:196: subjects = [{Kind:Group APIGroup:rbac.authorization.k8s.io Name:agentplane.io:tenant:tr-drift-2211 Namespace:} {Kind:User APIGroup:rbac.authorization.k8s.io Name:mallory Namespace:}], want only the group agentplane.io:tenant:tr-drift-2211
+    tenant_rbac_test.go:206: getting the Role in tr-drift-2211: roles.rbac.authorization.k8s.io "agentplane-tenant-read" not found
+--- FAIL: TestTenantRBACDriftIsCorrectedAndIsStable (0.03s)
+=== RUN   TestTenantRoleBindingWithAnotherRoleRefIsReplaced
+    tenant_rbac_test.go:233: roleRef = {APIGroup:rbac.authorization.k8s.io Kind:ClusterRole Name:view}
+    tenant_rbac_test.go:235: the tampered binding was kept; roleRef cannot be updated so it must be replaced
+--- FAIL: TestTenantRoleBindingWithAnotherRoleRefIsReplaced (0.02s)
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/another_Tenant's_uid
+    tenant_rbac_test.go:280: getting the RoleBinding in tr-foreign-2213: rolebindings.rbac.authorization.k8s.io "agentplane-tenant-read" not found
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/no_labels
+    tenant_rbac_test.go:280: getting the RoleBinding in tr-foreign-2214: rolebindings.rbac.authorization.k8s.io "agentplane-tenant-read" not found
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_tenant_label
+    tenant_rbac_test.go:280: getting the RoleBinding in tr-foreign-2215: rolebindings.rbac.authorization.k8s.io "agentplane-tenant-read" not found
+=== RUN   TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_uid_label
+    tenant_rbac_test.go:280: getting the RoleBinding in tr-foreign-2216: rolebindings.rbac.authorization.k8s.io "agentplane-tenant-read" not found
+--- FAIL: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName (0.09s)
+    --- FAIL: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/another_Tenant's_uid (0.02s)
+    --- FAIL: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/no_labels (0.02s)
+    --- FAIL: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_tenant_label (0.02s)
+    --- FAIL: TestTenantRBACNeverAdoptsOrChangesAForeignRoleOrBindingWithTheSameName/only_the_uid_label (0.02s)
+=== RUN   TestTenantStatusReadyOnlyAfterEverythingIsInPlaceAndOneEventIsEmitted
+--- PASS: TestTenantStatusReadyOnlyAfterEverythingIsInPlaceAndOneEventIsEmitted (0.03s)
+=== RUN   TestTenantUnchangedReconcilesWriteNothingAndEmitNoEvents
+    tenant_status_test.go:121: Tenant resourceVersion 1907 -> 1908 after unchanged reconciles
+    tenant_status_test.go:134: unchanged reconciles emitted events: ["Warning OwnershipConflict namespace \"ts-noop-2218\" exists but is not owned by this Tenant (its agentplane.io/tenant and agentplane.io/tenant-uid labels do not match); it is left untouched"]
+--- FAIL: TestTenantUnchangedReconcilesWriteNothingAndEmitNoEvents (0.03s)
+=== RUN   TestTenantObservedGenerationFollowsOnlyFullyAppliedSpecs
+    tenant_status_test.go:160: after applying, status.observedGeneration 1, want 2
+    tenant_status_test.go:167: a quota the API server rejects must fail the reconcile for retry, got {Requeue:false RequeueAfter:30s Priority:<nil>}
+--- FAIL: TestTenantObservedGenerationFollowsOnlyFullyAppliedSpecs (0.03s)
+=== RUN   TestTenantInvalidNameIsReportedOnceAndNeverReady
+--- PASS: TestTenantInvalidNameIsReportedOnceAndNeverReady (0.01s)
+=== RUN   TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce
+=== RUN   TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/foreign_namespace_from_the_start
+=== RUN   TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/a_foreign_child_replaces_an_owned_one_after_Ready
+--- PASS: TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce (0.03s)
+    --- PASS: TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/foreign_namespace_from_the_start (0.01s)
+    --- PASS: TestTenantOwnershipConflictsAreNeverReadyAndReportedOnce/a_foreign_child_replaces_an_owned_one_after_Ready (0.02s)
+=== RUN   TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent
+=== RUN   TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/object_write_fails
+=== RUN   TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/status_write_fails
+    tenant_status_test.go:321: event 0 = "Warning OwnershipConflict namespace \"ts-statusfail-2224\" exists but is not owned by this Tenant (its agentplane.io/tenant and agentplane.io/tenant-uid labels do not match); it is left untouched", want prefix "Normal Ready "
+--- FAIL: TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent (0.03s)
+    --- PASS: TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/object_write_fails (0.02s)
+    --- FAIL: TestTenantAPIFailureIsNeverReadyAndAStatusWriteFailureEmitsNoEvent/status_write_fails (0.01s)
+=== RUN   TestTenantCleanupIsReportedWhileWaitingAndOnCompletion
+    tenant_status_test.go:339: Ready = False/OwnershipConflict ("namespace \"ts-clean-2225\" exists but is not owned by this Tenant (cleanup cannot prove ownership, so the finalizer is kept); it is left untouched"), want False/CleanupInProgress
+    tenant_status_test.go:340: event 0 = "Warning OwnershipConflict namespace \"ts-clean-2225\" exists but is not owned by this Tenant (cleanup cannot prove ownership, so the finalizer is kept); it is left untouched", want prefix "Normal CleanupInProgress "
+    tenant_status_test.go:350: the Tenant must be gone, got 200
+--- FAIL: TestTenantCleanupIsReportedWhileWaitingAndOnCompletion (0.02s)
+=== RUN   TestTenantCleanupWithoutProofOfOwnershipIsAWarningAndKeepsTheFinalizer
+--- PASS: TestTenantCleanupWithoutProofOfOwnershipIsAWarningAndKeepsTheFinalizer (0.02s)
+=== RUN   TestManagerRecordsARealEventForTheTenantBecomingReady
+    tenant_status_test.go:388: timed out after 30s waiting for the Tenant to be Ready
+--- FAIL: TestManagerRecordsARealEventForTheTenantBecomingReady (30.22s)
+=== RUN   TestManagerRestoresDeletedAndEditedOwnedChildrenAndLeavesUnownedObjectsAlone
+    tenant_status_test.go:437: timed out after 30s waiting for the Tenant to be Ready
+--- FAIL: TestManagerRestoresDeletedAndEditedOwnedChildrenAndLeavesUnownedObjectsAlone (30.18s)
+=== RUN   TestTenantCRDIsStructuralClusterScopedAndEstablished
+--- PASS: TestTenantCRDIsStructuralClusterScopedAndEstablished (0.00s)
+=== RUN   TestTenantValidObjectIsAcceptedAndStoredExactly
+--- PASS: TestTenantValidObjectIsAcceptedAndStoredExactly (0.00s)
+=== RUN   TestTenantZeroValuesAreAcceptedAndKeptNotTreatedAsAbsent
+--- PASS: TestTenantZeroValuesAreAcceptedAndKeptNotTreatedAsAbsent (0.00s)
+=== RUN   TestTenantEgressAllowedToolsMayBeAbsentOrEmptyAndIsKeptAsGiven
+--- PASS: TestTenantEgressAllowedToolsMayBeAbsentOrEmptyAndIsKeptAsGiven (0.01s)
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.displayName
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.egress
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.cpu
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.memory
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.pods
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay
+=== RUN   TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute
+--- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses (0.01s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.displayName (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.egress (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.cpu (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.memory (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.quota.pods (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.tokensPerDay (0.00s)
+    --- PASS: TestTenantMissingRequiredFieldsAreRejectedWithNamedCauses/omit_spec.budget.requestsPerMinute (0.00s)
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/empty_displayName
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_pods
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/pods_above_int32
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_tokensPerDay
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_pods
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_displayName
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/boolean_cpu
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/cpu_that_is_not_a_quantity
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/memory_that_is_not_a_quantity
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/object_allowedTools
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_allowedTools_item
+=== RUN   TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_budget
+--- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected (0.01s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/empty_displayName (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_tokensPerDay (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_requestsPerMinute (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/negative_pods (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/tokensPerDay_above_int64 (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/requestsPerMinute_above_int32 (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/pods_above_int32 (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_tokensPerDay (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_tokensPerDay (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/fractional_pods (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_displayName (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/boolean_cpu (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/cpu_that_is_not_a_quantity (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/memory_that_is_not_a_quantity (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/object_allowedTools (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/numeric_allowedTools_item (0.00s)
+    --- PASS: TestTenantOutOfRangeAndWrongTypedValuesAreRejected/string_budget (0.00s)
+=== RUN   TestTenantQuantityPolicyIsDeferredSchemaOnlyChecksTheShape
+--- PASS: TestTenantQuantityPolicyIsDeferredSchemaOnlyChecksTheShape (0.00s)
+=== RUN   TestTenantUnknownFieldsArePrunedNotRejected
+--- PASS: TestTenantUnknownFieldsArePrunedNotRejected (0.00s)
+=== RUN   TestTenantIsClusterScopedNotNamespaced
+--- PASS: TestTenantIsClusterScopedNotNamespaced (0.00s)
+=== RUN   TestTenantStatusIsWrittenOnlyThroughTheStatusSubresource
+--- PASS: TestTenantStatusIsWrittenOnlyThroughTheStatusSubresource (0.01s)
+=== RUN   TestTenantConditionsAreAListMapKeyedByType
+--- PASS: TestTenantConditionsAreAListMapKeyedByType (0.01s)
+=== RUN   TestTenantTableShowsDisplayNameAndAnUnknownReadyIsBlankNotSuccess
+--- PASS: TestTenantTableShowsDisplayNameAndAnUnknownReadyIsBlankNotSuccess (0.00s)
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/apitest	475.477s
+FAIL
+make: *** [test-envtest] Error 1

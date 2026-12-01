@@ -1,0 +1,9 @@
+agent: 72/201 statements covered = 35.8% (threshold 70.0%) BELOW THRESHOLD
+  agent_controller.go: 12/66 = 18.2%
+  agent_resources.go: 60/95 = 63.2%
+  agent_status.go: 0/40 = 0.0%
+tenant: 42/206 statements covered = 20.4% (threshold 70.0%) BELOW THRESHOLD
+  tenant_controller.go: 12/107 = 11.2%
+  tenant_resources.go: 30/64 = 46.9%
+  tenant_status.go: 0/35 = 0.0%
+exit=1

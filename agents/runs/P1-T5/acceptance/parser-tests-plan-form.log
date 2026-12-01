@@ -1,0 +1,16 @@
+scripts (unittest.loader._FailedTest.scripts) ... ERROR
+
+======================================================================
+ERROR: scripts (unittest.loader._FailedTest.scripts)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: scripts
+Traceback (most recent call last):
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/loader.py", line 141, in loadTestsFromName
+    module = __import__(module_name)
+ModuleNotFoundError: No module named 'scripts'
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.000s
+
+FAILED (errors=1)

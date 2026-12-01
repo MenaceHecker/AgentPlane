@@ -159,6 +159,27 @@ jobs:
       - name: make test-envtest
         run: make test-envtest ENVTEST_K8S_VERSION=${{ matrix.k8s }}
 
+  # Statement coverage of the Tenant and Agent controller source, each group on its own, at least 70 percent
+  # (scripts/controller-coverage.py). It runs the controller package tests and the envtest suite (a
+  # disposable local API server, pinned and checksum-verified assets) and first runs the gate's own parser
+  # tests. No cluster, kubeconfig, cloud or provider is used.
+  controller-coverage:
+    name: controller coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: make tools
+        run: make tools
+      - name: make test-controller-coverage
+        run: make test-controller-coverage
+
   gitleaks:
     name: gitleaks
     runs-on: ubuntu-latest
