@@ -128,6 +128,19 @@ def set_cond(obj, typ, status, reason):
     conds[:] = [c for c in conds if c["type"] != typ] + [{"type": typ, "status": status, "reason": reason}]
 
 
+def taint_restored(k, o):
+    """Test hooks: make a repaired object subtly wrong so a harness that is too lenient would accept it."""
+    field = os.environ.get("STUB_BAD_OWNER")
+    if field and k.startswith("Service/"):
+        ref = o["metadata"]["ownerReferences"][0]
+        if field == "controller":
+            ref["controller"] = False
+        else:
+            ref[field] = "wrong"
+    if os.environ.get("STUB_BAD_TEMPLATE_LABELS") == "1" and k.startswith("Deployment/"):
+        o["spec"]["template"]["metadata"]["labels"]["agentplane.io/agent-uid"] = "wrong"
+
+
 def repair_due(st):
     """Run the simulated controller: apply every pending repair whose time has come."""
     now = time.time()
@@ -143,12 +156,14 @@ def repair_due(st):
                 orig = copy.deepcopy(p["orig"])
                 orig["metadata"]["resourceVersion"] = str(st["rv"] + 1)
                 st["rv"] += 1
+                taint_restored(k, orig)
                 st["objs"][k] = orig
         elif p["op"] == "recreate":
             o = copy.deepcopy(p["orig"])
             st["rv"] += 1
             o["metadata"]["uid"] = new_uid()
             o["metadata"]["resourceVersion"] = str(st["rv"])
+            taint_restored(k, o)
             st["objs"][k] = o
         elif p["op"] == "recreate-namespace":
             tenant = [o for kk, o in st["objs"].items() if kk.startswith("Tenant/")]

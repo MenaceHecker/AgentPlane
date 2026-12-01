@@ -213,17 +213,30 @@ def scenarios():
     return out
 
 
+AGENT_API_VERSION = "agentplane.io/v1alpha1"
+
+
 def owned_ok(kind, obj, ids):
-    """The object carries the exact ownership proof: Tenant labels, and for Agent children the four labels
-    and a controller ownerReference to this Agent's UID."""
+    """The object carries the same ownership proof the controllers require (internal/controller IsOwnedBy and
+    IsOwnedByAgent): the Tenant name and UID labels, with a non-empty Tenant UID; for an Agent child also the
+    Agent name and UID labels and EXACTLY ONE controller ownerReference that names this Agent: its UID, name,
+    kind and apiVersion, with controller true. Anything else is not ours and is never accepted as a repair."""
     labels = obj["metadata"].get("labels") or {}
+    if not ids.get("tenant_uid"):
+        return False
     if kind == "Namespace" or KINDS[kind][2] == "tenant":
         return labels.get(LABEL_TENANT) == ids["tenant"] and labels.get(LABEL_TENANT_UID) == ids["tenant_uid"]
+    if not ids.get("agent_uid"):
+        return False
     want = {LABEL_TENANT: ids["tenant"], LABEL_TENANT_UID: ids["tenant_uid"], LABEL_AGENT: AGENT_NAME, LABEL_AGENT_UID: ids["agent_uid"]}
     if any(labels.get(k) != v for k, v in want.items()):
         return False
-    refs = [r for r in (obj["metadata"].get("ownerReferences") or []) if r.get("controller")]
-    return len(refs) == 1 and refs[0].get("uid") == ids["agent_uid"] and refs[0].get("kind") == "Agent"
+    refs = [r for r in (obj["metadata"].get("ownerReferences") or []) if r.get("controller") is True]
+    if len(refs) != 1:
+        return False
+    r = refs[0]
+    return (r.get("uid") == ids["agent_uid"] and r.get("name") == AGENT_NAME and r.get("kind") == "Agent"
+            and r.get("apiVersion") == AGENT_API_VERSION)
 
 
 class Result:

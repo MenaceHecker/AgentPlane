@@ -161,15 +161,34 @@ class UnitTests(unittest.TestCase):
         ns = {"metadata": {"labels": {td.LABEL_TENANT: "t", td.LABEL_TENANT_UID: "tu"}}}
         self.assertTrue(td.owned_ok("ResourceQuota", ns, ids))
         self.assertFalse(td.owned_ok("ResourceQuota", {"metadata": {"labels": {td.LABEL_TENANT: "t"}}}, ids))
-        child = {"metadata": {"labels": {td.LABEL_TENANT: "t", td.LABEL_TENANT_UID: "tu", td.LABEL_AGENT: td.AGENT_NAME, td.LABEL_AGENT_UID: "au"},
-                              "ownerReferences": [{"kind": "Agent", "uid": "au", "controller": True}]}}
-        self.assertTrue(td.owned_ok("Service", child, ids))
-        stale = json.loads(json.dumps(child))
-        stale["metadata"]["ownerReferences"][0]["uid"] = "old"
-        self.assertFalse(td.owned_ok("Service", stale, ids))
-        nocontroller = json.loads(json.dumps(child))
-        nocontroller["metadata"]["ownerReferences"][0]["controller"] = False
-        self.assertFalse(td.owned_ok("Service", nocontroller, ids))
+        self.assertFalse(td.owned_ok("ResourceQuota", ns, dict(ids, tenant_uid="")), "an empty Tenant uid proves nothing")
+
+    def child(self):
+        return {"metadata": {"labels": {td.LABEL_TENANT: "t", td.LABEL_TENANT_UID: "tu", td.LABEL_AGENT: td.AGENT_NAME, td.LABEL_AGENT_UID: "au"},
+                             "ownerReferences": [{"apiVersion": td.AGENT_API_VERSION, "kind": "Agent", "name": td.AGENT_NAME, "uid": "au", "controller": True}]}}
+
+    def test_an_agent_child_needs_all_four_labels_and_exactly_the_controller_reference(self):
+        ids = {"tenant": "t", "tenant_uid": "tu", "agent_uid": "au"}
+        self.assertTrue(td.owned_ok("Service", self.child(), ids))
+        # every field of the owner reference, as internal/controller IsOwnedByAgent requires
+        for field, bad in (("name", "someone-else"), ("apiVersion", "v1"), ("uid", "old-agent-uid"), ("kind", "Tenant"), ("controller", False)):
+            c = self.child()
+            c["metadata"]["ownerReferences"][0][field] = bad
+            self.assertFalse(td.owned_ok("Service", c, ids), "a wrong owner reference %s must not count as owned" % field)
+        c = self.child()
+        c["metadata"]["ownerReferences"][0]["controller"] = None
+        self.assertFalse(td.owned_ok("Service", c, ids), "controller must be true")
+        c = self.child()
+        c["metadata"]["ownerReferences"] = []
+        self.assertFalse(td.owned_ok("Service", c, ids))
+        c = self.child()
+        c["metadata"]["ownerReferences"].append(dict(c["metadata"]["ownerReferences"][0]))
+        self.assertFalse(td.owned_ok("Service", c, ids), "two controller references are not the controller's own child")
+        for label in (td.LABEL_TENANT, td.LABEL_TENANT_UID, td.LABEL_AGENT, td.LABEL_AGENT_UID):
+            c = self.child()
+            del c["metadata"]["labels"][label]
+            self.assertFalse(td.owned_ok("Service", c, ids), "missing label %s" % label)
+        self.assertFalse(td.owned_ok("Service", self.child(), dict(ids, agent_uid="")))
 
 
 class SafetyTests(Base):
@@ -312,6 +331,15 @@ class FullRunTests(Base):
 
 
 class FailureTests(Base):
+    def test_a_repaired_service_whose_owner_reference_is_wrong_is_never_accepted(self):
+        for field in ("name", "apiVersion", "uid", "kind", "controller"):
+            e = Env(self, STUB_BAD_OWNER=field)
+            code, _out, _err = e.run("--only", "Service/delete", threshold="0.8")
+            self.assertEqual(code, 1, field)
+            t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
+            self.assertEqual(t["outcome"], "FAIL", "a recreated Service with a wrong owner reference %s must not pass" % field)
+            self.assertFalse(t["desired_state_matches"])
+
     def test_a_slow_repair_fails_visibly_and_stops_the_run_but_cleans_up(self):
         e = Env(self, STUB_REPAIR_DELAY=1.5)
         code, _out, err = e.run("--only", "ResourceQuota/delete", "--only", "LimitRange/delete", threshold="0.6")
