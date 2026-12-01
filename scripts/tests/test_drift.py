@@ -87,6 +87,20 @@ class Env:
             os.environ.update(old)
         return code, out.getvalue(), err.getvalue()
 
+    def run_cls(self, cls, *extra, **kw):
+        """Run a Drift subclass (for tests that act at a chosen moment, such as just before cleanup)."""
+        out, err = io.StringIO(), io.StringIO()
+        old = os.environ.copy()
+        os.environ.clear()
+        os.environ.update(self.env)
+        try:
+            args = td.build_parser().parse_args(self.args(*extra, **kw))
+            code = cls(args, out, err).main()
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        return code, out.getvalue(), err.getvalue()
+
     def calls(self):
         path = os.path.join(self.state, "calls.log")
         if not os.path.exists(path):
@@ -331,6 +345,37 @@ class FullRunTests(Base):
 
 
 class FailureTests(Base):
+    def test_a_same_name_replacement_with_the_run_label_but_another_uid_is_never_deleted(self):
+        e = Env(self)
+        state_path = os.path.join(e.state, "state.json")
+
+        class Swap(td.Drift):
+            def cleanup_fixture(self):
+                with open(state_path) as f:
+                    st = json.load(f)
+                agent = [o for k, o in st["objs"].items() if k.startswith("Agent/")][0]
+                self.original_agent_uid = agent["metadata"]["uid"]
+                agent["metadata"]["uid"] = "replacement-uid-with-the-same-run-label"   # a same-name object that has the label
+                with open(state_path, "w") as f:
+                    json.dump(st, f)
+                return super().cleanup_fixture()
+
+        code, _out, err = e.run_cls(Swap, "--only", "ResourceQuota/delete")
+        self.assertEqual(code, 1)
+        self.assertIn("is not the UID this run recorded", err)
+        self.assertIn("was NOT deleted", err)
+        deletes = [sub(c["argv"]) for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["delete"]]
+        names = [d[2] for d in deletes if len(d) > 2]
+        self.assertNotIn("drift-agent", names, "the replacement Agent must not be deleted")
+        self.assertNotIn(e.report()["tenant"], names, "the Tenant must be kept so its namespace (and the replacement) is not deleted")
+        st = e.cluster_state()
+        self.assertTrue([k for k in st["objs"] if k.startswith("Agent/")], "the replacement is still there")
+        self.assertTrue([k for k in st["objs"] if k.startswith("Tenant/")], "the Tenant is still there")
+        self.assertEqual(e.report()["cleanup"].get("kept"), e.report()["tenant"])
+        for a in [c["argv"] for c in e.calls() if c["tool"] == "kubectl"]:
+            self.assertNotIn("--force", a)
+            self.assertFalse("patch" in a and any("finalizers" in x for x in a))
+
     def test_a_repaired_service_whose_owner_reference_is_wrong_is_never_accepted(self):
         for field in ("name", "apiVersion", "uid", "kind", "controller"):
             e = Env(self, STUB_BAD_OWNER=field)

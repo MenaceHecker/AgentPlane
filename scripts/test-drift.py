@@ -825,12 +825,16 @@ class Drift:
 
     # ---- cleanup: only what this run created, identity verified ---------------------------------------
     def delete_verified(self, kind_res, name, namespace, expect_uid):
+        """Delete one object this run created, only if it is provably that object: it carries this run's label
+        AND its UID is the UID recorded when the run created it. A same-name replacement (even one carrying the
+        label) is refused. Returns (ok, message); a refusal is a failure, never a skip."""
         obj, err = self.get_json(kind_res, name, namespace, label="cleanup-verify")
         if obj is None:
             return err == "NotFound", "absent" if err == "NotFound" else err
-        # identity: the run label this run put on the object proves it is ours (a controller never copies it)
         if (obj["metadata"].get("labels") or {}).get(RUN_LABEL) != self.run_id:
             return False, "the object does not carry this run's label; refusing to delete it"
+        if obj["metadata"].get("uid") != expect_uid:
+            return False, "the object's UID %s is not the UID this run recorded when it created it (%s); refusing to delete it" % (obj["metadata"].get("uid"), expect_uid)
         args = ["delete", kind_res, name] + (["-n", namespace] if namespace else []) + ["--wait=false"]
         r = self.kubectl("cleanup-delete", *args, honor_interrupt=False)
         return r.ok, "deleted" if r.ok else r.stderr.strip()[:200]
@@ -851,7 +855,11 @@ class Drift:
             ok, msg = self.delete_verified(res, name, self.ns, uid)
             info["actions"].append({"delete": kind, "name": name, "ok": ok, "msg": msg})
             if not ok:
-                self.failures.append("cleanup: %s %s: %s" % (kind, name, msg))
+                # Fail closed: deleting the Tenant would delete its namespace and everything in it, including
+                # whatever stands where our object should be. Keep the Tenant and the evidence.
+                self.failures.append("cleanup: %s %s: %s; the Tenant %s was NOT deleted" % (kind, name, msg, self.tenant))
+                info["kept"] = self.tenant
+                return
         t_uid = [u for k, n, u in self.created if k == "Tenant"]
         if t_uid:
             ok, msg = self.delete_verified("tenants.agentplane.io", self.tenant, None, t_uid[0])
