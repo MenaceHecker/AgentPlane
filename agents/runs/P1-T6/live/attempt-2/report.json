@@ -1,0 +1,115 @@
+{
+  "cleanup": {
+    "actions": [
+      {
+        "delete": "ConfigMap",
+        "msg": "deleted",
+        "name": "drift-sentinel",
+        "ok": true
+      },
+      {
+        "delete": "Agent",
+        "msg": "deleted",
+        "name": "drift-agent",
+        "ok": true
+      },
+      {
+        "delete": "Tenant",
+        "msg": "deleted",
+        "name": "p1t6-72a2ede9",
+        "ok": true
+      }
+    ],
+    "namespace_absent": true,
+    "outside_unchanged": true,
+    "tenant_gone": true,
+    "user_current_context_after": "<user-context>"
+  },
+  "cluster": "agentplane-p1",
+  "context": "kind-agentplane-p1",
+  "failed": 1,
+  "failures": [
+    "Deployment/edit trial 2: Agent changed during the edit of Deployment: {'uid': '9ea6c492-56eb-480d-b099-b1494b15fbad', 'rv': '999'} -> {'uid': '9ea6c492-56eb-480d-b099-b1494b15fbad', 'rv': '1418'}"
+  ],
+  "finished_utc": "2026-12-01T19:55:19.040484Z",
+  "max_elapsed_ns": 163083500,
+  "max_elapsed_seconds": 0.1630835,
+  "negatives": [],
+  "partial_only_filter": null,
+  "passed": 40,
+  "per_scenario_elapsed_ns": {
+    "Deployment/delete": [
+      138020417,
+      138444792,
+      140543417
+    ],
+    "Deployment/edit": [
+      128899584,
+      145363500
+    ],
+    "LimitRange/delete": [
+      136435917,
+      118249750,
+      133538916
+    ],
+    "LimitRange/edit": [
+      132546458,
+      148347542,
+      136365709
+    ],
+    "NetworkPolicy/delete": [
+      147577167,
+      148870209,
+      143819291
+    ],
+    "NetworkPolicy/edit": [
+      137776291,
+      160817917,
+      138598417
+    ],
+    "ResourceQuota/delete": [
+      133443125,
+      116702000,
+      131503084
+    ],
+    "ResourceQuota/edit": [
+      115983250,
+      140965291,
+      129993084
+    ],
+    "Role/delete": [
+      163083500,
+      155254916,
+      146890458
+    ],
+    "Role/edit": [
+      156086542,
+      153961542,
+      147142875
+    ],
+    "RoleBinding/delete": [
+      140183459,
+      140391708,
+      134111542
+    ],
+    "RoleBinding/edit": [
+      151938125,
+      162639292,
+      145471625
+    ],
+    "ServiceAccount/delete": [
+      131046292,
+      131331708,
+      134045417
+    ],
+    "ServiceAccount/edit": [
+      131017500,
+      133177958,
+      135137958
+    ]
+  },
+  "run_id": "72a2ede9",
+  "tenant": "p1t6-72a2ede9",
+  "threshold_seconds": 30.0,
+  "trials": 41
+}

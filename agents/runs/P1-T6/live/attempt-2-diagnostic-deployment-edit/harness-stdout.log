@@ -1,0 +1,4 @@
+test-drift: scenario Deployment/edit
+test-drift:   trial 1 PASS 0.133 s
+test-drift:   trial 2 FAIL 0.158 s
+test-drift: FAIL: Deployment/edit trial 2: Agent changed during the edit of Deployment: {'uid': 'c2a2bd76-6db8-495b-aefb-4da0d93ed70b', 'rv': '1550'} -> {'uid': 'c2a2bd76-6db8-495b-aefb-4da0d93ed70b', 'rv': '1585'}

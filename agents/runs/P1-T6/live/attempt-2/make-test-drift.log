@@ -1,0 +1,59 @@
+test-drift: scenario ResourceQuota/delete
+test-drift:   trial 1 PASS 0.133 s
+test-drift:   trial 2 PASS 0.117 s
+test-drift:   trial 3 PASS 0.132 s
+test-drift: scenario ResourceQuota/edit
+test-drift:   trial 1 PASS 0.116 s
+test-drift:   trial 2 PASS 0.141 s
+test-drift:   trial 3 PASS 0.130 s
+test-drift: scenario LimitRange/delete
+test-drift:   trial 1 PASS 0.136 s
+test-drift:   trial 2 PASS 0.118 s
+test-drift:   trial 3 PASS 0.134 s
+test-drift: scenario LimitRange/edit
+test-drift:   trial 1 PASS 0.133 s
+test-drift:   trial 2 PASS 0.148 s
+test-drift:   trial 3 PASS 0.136 s
+test-drift: scenario NetworkPolicy/delete
+test-drift:   trial 1 PASS 0.148 s
+test-drift:   trial 2 PASS 0.149 s
+test-drift:   trial 3 PASS 0.144 s
+test-drift: scenario NetworkPolicy/edit
+test-drift:   trial 1 PASS 0.138 s
+test-drift:   trial 2 PASS 0.161 s
+test-drift:   trial 3 PASS 0.139 s
+test-drift: scenario Role/delete
+test-drift:   trial 1 PASS 0.163 s
+test-drift:   trial 2 PASS 0.155 s
+test-drift:   trial 3 PASS 0.147 s
+test-drift: scenario Role/edit
+test-drift:   trial 1 PASS 0.156 s
+test-drift:   trial 2 PASS 0.154 s
+test-drift:   trial 3 PASS 0.147 s
+test-drift: scenario RoleBinding/delete
+test-drift:   trial 1 PASS 0.140 s
+test-drift:   trial 2 PASS 0.140 s
+test-drift:   trial 3 PASS 0.134 s
+test-drift: scenario RoleBinding/edit
+test-drift:   trial 1 PASS 0.152 s
+test-drift:   trial 2 PASS 0.163 s
+test-drift:   trial 3 PASS 0.145 s
+test-drift: scenario ServiceAccount/delete
+test-drift:   trial 1 PASS 0.131 s
+test-drift:   trial 2 PASS 0.131 s
+test-drift:   trial 3 PASS 0.134 s
+test-drift: scenario ServiceAccount/edit
+test-drift:   trial 1 PASS 0.131 s
+test-drift:   trial 2 PASS 0.133 s
+test-drift:   trial 3 PASS 0.135 s
+test-drift: scenario Deployment/delete
+test-drift:   trial 1 PASS 0.138 s
+test-drift:   trial 2 PASS 0.138 s
+test-drift:   trial 3 PASS 0.141 s
+test-drift: scenario Deployment/edit
+test-drift:   trial 1 PASS 0.129 s
+test-drift:   trial 2 FAIL 0.145 s
+test-drift: FAIL: Deployment/edit trial 2: Agent changed during the edit of Deployment: {'uid': '9ea6c492-56eb-480d-b099-b1494b15fbad', 'rv': '999'} -> {'uid': '9ea6c492-56eb-480d-b099-b1494b15fbad', 'rv': '1418'}
+make: *** [test-drift] Error 1
+exit=2
+LIVE-DONE

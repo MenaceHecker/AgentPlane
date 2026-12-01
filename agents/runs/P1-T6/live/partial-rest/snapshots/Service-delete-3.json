@@ -1,0 +1,110 @@
+{
+  "after": {
+    "Agent": {
+      "rv": "1705",
+      "uid": "c1649a1b-7e7b-4501-856b-0d2f97da2606"
+    },
+    "Deployment": {
+      "rv": "1706",
+      "uid": "5d2865ed-1d0f-4253-80dd-48de06a83c7c"
+    },
+    "LimitRange": {
+      "rv": "1689",
+      "uid": "0c431227-8904-4274-a254-de3e45479b06"
+    },
+    "Namespace": {
+      "rv": "1684",
+      "uid": "fa68360f-07cd-4807-86ac-914f560f5ea6"
+    },
+    "NetworkPolicy": {
+      "rv": "1690",
+      "uid": "3247b6c4-df3a-4121-b243-4d5c41fbb3ec"
+    },
+    "ResourceQuota": {
+      "rv": "1688",
+      "uid": "273302aa-1000-44dd-8f71-982ecca0132d"
+    },
+    "Role": {
+      "rv": "1691",
+      "uid": "c1cd68af-b6f5-4eeb-9950-89a4e0130a82"
+    },
+    "RoleBinding": {
+      "rv": "1692",
+      "uid": "61bd0042-d787-4695-a9a7-f382343586d6"
+    },
+    "Sentinel": {
+      "data": {
+        "purpose": "P1-T6 sentinel",
+        "run": "970ed088"
+      },
+      "rv": "1709",
+      "uid": "2a438682-fd9d-4358-a453-71252a06ca24"
+    },
+    "Service": {
+      "rv": "1753",
+      "uid": "958810ba-9805-45ec-93e9-5ba68a06b5a5"
+    },
+    "ServiceAccount": {
+      "rv": "1696",
+      "uid": "d6f666ad-82e4-43a0-9a0b-a3aa3410dc70"
+    },
+    "Tenant": {
+      "rv": "1693",
+      "uid": "0c4f612b-0365-4127-b9c1-ba16a5b79eff"
+    }
+  },
+  "before": {
+    "Agent": {
+      "rv": "1705",
+      "uid": "c1649a1b-7e7b-4501-856b-0d2f97da2606"
+    },
+    "Deployment": {
+      "rv": "1706",
+      "uid": "5d2865ed-1d0f-4253-80dd-48de06a83c7c"
+    },
+    "LimitRange": {
+      "rv": "1689",
+      "uid": "0c431227-8904-4274-a254-de3e45479b06"
+    },
+    "Namespace": {
+      "rv": "1684",
+      "uid": "fa68360f-07cd-4807-86ac-914f560f5ea6"
+    },
+    "NetworkPolicy": {
+      "rv": "1690",
+      "uid": "3247b6c4-df3a-4121-b243-4d5c41fbb3ec"
+    },
+    "ResourceQuota": {
+      "rv": "1688",
+      "uid": "273302aa-1000-44dd-8f71-982ecca0132d"
+    },
+    "Role": {
+      "rv": "1691",
+      "uid": "c1cd68af-b6f5-4eeb-9950-89a4e0130a82"
+    },
+    "RoleBinding": {
+      "rv": "1692",
+      "uid": "61bd0042-d787-4695-a9a7-f382343586d6"
+    },
+    "Sentinel": {
+      "data": {
+        "purpose": "P1-T6 sentinel",
+        "run": "970ed088"
+      },
+      "rv": "1709",
+      "uid": "2a438682-fd9d-4358-a453-71252a06ca24"
+    },
+    "Service": {
+      "rv": "1736",
+      "uid": "8be81b25-2234-44d1-b59c-c816b88eb7bf"
+    },
+    "ServiceAccount": {
+      "rv": "1696",
+      "uid": "d6f666ad-82e4-43a0-9a0b-a3aa3410dc70"
+    },
+    "Tenant": {
+      "rv": "1693",
+      "uid": "0c4f612b-0365-4127-b9c1-ba16a5b79eff"
+    }
+  }
+}

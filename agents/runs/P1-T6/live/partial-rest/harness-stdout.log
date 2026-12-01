@@ -1,0 +1,14 @@
+test-drift: scenario Service/delete
+test-drift:   trial 1 PASS 0.149 s
+test-drift:   trial 2 PASS 0.126 s
+test-drift:   trial 3 PASS 0.133 s
+test-drift: scenario Service/edit
+test-drift:   trial 1 PASS 0.156 s
+test-drift:   trial 2 PASS 0.144 s
+test-drift:   trial 3 PASS 0.143 s
+test-drift: negative boundaries (not repair measurements)
+test-drift: scenario Namespace/delete
+test-drift:   trial 1 PASS 5.385 s
+test-drift:   trial 2 PASS 0.304 s
+test-drift:   trial 3 PASS 0.294 s
+test-drift: all 9 repair trials passed strictly under 30.000 s; evidence: tmp/drift/partial-rest
