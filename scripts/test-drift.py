@@ -601,7 +601,9 @@ class Drift:
                "threshold_seconds": self.args.threshold_seconds}
         res_arg = res
         if operation == "delete":
-            argv = ["delete", res_arg, rec["name"]] + ([] if kind == "Namespace" else ["-n", self.ns]) + ["--wait=false", "-o", "json"]
+            # kubectl delete supports only `-o name`: the acceptance record is the exit status and that line; the
+            # object's uid and resourceVersion come from the read immediately before the request.
+            argv = ["delete", res_arg, rec["name"]] + ([] if kind == "Namespace" else ["-n", self.ns]) + ["--wait=false", "-o", "name"]
         else:
             mode, payload = edit(self.base[kind], self.ns)
             argv = ["patch", res_arg, rec["name"], "-n", self.ns, "--type", "merge" if mode == "merge" else "json", "-p", json.dumps(payload), "-o", "json"]

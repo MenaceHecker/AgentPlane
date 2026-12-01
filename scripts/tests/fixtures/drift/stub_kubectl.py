@@ -306,6 +306,10 @@ def kubectl(argv):
         kind = res_kind(rest[1])
         ns = None if kind in ("Namespace", "Tenant") else opts.get("-n")
         k = key(kind, ns, rest[2])
+        if opts.get("-o") not in (None, "name"):
+            # real kubectl: `kubectl delete -o json` is an error
+            sys.stderr.write("error: unexpected -o output mode: %s. We only support '-o name'\n" % opts.get("-o"))
+            return 1
         if k not in st["objs"]:
             sys.stderr.write('Error from server (NotFound): not found\n')
             return 1
@@ -328,7 +332,7 @@ def kubectl(argv):
         elif kind != "ConfigMap" and kind != "Agent":
             schedule(st, "recreate", k, o)
         save(st)
-        out(o)
+        sys.stdout.write("%s/%s\n" % (rest[1], rest[2]))
         return 0
     save(st)
     return 0

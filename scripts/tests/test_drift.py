@@ -287,6 +287,8 @@ class FullRunTests(Base):
         self.assertGreaterEqual(len(deletes), 10)
         for d in deletes:
             self.assertIn("--wait=false", d)
+            if "-o" in d:
+                self.assertEqual(d[d.index("-o") + 1], "name", "kubectl delete supports only -o name")
         # the manager was started with the private kubeconfig and collected; its log was kept
         mgr = [c for c in self.e.calls() if c["tool"] == "manager"][0]["argv"]
         self.assertEqual(mgr[mgr.index("--kubeconfig") + 1].rsplit("/", 1)[1], "kubeconfig")
