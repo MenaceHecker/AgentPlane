@@ -139,6 +139,27 @@ def taint_restored(k, o):
             ref[field] = "wrong"
     if os.environ.get("STUB_BAD_TEMPLATE_LABELS") == "1" and k.startswith("Deployment/"):
         o["spec"]["template"]["metadata"]["labels"]["agentplane.io/agent-uid"] = "wrong"
+    bad = os.environ.get("STUB_BAD_DEPLOYMENT")
+    if bad and k.startswith("Deployment/"):
+        pod = o["spec"]["template"]["spec"]
+        c0 = pod["containers"][0]
+        {
+            "extra-container": lambda: pod["containers"].append({"name": "sidecar", "image": "x"}),
+            "volume": lambda: pod.__setitem__("volumes", [{"name": "v", "emptyDir": {}}]),
+            "host-network": lambda: pod.__setitem__("hostNetwork", True),
+            "host-pid": lambda: pod.__setitem__("hostPID", True),
+            "host-ipc": lambda: pod.__setitem__("hostIPC", True),
+            "share-process-namespace": lambda: pod.__setitem__("shareProcessNamespace", True),
+            "affinity": lambda: pod.__setitem__("affinity", {"nodeAffinity": {}}),
+            "init-container": lambda: pod.__setitem__("initContainers", [{"name": "i", "image": "x"}]),
+            "ephemeral-container": lambda: pod.__setitem__("ephemeralContainers", [{"name": "e", "image": "x"}]),
+            "env-from": lambda: c0.__setitem__("envFrom", [{"secretRef": {"name": "s"}}]),
+            "volume-mount": lambda: c0.__setitem__("volumeMounts", [{"name": "v", "mountPath": "/x"}]),
+            "volume-device": lambda: c0.__setitem__("volumeDevices", [{"name": "v", "devicePath": "/dev/x"}]),
+            "working-dir": lambda: c0.__setitem__("workingDir", "/tmp"),
+            "container-name": lambda: c0.__setitem__("name", "renamed"),
+            "command": lambda: c0.__setitem__("command", ["sh"]),
+        }[bad]()
 
 
 def repair_due(st):

@@ -118,17 +118,57 @@ def p_sa(o):
     return {"automountServiceAccountToken": o.get("automountServiceAccountToken")}
 
 
+MANAGED_TEMPLATE_LABELS = (LABEL_TENANT, LABEL_TENANT_UID, LABEL_AGENT, LABEL_AGENT_UID)
+
+
 def p_deployment(o):
+    """The Deployment fields the controller enforces: every field and shape invariant of
+    internal/controller/agent_resources.go deploymentMatches, no more and no less.
+
+    Compared as the controller compares them: the managed Pod-template labels are checked by key (extra labels are
+    tolerated), the fields that must stay empty or false are reduced to that fact (a count, a boolean), and the
+    fields the API server defaults (strategy, grace period, DNS policy, restart policy, scheduler, image pull
+    policy, termination message path, revision history and so on) are NOT part of it, so a default is never
+    reported as drift. The selector is immutable and is included so a replaced object is noticed."""
     s = o["spec"]
-    pod = s["template"]["spec"]
-    c = pod["containers"][0]
-    return {"replicas": s.get("replicas"), "selector": s.get("selector"),
-            "templateLabels": (s["template"].get("metadata") or {}).get("labels"),
-            "serviceAccountName": pod.get("serviceAccountName"),
-            "automount": pod.get("automountServiceAccountToken"), "nodeSelector": pod.get("nodeSelector"),
-            "tolerations": pod.get("tolerations"), "podSecurityContext": pod.get("securityContext"),
-            "image": c.get("image"), "command": c.get("command"), "args": c.get("args"), "env": c.get("env"),
-            "resources": c.get("resources"), "securityContext": c.get("securityContext"), "ports": c.get("ports")}
+    template = s.get("template") or {}
+    labels = (template.get("metadata") or {}).get("labels") or {}
+    pod = template.get("spec") or {}
+    containers = pod.get("containers") or []
+    c = containers[0] if containers else {}
+    return {
+        "replicas": s.get("replicas"),
+        "selector": s.get("selector"),
+        "templateLabels": {k: labels.get(k) for k in MANAGED_TEMPLATE_LABELS},
+        # pod level
+        "serviceAccountName": pod.get("serviceAccountName"),
+        "automount": pod.get("automountServiceAccountToken"),
+        "nodeSelector": pod.get("nodeSelector"),
+        "tolerations": pod.get("tolerations"),
+        "podSecurityContext": pod.get("securityContext"),
+        "hostNetwork": bool(pod.get("hostNetwork")),
+        "hostPID": bool(pod.get("hostPID")),
+        "hostIPC": bool(pod.get("hostIPC")),
+        "shareProcessNamespace": bool(pod.get("shareProcessNamespace")),
+        "hasAffinity": pod.get("affinity") is not None,
+        "volumes": len(pod.get("volumes") or []),
+        "initContainers": len(pod.get("initContainers") or []),
+        "ephemeralContainers": len(pod.get("ephemeralContainers") or []),
+        "containers": len(containers),
+        # the sole container
+        "containerName": c.get("name"),
+        "image": c.get("image"),
+        "command": len(c.get("command") or []),
+        "args": len(c.get("args") or []),
+        "env": len(c.get("env") or []),
+        "envFrom": len(c.get("envFrom") or []),
+        "volumeMounts": len(c.get("volumeMounts") or []),
+        "volumeDevices": len(c.get("volumeDevices") or []),
+        "workingDir": c.get("workingDir") or "",
+        "ports": c.get("ports"),
+        "resources": c.get("resources"),
+        "securityContext": c.get("securityContext"),
+    }
 
 
 def p_service(o):

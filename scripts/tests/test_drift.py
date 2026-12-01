@@ -377,6 +377,16 @@ class FullRunTests(Base):
 
 
 class FailureTests(Base):
+    def test_a_repaired_deployment_with_any_formerly_unprojected_managed_field_is_never_accepted(self):
+        for bad in ("extra-container", "volume", "host-network", "host-pid", "host-ipc", "share-process-namespace", "affinity", "init-container",
+                    "ephemeral-container", "env-from", "volume-mount", "volume-device", "working-dir", "container-name", "command"):
+            e = Env(self, STUB_BAD_DEPLOYMENT=bad)
+            code, _out, _err = e.run("--only", "Deployment/delete", threshold="0.8")
+            self.assertEqual(code, 1, bad)
+            t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
+            self.assertEqual(t["outcome"], "FAIL", "a recreated Deployment with %s must not be accepted as restored" % bad)
+            self.assertFalse(t["desired_state_matches"], bad)
+
     def test_a_deployment_whose_pod_template_labels_differ_is_never_accepted_as_restored(self):
         e = Env(self, STUB_BAD_TEMPLATE_LABELS=1)
         code, _out, _err = e.run("--only", "Deployment/delete", threshold="0.8")
@@ -385,12 +395,96 @@ class FailureTests(Base):
         self.assertEqual(t["outcome"], "FAIL")
         self.assertFalse(t["desired_state_matches"])
 
-    def test_the_deployment_projection_includes_the_pod_template_labels(self):
-        dep = {"spec": {"replicas": 0, "selector": {}, "template": {"metadata": {"labels": {"a": "b"}}, "spec": {"containers": [{"name": "agent"}]}}}}
-        other = json.loads(json.dumps(dep))
-        other["spec"]["template"]["metadata"]["labels"] = {"a": "c"}
-        self.assertEqual(td.p_deployment(dep)["templateLabels"], {"a": "b"})
-        self.assertNotEqual(td.p_deployment(dep), td.p_deployment(other))
+    def deployment(self):
+        labels = {td.LABEL_TENANT: "t", td.LABEL_TENANT_UID: "tu", td.LABEL_AGENT: td.AGENT_NAME, td.LABEL_AGENT_UID: "au"}
+        return {"spec": {"replicas": 0, "selector": {"matchLabels": dict(labels)}, "template": {"metadata": {"labels": dict(labels)}, "spec": {
+            "serviceAccountName": td.AGENT_NAME, "automountServiceAccountToken": False, "nodeSelector": {"agentplane.io/pool": "tenant"},
+            "tolerations": [{"key": "agentplane.io/pool", "operator": "Equal", "value": "tenant", "effect": "NoSchedule"}],
+            "securityContext": {"runAsNonRoot": True},
+            "containers": [{"name": "agent", "image": "img:1", "ports": [{"name": "http", "containerPort": 8080, "protocol": "TCP"}],
+                            "resources": {"requests": {"cpu": "100m"}}, "securityContext": {"runAsNonRoot": True}}]}}}}
+
+    def test_the_deployment_projection_covers_every_field_the_controller_enforces(self):
+        base = self.deployment()
+        want = td.p_deployment(base)
+
+        def pod(d):
+            return d["spec"]["template"]["spec"]
+
+        def c0(d):
+            return pod(d)["containers"][0]
+        mutations = {
+            "replicas": lambda d: d["spec"].__setitem__("replicas", 3),
+            "selector": lambda d: d["spec"]["selector"]["matchLabels"].__setitem__("x", "y"),
+            "a managed template label changed": lambda d: d["spec"]["template"]["metadata"]["labels"].__setitem__(td.LABEL_AGENT_UID, "other"),
+            "a managed template label removed": lambda d: d["spec"]["template"]["metadata"]["labels"].pop(td.LABEL_TENANT),
+            "service account": lambda d: pod(d).__setitem__("serviceAccountName", "default"),
+            "token automount": lambda d: pod(d).__setitem__("automountServiceAccountToken", True),
+            "node selector": lambda d: pod(d).__setitem__("nodeSelector", {"agentplane.io/pool": "system"}),
+            "tolerations": lambda d: pod(d).__setitem__("tolerations", []),
+            "pod security context": lambda d: pod(d).__setitem__("securityContext", {}),
+            "host network": lambda d: pod(d).__setitem__("hostNetwork", True),
+            "host pid": lambda d: pod(d).__setitem__("hostPID", True),
+            "host ipc": lambda d: pod(d).__setitem__("hostIPC", True),
+            "share process namespace": lambda d: pod(d).__setitem__("shareProcessNamespace", True),
+            "affinity": lambda d: pod(d).__setitem__("affinity", {"nodeAffinity": {}}),
+            "volume": lambda d: pod(d).__setitem__("volumes", [{"name": "v", "emptyDir": {}}]),
+            "init container": lambda d: pod(d).__setitem__("initContainers", [{"name": "i", "image": "x"}]),
+            "ephemeral container": lambda d: pod(d).__setitem__("ephemeralContainers", [{"name": "e", "image": "x"}]),
+            "an extra container": lambda d: pod(d)["containers"].append({"name": "sidecar", "image": "x"}),
+            "no container": lambda d: pod(d).__setitem__("containers", []),
+            "container name": lambda d: c0(d).__setitem__("name", "renamed"),
+            "image": lambda d: c0(d).__setitem__("image", "evil:1"),
+            "command": lambda d: c0(d).__setitem__("command", ["sh"]),
+            "args": lambda d: c0(d).__setitem__("args", ["-c"]),
+            "env": lambda d: c0(d).__setitem__("env", [{"name": "K", "value": "v"}]),
+            "envFrom": lambda d: c0(d).__setitem__("envFrom", [{"secretRef": {"name": "s"}}]),
+            "volumeMounts": lambda d: c0(d).__setitem__("volumeMounts", [{"name": "v", "mountPath": "/x"}]),
+            "volumeDevices": lambda d: c0(d).__setitem__("volumeDevices", [{"name": "v", "devicePath": "/dev/x"}]),
+            "working dir": lambda d: c0(d).__setitem__("workingDir", "/tmp"),
+            "ports": lambda d: c0(d).__setitem__("ports", [{"name": "http", "containerPort": 9, "protocol": "TCP"}]),
+            "resources": lambda d: c0(d).__setitem__("resources", {"requests": {"cpu": "1"}}),
+            "container security context": lambda d: c0(d).__setitem__("securityContext", {"privileged": True}),
+        }
+        for name, mutate in mutations.items():
+            d = self.deployment()
+            mutate(d)
+            self.assertNotEqual(td.p_deployment(d), want, "a change to %s must not be accepted as restored" % name)
+
+    def test_fields_the_api_server_defaults_and_extra_template_labels_are_not_drift(self):
+        base = self.deployment()
+        want = td.p_deployment(base)
+        d = self.deployment()
+        d["spec"].update({"strategy": {"type": "RollingUpdate"}, "revisionHistoryLimit": 10, "progressDeadlineSeconds": 600, "minReadySeconds": 0})
+        d["metadata"] = {"annotations": {"deployment.kubernetes.io/revision": "1"}}
+        pod = d["spec"]["template"]["spec"]
+        pod.update({"restartPolicy": "Always", "dnsPolicy": "ClusterFirst", "terminationGracePeriodSeconds": 30, "schedulerName": "default-scheduler"})
+        pod["containers"][0].update({"imagePullPolicy": "IfNotPresent", "terminationMessagePath": "/dev/termination-log", "terminationMessagePolicy": "File"})
+        d["spec"]["template"]["metadata"]["labels"]["extra"] = "tolerated"      # the controller does not manage or repair extra labels
+        d["spec"]["template"]["metadata"]["annotations"] = {"kubectl.kubernetes.io/restartedAt": "x"}
+        self.assertEqual(td.p_deployment(d), want, "defaulted fields and extra labels are not drift (deploymentMatches ignores them)")
+
+    def test_the_projection_names_exactly_the_fields_deploymentMatches_checks(self):
+        with open(os.path.join(REPO, "internal", "controller", "agent_resources.go")) as f:
+            src = f.read()
+        body = src[src.index("func deploymentMatches"):]
+        body = body[:body.index("\n}\n")]
+        fields = set(re.findall(r"\b(?:ep|ec|e\.Spec)\.(\w+)", body)) | set(re.findall(r"e\.Spec\.(\w+)", body))
+        # the Go field -> the projection key(s) that carry it
+        covered = {
+            "Replicas": "replicas", "Template": "templateLabels", "ServiceAccountName": "serviceAccountName",
+            "AutomountServiceAccountToken": "automount", "NodeSelector": "nodeSelector", "Tolerations": "tolerations",
+            "SecurityContext": "podSecurityContext", "HostNetwork": "hostNetwork", "HostPID": "hostPID", "HostIPC": "hostIPC",
+            "ShareProcessNamespace": "shareProcessNamespace", "Affinity": "hasAffinity", "Volumes": "volumes",
+            "InitContainers": "initContainers", "EphemeralContainers": "ephemeralContainers", "Containers": "containers",
+            "Name": "containerName", "Image": "image", "Command": "command", "Args": "args", "Env": "env", "EnvFrom": "envFrom",
+            "VolumeMounts": "volumeMounts", "VolumeDevices": "volumeDevices", "WorkingDir": "workingDir", "Ports": "ports",
+            "Resources": "resources",
+        }
+        self.assertEqual(fields, set(covered), "deploymentMatches checks a field the harness projection does not know (or the reverse): update p_deployment")
+        keys = set(td.p_deployment(self.deployment()))
+        for go_field, key in covered.items():
+            self.assertIn(key, keys, "the projection has no key %s for %s" % (key, go_field))
 
     def test_a_same_name_replacement_with_the_run_label_but_another_uid_is_never_deleted(self):
         e = Env(self)
