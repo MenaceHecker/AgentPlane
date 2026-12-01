@@ -228,7 +228,11 @@ def kubectl(argv):
     opts, rest = parse(argv)
     st = load()
     if rest[:2] == ["config", "view"]:
-        sys.stdout.write(st["context"])
+        # an effective $KUBECONFIG override has its own current context, distinct from the default config's
+        if os.environ.get("KUBECONFIG") and st.get("context_for_kubeconfig"):
+            sys.stdout.write(st["context_for_kubeconfig"])
+        else:
+            sys.stdout.write(st["context"])
         return 0
     bad = []
     if "--kubeconfig" not in opts:
@@ -416,7 +420,7 @@ def forbidden(name, argv):
 
 def main():
     name = os.environ.get("STUB_TOOL") or os.path.basename(sys.argv[0])
-    log({"tool": name, "argv": sys.argv[1:], "t": time.time()})
+    log({"tool": name, "argv": sys.argv[1:], "t": time.time(), "kubeconfig_env": os.environ.get("KUBECONFIG")})
     if name == "kubectl":
         return kubectl(sys.argv[1:])
     if name == "kind":

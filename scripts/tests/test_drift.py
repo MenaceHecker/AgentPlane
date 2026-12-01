@@ -206,6 +206,38 @@ class UnitTests(unittest.TestCase):
 
 
 class SafetyTests(Base):
+    def test_the_effective_user_kubeconfig_is_audited_but_never_reaches_a_cluster_command(self):
+        override = os.path.join(self.e.dir, "user-override-kubeconfig")
+        with open(override, "w") as f:
+            f.write("# a distinct file the user selected with KUBECONFIG\n")
+        e = Env(self, KUBECONFIG=override)
+        state = os.path.join(e.state, "state.json")
+        with open(state, "w") as f:   # the default config says one thing, the override another
+            json.dump({"context": "default-config-context", "context_for_kubeconfig": "override-config-context", "objs": {}, "pending": [], "rv": 100, "crds": []}, f)
+        code, _out, err = e.run("--only", "ResourceQuota/delete")
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(e.evidence, "preflight.json")) as f:
+            pre = json.load(f)
+        self.assertEqual(pre["user_current_context_before"], "override-config-context", "the effective context (from the KUBECONFIG override) is the one audited")
+        self.assertEqual(e.report()["cleanup"]["user_current_context_after"], "override-config-context")
+        views = [c for c in e.calls() if c["tool"] == "kubectl" and c["argv"][:2] == ["config", "view"]]
+        self.assertGreaterEqual(len(views), 2)
+        for c in views:
+            self.assertEqual(c["kubeconfig_env"], override, "the audit read must see the user's effective KUBECONFIG")
+        cluster = self.kubectl_cluster_calls_of(e)
+        self.assertGreater(len(cluster), 20)
+        for c in cluster:
+            self.assertIsNone(c["kubeconfig_env"], "no cluster operation may receive the ambient KUBECONFIG: %s" % c["argv"][:6])
+            self.assertIn("--kubeconfig", c["argv"])
+            self.assertNotEqual(c["argv"][c["argv"].index("--kubeconfig") + 1], override)
+            self.assertEqual(c["argv"][c["argv"].index("--context") + 1], "kind-agentplane-p1")
+        for c in e.calls():
+            if c["tool"] in ("kind", "manager"):
+                self.assertIsNone(c["kubeconfig_env"], "kind and the manager must not see the ambient KUBECONFIG either")
+
+    def kubectl_cluster_calls_of(self, e):
+        return [c for c in e.calls() if c["tool"] == "kubectl" and c["argv"][:2] != ["config", "view"]]
+
     def test_only_the_authorized_cluster_is_accepted_and_nothing_is_touched_for_another(self):
         code, _out, err = self.e.run(cluster="agentplane")
         self.assertEqual(code, 1)

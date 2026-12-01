@@ -387,8 +387,15 @@ class Drift:
             f.write("\n")
 
     # ---- preflight ---------------------------------------------------------------------------
+    def user_env(self):
+        """The environment of the ONE read-only audit of the user's current context: unchanged, so an effective
+        KUBECONFIG override is honored and the context reported is the one the user actually has. Every
+        cluster-touching command uses child_env() instead, which has no KUBECONFIG, and passes its own
+        private --kubeconfig and an explicit --context."""
+        return dict(os.environ)
+
     def read_user_context(self):
-        r = self.run("kubectl:user-context", ["kubectl", "config", "view", "-o", "jsonpath={.current-context}"], honor_interrupt=False)
+        r = self.run("kubectl:user-context", ["kubectl", "config", "view", "-o", "jsonpath={.current-context}"], honor_interrupt=False, env=self.user_env())
         if not r.ok:
             return None
         return r.stdout.rstrip("\n")
