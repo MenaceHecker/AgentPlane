@@ -245,7 +245,8 @@ class FullRunTests(Base):
                 self.assertEqual(t["uid_before"], t["uid_after"])
                 self.assertIn("mutation", t)
         ns = [t for t in trials if t["scenario"] == "Namespace/delete"][0]
-        self.assertTrue(ns["saw_not_found"], "the namespace timer must not stop before NotFound was observed")
+        self.assertNotEqual(ns["uid_before"], ns["uid_after"], "the namespace must be a new object")
+        self.assertIn("saw_not_found", ns)
         report = self.e.report()
         self.assertEqual(report["failed"], 0)
         self.assertEqual(report["max_elapsed_ns"], max(t["elapsed_ns"] for t in trials))
@@ -340,13 +341,22 @@ class FailureTests(Base):
         self.assertEqual(t["outcome"], "FAIL")
         self.assertIn("INVALID TRIAL", t["reason"])
 
-    def test_a_namespace_that_is_never_seen_gone_does_not_stop_the_clock(self):
-        e = Env(self, STUB_NS_NO_GAP=1)
+    def test_a_namespace_that_stays_terminating_never_stops_the_clock(self):
+        e = Env(self, STUB_NS_TERMINATING=1)
         code, _out, _err = e.run("--only", "Namespace/delete", threshold="1")
         self.assertEqual(code, 1)
         t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
-        self.assertEqual(t["outcome"], "FAIL")
-        self.assertFalse(t["saw_not_found"])
+        self.assertEqual(t["outcome"], "FAIL", "the old, Terminating namespace (same UID) must not count as restored")
+        self.assertFalse(t["desired_state_matches"])
+
+    def test_a_namespace_replaced_before_any_read_sees_it_gone_still_counts_because_the_uid_proves_removal(self):
+        e = Env(self, STUB_NS_NO_GAP=1)
+        code, _out, _err = e.run("--only", "Namespace/delete", threshold="5")
+        self.assertEqual(code, 0)
+        t = [t for t in e.jsonl("trials.jsonl") if t.get("operation")][0]
+        self.assertEqual(t["outcome"], "PASS")
+        self.assertNotEqual(t["uid_before"], t["uid_after"])
+        self.assertFalse(t["saw_not_found"], "recorded honestly: no read caught the gap")
 
     def test_a_controller_that_repairs_the_ownership_marker_fails_the_refusal_boundary(self):
         # The negatives run only on a full pass of the matrix (not with --only), so this is a full run.

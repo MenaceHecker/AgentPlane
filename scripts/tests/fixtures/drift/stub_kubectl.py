@@ -229,6 +229,8 @@ def kubectl(argv):
         out({"serverVersion": {"gitVersion": os.environ.get("STUB_VERSION", "v1.35.0")}})
     elif cmd == "get" and rest[1] == "nodes":
         out({"kind": "List", "items": [{"kind": "Node", "metadata": {"name": "n%d" % i}} for i in range(3)]})
+    elif cmd == "wait":
+        pass
     elif cmd == "apply":
         f = opts["-f"]
         if f == "-":
@@ -314,6 +316,9 @@ def kubectl(argv):
             else:
                 for kk in [x for x in st["objs"] if x.split("/")[1] == rest[2] or x == "Namespace//" + rest[2]]:
                     del st["objs"][kk]
+        elif kind == "Namespace" and os.environ.get("STUB_NS_TERMINATING") == "1":
+            o["metadata"]["deletionTimestamp"] = "2026-01-01T00:00:00Z"   # stays Terminating forever with its UID
+            st["objs"][k] = o
         elif kind == "Namespace":
             for kk in [x for x in st["objs"] if x.split("/")[1] == rest[2] and not x.startswith("Tenant/")]:
                 del st["objs"][kk]

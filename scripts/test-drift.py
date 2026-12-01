@@ -428,6 +428,10 @@ class Drift:
             a = self.kubectl("apply-crd", "apply", "-f", os.path.join(REPO, f))
             if not a.ok:
                 self.die("could not apply %s: %s" % (f, a.stderr.strip()[:200]))
+        for crd in ("tenants.agentplane.io", "agents.agentplane.io"):
+            w = self.kubectl("wait-crd", "wait", "--for=condition=Established", "--timeout=60s", "crd/" + crd)
+            if not w.ok:
+                self.die("the CRD %s did not become Established: %s" % (crd, w.stderr.strip()[:200]))
         pre = {"cluster": self.cluster, "context": self.ctx, "user_current_context_before": self.user_ctx_before, "server_version": version,
                "nodes_checked_with": os.path.basename(shape), "run_id": self.run_id, "tenant": self.tenant, "threshold_seconds": self.args.threshold_seconds,
                "trials_per_scenario": self.args.trials, "poll_seconds": self.args.poll_seconds, "crd_files": CRD_FILES, "started_utc": utc_now()}
@@ -641,9 +645,9 @@ class Drift:
                 last = None
                 restored = (proj(obj) == self.base[kind] and owned_ok(kind, obj, self.ids) and not obj["metadata"].get("deletionTimestamp"))
                 if operation == "delete":
+                    # A new UID, with no deletionTimestamp, proves the old object is gone: the Terminating
+                    # namespace keeps its UID and is never counted. A read that saw NotFound is recorded too.
                     restored = restored and obj["metadata"]["uid"] != uid_before
-                    if kind == "Namespace":
-                        restored = restored and saw_gone    # the real namespace controller must have removed it first
                 else:
                     restored = restored and obj["metadata"]["uid"] == uid_before
                 if restored:
