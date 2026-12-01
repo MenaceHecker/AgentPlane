@@ -1,0 +1,8 @@
+agent: 194/201 statements covered = 96.5% (threshold 70.0%) OK
+  agent_controller.go: 63/66 = 95.5%
+  agent_resources.go: 92/95 = 96.8%
+  agent_status.go: 39/40 = 97.5%
+tenant: 195/206 statements covered = 94.7% (threshold 70.0%) OK
+  tenant_controller.go: 100/107 = 93.5%
+  tenant_resources.go: 61/64 = 95.3%
+  tenant_status.go: 34/35 = 97.1%
