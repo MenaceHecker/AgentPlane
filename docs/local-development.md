@@ -82,12 +82,12 @@ Gates, all of which must hold before the live target is run:
   the drift run leaves the cluster running.
 - The cluster's nodes must match `deploy/kind/config.yaml` (checked with the topology checker) and the API
   server must be v1.35.x. Otherwise the run stops before creating anything.
-- Docker must be running and `bin/manager` is built by the target (`make build`).
+- Docker must be running. The runner builds the manager, the topology checker and the cleanup helper itself, fresh, into its own owned temporary directory (it never uses `bin/manager`); the Go toolchain must be on `PATH`.
 
 What it does (see `scripts/test-drift.py`): it records your current kubectl context, exports a **private**
 kubeconfig for the cluster and passes it, with an explicit `--context kind-agentplane-p1`, to every kubectl call,
 so your current context, `$KUBECONFIG` and default kubeconfig discovery are never used for an operation. It applies the repository's two CRDs (explicit files, idempotent),
-runs `bin/manager --kubeconfig <private>` (webhook off) as a child owned by `scripts/lib/owned_process.py`, creates one
+runs the freshly built manager with `--kubeconfig <private>` (webhook off) as a child owned by `scripts/lib/owned_process.py`, creates one
 uniquely named Tenant (`p1t6-<8 hex>`), an Agent with `replicas: 0` (no Pod, no image pull) and a ConfigMap
 sentinel, and removes exactly those at the end. It restores nothing by guessing: your current context is read before
 and after and must be identical.

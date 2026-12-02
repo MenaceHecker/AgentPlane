@@ -12,7 +12,7 @@ What it does, serially:
     uses only that file with an explicit `--context kind-agentplane-p1` for every kubectl call, so the
     current context, $KUBECONFIG and default kubeconfig discovery are never relied on;
   * installs the repository's two CRDs (explicit files; idempotent), starts the repository's manager
-    (`bin/manager --kubeconfig <private>`, webhook off) as an owned child, creates ONE uniquely named
+    (built fresh from ./cmd/manager into the owned workdir; `--kubeconfig <private>`, webhook off) as an owned child, creates ONE uniquely named
     Tenant fixture, waits for its owned objects, then an Agent with `replicas: 0` (no Pod, no image pull)
     and an unrelated ConfigMap sentinel;
   * for every in-scope deletion and managed-field edit (the matrix below) runs three trials. A trial
@@ -63,6 +63,8 @@ LABEL_AGENT, LABEL_AGENT_UID = "agentplane.io/agent", "agentplane.io/agent-uid"
 CRD_FILES = ["config/crd/bases/agentplane.io_tenants.yaml", "config/crd/bases/agentplane.io_agents.yaml"]
 AGENT_NAME, SENTINEL_NAME = "drift-agent", "drift-sentinel"
 
+TOOL_KEYS = ("manager", "kindshape", "drift-delete")
+TOPOLOGY_CONFIG = os.path.join(REPO, "deploy/kind/config.yaml")
 TIMEOUTS = {"kind": 120.0, "kubectl": 60.0, "go-build": 600.0, "kindshape": 60.0, "drift-delete": 60.0}
 
 
@@ -293,7 +295,7 @@ class Result:
 
 
 class Drift:
-    def __init__(self, args, out, err, mono_ns=time.monotonic_ns, sleep=time.sleep, delete_helper_override=None):
+    def __init__(self, args, out, err, mono_ns=time.monotonic_ns, sleep=time.sleep, tool_overrides=None):
         self.args, self.out, self.err = args, out, err
         self.mono_ns, self.sleep = mono_ns, sleep
         self.cluster = args.cluster
@@ -319,9 +321,14 @@ class Drift:
         self.cleanup_info = {}
         self.cleaning = False
         self.delete_helper = ""
-        # TEST-ONLY seam: an in-process constructor argument, never reachable from the command line or the
-        # environment. The live path (main() from the CLI) always builds cmd/drift-delete itself.
-        self.delete_helper_override = delete_helper_override
+        self.manager_bin = ""
+        self.kindshape_bin = ""
+        # TEST-ONLY seam: an in-process constructor argument, never populated from the command line or the
+        # environment. The live path (main() from the CLI) passes none, so it builds all three tools itself.
+        self.tool_overrides = dict(tool_overrides or {})
+        bad = sorted(set(self.tool_overrides) - set(TOOL_KEYS))
+        if bad:
+            raise ValueError("tool_overrides accepts only %s (got %s)" % (", ".join(TOOL_KEYS), ", ".join(bad)))
         self.hold_cleanup = None            # set when an identity check refused an operation: nothing more is deleted
 
     # ---- output ------------------------------------------------------------------------------
@@ -445,14 +452,24 @@ class Drift:
             return None
         return r.stdout.rstrip("\n")
 
+    def live_tool(self, key, package):
+        """The executable for `key`: the in-process test override if one was injected, else a fresh `go build`
+        of `package` into the owned workdir, adopted so cleanup removes (or retains) exactly this file."""
+        if key in self.tool_overrides:
+            return self.tool_overrides[key]
+        path = self.wd.file_path(key)
+        b = self.run("go-build:" + key, ["go", "build", "-o", path, package])
+        if not b.ok:
+            self.die("could not build %s: %s" % (package, b.stderr.strip()[:200]))
+        self.wd.adopt_file(key)
+        return path
+
     def preflight(self):
         if self.cluster != AUTHORIZED_CLUSTER:
             self.die("only the cluster '%s' is authorized for P1-T6 (got '%s'); refusing." % (AUTHORIZED_CLUSTER, self.cluster))
         for tool in ("kind", "kubectl"):
             if shutil.which(tool) is None:
                 self.die("%s not found." % tool)
-        if not os.path.isfile(self.args.manager_bin) or not os.access(self.args.manager_bin, os.X_OK):
-            self.die("the manager binary %s is missing (run 'make build')." % self.args.manager_bin)
         self.user_ctx_before = self.read_user_context()
         if self.user_ctx_before is None:
             self.die("cannot read your kubectl current context; refusing to touch anything.")
@@ -468,27 +485,17 @@ class Drift:
         self.wd.adopt_file("kubeconfig")
         os.chmod(self.kubeconfig, 0o600)
         # topology and version: the committed shape, read from the cluster itself
-        shape = self.args.kindshape_bin
-        if not shape:
-            shape = self.wd.file_path("kindshape")
-            b = self.run("go-build", ["go", "build", "-o", shape, "./cmd/kindshape"])
-            if not b.ok:
-                self.die("could not build the topology checker.")
-            self.wd.adopt_file("kindshape")
-        # The cleanup DELETEs go through cmd/drift-delete, which sends the UID precondition kubectl cannot.
-        self.delete_helper = self.delete_helper_override or ""
-        if not self.delete_helper:
-            self.delete_helper = self.wd.file_path("drift-delete")
-            b = self.run("go-build:drift-delete", ["go", "build", "-o", self.delete_helper, "./cmd/drift-delete"])
-            if not b.ok:
-                self.die("could not build the cleanup helper cmd/drift-delete: %s" % b.stderr.strip()[:200])
-            self.wd.adopt_file("drift-delete")
+        # The three programs this run executes are built fresh into this run's owned workdir and adopted; nothing
+        # on the command line or in the environment selects an executable (tests inject stubs in-process only).
+        shape = self.live_tool("kindshape", "./cmd/kindshape")
+        self.delete_helper = self.live_tool("drift-delete", "./cmd/drift-delete")      # sends the UID precondition kubectl cannot
+        self.manager_bin = self.live_tool("manager", "./cmd/manager")
         nodes = self.kubectl("nodes", "get", "nodes", "-o", "json")
         if not nodes.ok:
             self.die("cannot read the nodes of '%s' through context '%s': %s" % (self.cluster, self.ctx, nodes.stderr.strip()[:200]))
-        c = self.run("kindshape:nodes", [shape, "check-nodes", "--config", self.args.kind_config], stdin_text=nodes.stdout)
+        c = self.run("kindshape:nodes", [shape, "check-nodes", "--config", TOPOLOGY_CONFIG], stdin_text=nodes.stdout)
         if not c.ok:
-            self.die("the nodes of '%s' do not match %s; never recreating it: %s" % (self.cluster, self.args.kind_config, (c.stdout + c.stderr).strip()[:300]))
+            self.die("the nodes of '%s' do not match %s; never recreating it: %s" % (self.cluster, TOPOLOGY_CONFIG, (c.stdout + c.stderr).strip()[:300]))
         v = self.kubectl("version", "version", "-o", "json")
         version = None
         if v.ok:
@@ -536,7 +543,7 @@ class Drift:
     def start_manager(self):
         self.health = "127.0.0.1:%d" % self.free_port()
         self.metrics = "127.0.0.1:%d" % self.free_port()
-        argv = [self.args.manager_bin, "--kubeconfig", self.kubeconfig, "--metrics-bind-address", self.metrics, "--health-probe-bind-address", self.health]
+        argv = [self.manager_bin, "--kubeconfig", self.kubeconfig, "--metrics-bind-address", self.metrics, "--health-probe-bind-address", self.health]
         fd = self.wd.create_file("manager.log")
         try:
             self.manager = self.owner.spawn(argv, log_fd=fd, name="manager", env=self.child_env())
@@ -1144,15 +1151,19 @@ def positive(text):
     return v
 
 
+def threshold(text):
+    v = positive(text)
+    if v > THRESHOLD_SECONDS:
+        raise argparse.ArgumentTypeError("%r exceeds the %g s maximum; the threshold can only be lowered" % (text, THRESHOLD_SECONDS))
+    return v
+
+
 def build_parser():
     ap = argparse.ArgumentParser(prog="test-drift.py", description=__doc__.split("\n")[0])
     ap.add_argument("--cluster", required=True, help="must be exactly '%s'" % AUTHORIZED_CLUSTER)
-    ap.add_argument("--kind-config", default=os.path.join(REPO, "deploy/kind/config.yaml"))
-    ap.add_argument("--manager-bin", default=os.path.join(REPO, "bin/manager"))
-    ap.add_argument("--kindshape-bin", default=os.environ.get("KINDSHAPE_BIN", ""))
     ap.add_argument("--evidence-dir", default=None)
     ap.add_argument("--tmpdir", default=os.environ.get("TMPDIR") or None)
-    ap.add_argument("--threshold-seconds", type=positive, default=THRESHOLD_SECONDS)
+    ap.add_argument("--threshold-seconds", type=threshold, default=THRESHOLD_SECONDS, help="at most %g; lower values only make a run stricter" % THRESHOLD_SECONDS)
     ap.add_argument("--trials", type=int, default=TRIALS)
     ap.add_argument("--poll-seconds", type=positive, default=0.1)
     ap.add_argument("--settle-seconds", type=float, default=2.0)
@@ -1168,14 +1179,14 @@ def build_parser():
     return ap
 
 
-def main(argv=None, out=None, err=None, delete_helper_override=None):
+def main(argv=None, out=None, err=None, tool_overrides=None):
     args = build_parser().parse_args(argv)
     if args.trials < 1:
         print("test-drift: --trials must be at least 1", file=sys.stderr)
         return 2
     if args.evidence_dir is None:
         args.evidence_dir = os.path.join(REPO, "tmp", "drift", datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
-    d = Drift(args, out or sys.stdout, err or sys.stderr, delete_helper_override=delete_helper_override)
+    d = Drift(args, out or sys.stdout, err or sys.stderr, tool_overrides=tool_overrides)
     return d.main()
 
 

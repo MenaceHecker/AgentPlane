@@ -158,7 +158,7 @@ drift-harness-test: ## Offline tests of the drift harness: stub tools only, no D
 	@python3 -I -m unittest discover -s scripts/tests -p 'test_drift.py' -v
 
 .PHONY: test-drift
-test-drift: build ## LIVE (owner-authorized): measure controller drift correction on the EXISTING kind cluster agentplane-p1; never creates or deletes a cluster
+test-drift: ## LIVE (owner-authorized): measure controller drift correction on the EXISTING kind cluster agentplane-p1; never creates or deletes a cluster
 	@python3 -I scripts/test-drift.py --cluster "$$KIND_CLUSTER_NAME"
 
 .PHONY: test-controller-coverage
