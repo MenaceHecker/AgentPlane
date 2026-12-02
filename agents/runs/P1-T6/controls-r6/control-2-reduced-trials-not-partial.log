@@ -1,0 +1,5 @@
+# control 2: --trials below the required count not reported as partial
+FAIL: test_reduced_trials_mark_the_run_partial (test_drift.PartialReportTests.test_reduced_trials_mark_the_run_partial)
+Ran 1 test in 7.676s
+FAILED (failures=1)
+# the failing test above is the expected result
