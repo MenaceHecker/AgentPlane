@@ -1,0 +1,28 @@
+diff --git a/internal/controller/agent_resources.go b/internal/controller/agent_resources.go
+index 52df093..27169f3 100644
+--- a/internal/controller/agent_resources.go
++++ b/internal/controller/agent_resources.go
+@@ -12,6 +12,7 @@ import (
+ 	"k8s.io/apimachinery/pkg/labels"
+ 	"k8s.io/apimachinery/pkg/selection"
+ 	"k8s.io/apimachinery/pkg/util/intstr"
++	"k8s.io/apimachinery/pkg/util/wait"
+ 	"k8s.io/client-go/util/retry"
+ 	"k8s.io/utils/ptr"
+ 	"sigs.k8s.io/controller-runtime/pkg/client"
+@@ -132,7 +133,7 @@ func ensureAgentChild[T client.Object](ctx context.Context, r *AgentReconciler,
+ 	if changed {
+ 		var stop *agentOutcome
+ 		attempt := 0
+-		updateErr := retry.RetryOnConflict(agentUpdateBackoff, func() error {
++		updateErr := retryDisabled(agentUpdateBackoff, func() error {
+ 			attempt++
+ 			if attempt > 1 {
+ 				// The previous Update lost a race: start again from what the API server holds now.
+@@ -392,3 +393,6 @@ func applyService(existing, desired *corev1.Service) (bool, string) {
+ 	existing.Spec.ExternalIPs = nil
+ 	return true, ""
+ }
++
++// CONTROL ONLY (disposable checkout): the old behavior, a single attempt and no retry.
++func retryDisabled(_ wait.Backoff, f func() error) error { return f() }

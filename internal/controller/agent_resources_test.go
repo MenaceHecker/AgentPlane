@@ -1,17 +1,27 @@
 package controller
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/apimachinery/pkg/util/wait"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
 )
@@ -413,5 +423,249 @@ func TestApplyServiceRestoresTypeSelectorAndPortsOnly(t *testing.T) {
 		if !ch || blocked != "" || s.Spec.ClusterIP != "10.0.0.7" || s.Annotations["keep"] != "me" || len(s.Spec.Ports) != 1 || s.Spec.Type != corev1.ServiceTypeClusterIP || len(s.Spec.ExternalIPs) != 0 {
 			t.Errorf("%s: changed=%v blocked=%q, not restored (or the cluster IP / metadata was lost): %+v", name, ch, blocked, s.Spec)
 		}
+	}
+}
+
+// --- update-conflict retry (P1-T3-F1) -----------------------------------------------------------------
+//
+// These tests drive ensureAgentChild against the controller-runtime fake client, which enforces
+// resourceVersion on Update like the API server does (a stale write is a 409 Conflict). The envtest
+// regression in internal/apitest does the same against a real API server.
+
+type conflictRig struct {
+	t       *testing.T
+	c       client.Client // the controller's client: counts and intercepts
+	base    client.Client // the other writers' client: not intercepted
+	r       *AgentReconciler
+	tn      *v1alpha1.Tenant
+	a       *v1alpha1.Agent
+	desired *appsv1.Deployment
+	updates int
+	gets    int
+	creates int
+	deletes int
+	observe *appsv1.Deployment
+}
+
+// newConflictRig stores a Deployment of this Agent whose replicas drifted, and returns a reconciler whose
+// Update calls run hook(attempt) first (attempt is 1-based): the hook plays "the other writer".
+func newConflictRig(t *testing.T, hook func(rig *conflictRig, attempt int) error) *conflictRig {
+	t.Helper()
+	old := agentUpdateBackoff
+	agentUpdateBackoff = wait.Backoff{Steps: 4, Duration: time.Millisecond, Factor: 1}
+	t.Cleanup(func() { agentUpdateBackoff = old })
+
+	rig := &conflictRig{t: t, tn: tenantUID("team-a", "t-uid"), a: agentWith(nil, "img:1", res("100m", "128Mi", "500m", "256Mi"))}
+	rig.desired = DesiredDeployment(rig.tn, rig.a)
+	drifted := DesiredDeployment(rig.tn, rig.a)
+	drifted.Spec.Replicas = ptr.To(int32(7))
+	base := fake.NewClientBuilder().WithScheme(clientgoscheme.Scheme).WithObjects(drifted).Build()
+	rig.base = base
+	rig.c = interceptor.NewClient(base, interceptor.Funcs{
+		Get: func(ctx context.Context, cl client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			rig.gets++
+			return cl.Get(ctx, key, obj, opts...)
+		},
+		Create: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+			rig.creates++
+			return cl.Create(ctx, obj, opts...)
+		},
+		Delete: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+			rig.deletes++
+			return cl.Delete(ctx, obj, opts...)
+		},
+		Update: func(ctx context.Context, cl client.WithWatch, obj client.Object, opts ...client.UpdateOption) error {
+			rig.updates++
+			if hook != nil {
+				if err := hook(rig, rig.updates); err != nil {
+					return err
+				}
+			}
+			return cl.Update(ctx, obj, opts...)
+		},
+	})
+	rig.r = &AgentReconciler{Client: rig.c}
+	return rig
+}
+
+func (g *conflictRig) ensure() (agentOutcome, bool) {
+	g.t.Helper()
+	return ensureAgentChild(context.Background(), g.r, g.tn, g.a, "Deployment", g.desired, func() *appsv1.Deployment { return &appsv1.Deployment{} }, applyDeployment, func(d *appsv1.Deployment) { g.observe = d })
+}
+
+func (g *conflictRig) stored() *appsv1.Deployment {
+	g.t.Helper()
+	d := &appsv1.Deployment{}
+	if err := g.base.Get(context.Background(), client.ObjectKeyFromObject(g.desired), d); err != nil {
+		g.t.Fatal(err)
+	}
+	return d
+}
+
+// otherWriter changes the stored Deployment (as the Deployment controller does with its status), which
+// bumps its resourceVersion so the controller's pending Update is stale.
+func (g *conflictRig) otherWriter(mutate func(d *appsv1.Deployment)) error {
+	d := g.stored()
+	mutate(d)
+	return g.base.Update(context.Background(), d)
+}
+
+// otherStatusWriter is otherWriter through the status subresource, which is how the Deployment controller writes.
+func (g *conflictRig) otherStatusWriter(mutate func(d *appsv1.Deployment)) error {
+	d := g.stored()
+	mutate(d)
+	return g.base.Status().Update(context.Background(), d)
+}
+
+func TestATransientUpdateConflictIsRetriedFromAFreshReadAndIsNotAnError(t *testing.T) {
+	rig := newConflictRig(t, func(g *conflictRig, attempt int) error {
+		if attempt == 1 {
+			return g.otherStatusWriter(func(d *appsv1.Deployment) { d.Status.ObservedGeneration = 3 }) // the stand-in for another controller's status write
+		}
+		return nil
+	})
+	out, done := rig.ensure()
+	if done || out != (agentOutcome{}) {
+		t.Fatalf("a resolved conflict must not stop the pass or fail it: done=%v outcome=%+v", done, out)
+	}
+	if rig.updates != 2 || rig.gets != 2 {
+		t.Errorf("updates=%d reads=%d, want 2 and 2: one stale write, then one fresh read and one good write", rig.updates, rig.gets)
+	}
+	got := rig.stored()
+	if got.Spec.Replicas == nil || *got.Spec.Replicas != *rig.desired.Spec.Replicas {
+		t.Errorf("replicas = %v, want the desired %d", got.Spec.Replicas, *rig.desired.Spec.Replicas)
+	}
+	if got.Status.ObservedGeneration != 3 {
+		t.Errorf("the other writer's status (%d) must survive: the retry started from the fresh object", got.Status.ObservedGeneration)
+	}
+	if rig.observe == nil || rig.observe.ResourceVersion != got.ResourceVersion {
+		t.Errorf("the pass must observe the latest object (rv %v), got %v", got.ResourceVersion, rig.observe)
+	}
+	if rig.creates != 0 || rig.deletes != 0 {
+		t.Errorf("nothing may be created or deleted: creates=%d deletes=%d", rig.creates, rig.deletes)
+	}
+}
+
+func TestAPersistentConflictStopsAtTheBoundAndStaysAVisibleFailure(t *testing.T) {
+	rig := newConflictRig(t, func(g *conflictRig, attempt int) error {
+		return apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, "bot", errors.New("always"))
+	})
+	out, done := rig.ensure()
+	if !done || out.reason != ReasonReconcileError || out.err == nil {
+		t.Fatalf("outcome = %+v done=%v, want a visible ReconcileError", out, done)
+	}
+	if !apierrors.IsConflict(errors.Unwrap(out.err)) && !strings.Contains(out.message, "updating Deployment team-a/bot") {
+		t.Errorf("message %q should say the update failed", out.message)
+	}
+	if rig.updates != agentUpdateBackoff.Steps {
+		t.Errorf("updates = %d, want exactly the bound %d", rig.updates, agentUpdateBackoff.Steps)
+	}
+	if rig.gets != agentUpdateBackoff.Steps {
+		t.Errorf("reads = %d, want one initial read plus one fresh read per retry (%d)", rig.gets, agentUpdateBackoff.Steps)
+	}
+}
+
+func TestANonConflictUpdateErrorIsNotRetried(t *testing.T) {
+	rig := newConflictRig(t, func(g *conflictRig, attempt int) error {
+		return apierrors.NewForbidden(schema.GroupResource{Group: "apps", Resource: "deployments"}, "bot", errors.New("no"))
+	})
+	out, done := rig.ensure()
+	if !done || out.reason != ReasonReconcileError || out.err == nil {
+		t.Fatalf("outcome = %+v done=%v", out, done)
+	}
+	if rig.updates != 1 || rig.gets != 1 {
+		t.Errorf("updates=%d reads=%d, want 1 and 1: no retry for anything but a conflict", rig.updates, rig.gets)
+	}
+}
+
+func TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild(t *testing.T) {
+	cases := map[string]func(d *appsv1.Deployment){
+		"labels changed to another Agent": func(d *appsv1.Deployment) { d.Labels[LabelAgentUID] = "someone-elses" },
+		"controller reference removed":    func(d *appsv1.Deployment) { d.OwnerReferences = nil },
+		"replaced by another Agent's":     func(d *appsv1.Deployment) { d.OwnerReferences[0].UID = "other-agent-uid" },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			rig := newConflictRig(t, func(g *conflictRig, attempt int) error {
+				return g.otherWriter(mutate)
+			})
+			out, done := rig.ensure()
+			if !done || out.reason != ReasonOwnershipConflict || out.err != nil {
+				t.Fatalf("outcome = %+v done=%v, want the ownership conflict (left untouched)", out, done)
+			}
+			if rig.updates != 1 {
+				t.Errorf("updates = %d, want 1: the refreshed foreign object must not be written", rig.updates)
+			}
+			if got := rig.stored(); *got.Spec.Replicas != 7 {
+				t.Errorf("the foreign object's spec was changed: replicas %d", *got.Spec.Replicas)
+			}
+			if rig.creates != 0 || rig.deletes != 0 {
+				t.Errorf("never adopted, deleted or recreated: creates=%d deletes=%d", rig.creates, rig.deletes)
+			}
+		})
+	}
+}
+
+func TestAChildThatDisappearsDuringTheRetryIsNotRecreatedByTheRetryPath(t *testing.T) {
+	rig := newConflictRig(t, func(g *conflictRig, attempt int) error {
+		if err := g.base.Delete(context.Background(), g.stored()); err != nil {
+			return err
+		}
+		return apierrors.NewConflict(schema.GroupResource{Group: "apps", Resource: "deployments"}, "bot", errors.New("raced"))
+	})
+	out, done := rig.ensure()
+	if !done || out.reason != ReasonReconcileError || out.err == nil || !strings.Contains(out.message, "re-reading Deployment") {
+		t.Fatalf("outcome = %+v done=%v, want a visible re-read failure", out, done)
+	}
+	if rig.creates != 0 {
+		t.Errorf("the retry path must not create: creates=%d (the next pass creates it)", rig.creates)
+	}
+	if rig.updates != 1 {
+		t.Errorf("updates = %d, want 1", rig.updates)
+	}
+}
+
+func TestAConflictWhoseWinnerAlreadyCorrectedTheChildCountsAsSuccessWithoutAnotherWrite(t *testing.T) {
+	rig := newConflictRig(t, func(g *conflictRig, attempt int) error {
+		return g.otherWriter(func(d *appsv1.Deployment) { d.Spec.Replicas = g.desired.Spec.Replicas })
+	})
+	out, done := rig.ensure()
+	if done || out != (agentOutcome{}) {
+		t.Fatalf("outcome = %+v done=%v, want success", out, done)
+	}
+	if rig.updates != 1 {
+		t.Errorf("updates = %d, want 1: nothing is written when the fresh object already matches", rig.updates)
+	}
+	if rig.observe == nil || *rig.observe.Spec.Replicas != *rig.desired.Spec.Replicas {
+		t.Errorf("the pass must observe the corrected object, got %+v", rig.observe)
+	}
+}
+
+func TestARefreshedChildWithADifferentSelectorIsRefusedNotWritten(t *testing.T) {
+	rig := newConflictRig(t, func(g *conflictRig, attempt int) error {
+		return g.otherWriter(func(d *appsv1.Deployment) {
+			d.Spec.Selector = &metav1.LabelSelector{MatchLabels: map[string]string{"app": "different"}}
+		})
+	})
+	out, done := rig.ensure()
+	if !done || out.reason != ReasonImmutableField || out.err != nil {
+		t.Fatalf("outcome = %+v done=%v, want the immutable-field refusal", out, done)
+	}
+	if rig.updates != 1 || rig.creates != 0 || rig.deletes != 0 {
+		t.Errorf("updates=%d creates=%d deletes=%d, want 1, 0, 0", rig.updates, rig.creates, rig.deletes)
+	}
+	if got := rig.stored(); got.Spec.Selector.MatchLabels["app"] != "different" || *got.Spec.Replicas != 7 {
+		t.Errorf("the refreshed object was modified: %+v", got.Spec)
+	}
+}
+
+func TestAnAlreadyCorrectChildIsNeverUpdated(t *testing.T) {
+	rig := newConflictRig(t, nil)
+	if err := rig.otherWriter(func(d *appsv1.Deployment) { d.Spec.Replicas = rig.desired.Spec.Replicas }); err != nil {
+		t.Fatal(err)
+	}
+	out, done := rig.ensure()
+	if done || out != (agentOutcome{}) || rig.updates != 0 {
+		t.Errorf("outcome=%+v done=%v updates=%d, want a no-op", out, done, rig.updates)
 	}
 }
