@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	"k8s.io/client-go/util/retry"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -87,11 +88,23 @@ func (r *AgentReconciler) steps(t *v1alpha1.Tenant, a *v1alpha1.Agent, st *passS
 	}
 }
 
+// agentUpdateBackoff bounds the retry of an owned child's update after a 409 Conflict: four attempts with
+// about 0.3 s of waiting in total (client-go's default conflict backoff). A package variable only so that a
+// test can shorten it; nothing else assigns it.
+var agentUpdateBackoff = retry.DefaultBackoff
+
 // ensureAgentChild makes one child exist and match. The existing object is read through the uncached
 // reader. An object that is not provably this Agent's is left untouched and reported as a conflict. An
 // owned object is updated only when its managed fields differ, and only those fields are replaced.
 // apply returns whether it changed the object and, when a difference cannot be fixed by an update
 // (an immutable field), a message instead: nothing is deleted or recreated in that case.
+//
+// An update that loses an optimistic-concurrency race (409 Conflict, for example because another
+// controller wrote the object's status after it was read) is retried a bounded number of times, each time
+// from a fresh uncached read: ownership is re-proved and the managed fields are recomputed on the new
+// object, never on the stale one. A conflict that clears is not an error. Only conflicts from updating an
+// existing child are retried; create, read and every other error are reported as before, and a conflict
+// that persists past the bound is reported like any other failed update.
 func ensureAgentChild[T client.Object](ctx context.Context, r *AgentReconciler, t *v1alpha1.Tenant, a *v1alpha1.Agent, kind string, desired T, empty func() T, apply func(existing, desired T) (changed bool, blocked string), observe func(T)) (agentOutcome, bool) {
 	key := client.ObjectKeyFromObject(desired)
 	existing := empty()
@@ -109,25 +122,67 @@ func ensureAgentChild[T client.Object](ctx context.Context, r *AgentReconciler, 
 		return agentFailed(ReasonReconcileError, fmt.Errorf("reading %s %s/%s: %w", kind, key.Namespace, key.Name, err)), true
 	}
 	if !IsOwnedByAgent(existing, t, a) {
-		return agentOutcome{
-			reason:  ReasonOwnershipConflict,
-			message: fmt.Sprintf("%s %q exists but is not owned by this Agent (labels or controller ownerReference do not match); it is left untouched", kind, key.Name),
-			after:   conflictRetryDelay,
-		}, true
+		return agentNotOwned(kind, key), true
 	}
 	changed, blocked := apply(existing, desired)
 	if blocked != "" {
-		return agentOutcome{reason: ReasonImmutableField, message: fmt.Sprintf("%s %q differs in a field the API does not allow to change: %s; it is not deleted or recreated", kind, key.Name, blocked), after: conflictRetryDelay}, true
+		return agentImmutable(kind, key, blocked), true
 	}
+	latest := existing
 	if changed {
-		if err := r.Client.Update(ctx, existing); err != nil {
-			return agentFailed(ReasonReconcileError, fmt.Errorf("updating %s %s/%s: %w", kind, key.Namespace, key.Name, err)), true
+		var stop *agentOutcome
+		attempt := 0
+		updateErr := retry.RetryOnConflict(agentUpdateBackoff, func() error {
+			attempt++
+			if attempt > 1 {
+				// The previous Update lost a race: start again from what the API server holds now.
+				fresh := empty()
+				if gerr := r.reader().Get(ctx, key, fresh); gerr != nil {
+					o := agentFailed(ReasonReconcileError, fmt.Errorf("re-reading %s %s/%s after an update conflict: %w", kind, key.Namespace, key.Name, gerr))
+					stop = &o
+					return nil
+				}
+				if !IsOwnedByAgent(fresh, t, a) {
+					o := agentNotOwned(kind, key)
+					stop = &o
+					return nil
+				}
+				freshChanged, freshBlocked := apply(fresh, desired)
+				if freshBlocked != "" {
+					o := agentImmutable(kind, key, freshBlocked)
+					stop = &o
+					return nil
+				}
+				latest = fresh
+				if !freshChanged {
+					return nil // already correct: whoever won the race did our work
+				}
+			}
+			return r.Client.Update(ctx, latest)
+		})
+		if stop != nil {
+			return *stop, true
+		}
+		if updateErr != nil {
+			return agentFailed(ReasonReconcileError, fmt.Errorf("updating %s %s/%s: %w", kind, key.Namespace, key.Name, updateErr)), true
 		}
 	}
 	if observe != nil {
-		observe(existing)
+		observe(latest)
 	}
 	return agentOutcome{}, false
+}
+
+func agentNotOwned(kind string, key client.ObjectKey) agentOutcome {
+	return agentOutcome{
+		reason:  ReasonOwnershipConflict,
+		message: fmt.Sprintf("%s %q exists but is not owned by this Agent (labels or controller ownerReference do not match); it is left untouched", kind, key.Name),
+		after:   conflictRetryDelay,
+	}
+}
+
+func agentImmutable(kind string, key client.ObjectKey, blocked string) agentOutcome {
+	return agentOutcome{reason: ReasonImmutableField, message: fmt.Sprintf("%s %q differs in a field the API does not allow to change: %s; it is not deleted or recreated", kind, key.Name, blocked), after: conflictRetryDelay}
 }
 
 // DesiredServiceAccount is the Agent's ServiceAccount (ADR-009 decision 7): named after the Agent, no
