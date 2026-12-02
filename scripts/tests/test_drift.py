@@ -34,7 +34,7 @@ td = importlib.util.module_from_spec(_spec)
 sys.modules["test_drift_harness"] = td
 _spec.loader.exec_module(td)
 
-TOOLS = ["kubectl", "kind", "kindshape", "manager"]
+TOOLS = ["kubectl", "kind", "kindshape", "manager", "drift-delete"]
 FORBIDDEN = ["docker", "gcloud", "az", "terraform", "helm", "go", "git"]
 
 
@@ -68,9 +68,10 @@ class Env:
         self.env.update({k: str(v) for k, v in opts.items()})
         self.manager = os.path.join(self.bin, "manager")
         self.kindshape = os.path.join(self.bin, "kindshape")
+        self.helper = os.path.join(self.bin, "drift-delete")
 
     def args(self, *extra, cluster="agentplane-p1", threshold="5", trials="1"):
-        return ["--cluster", cluster, "--manager-bin", self.manager, "--kindshape-bin", self.kindshape, "--evidence-dir", self.evidence,
+        return ["--cluster", cluster, "--manager-bin", self.manager, "--kindshape-bin", self.kindshape, "--delete-helper", self.helper, "--evidence-dir", self.evidence,
                 "--tmpdir", self.tmp, "--threshold-seconds", threshold, "--trials", trials, "--poll-seconds", "0.05", "--settle-seconds", "0.05",
                 "--fixture-seconds", "20", "--cleanup-seconds", "3", "--refusal-seconds", "5", "--manager-ready-seconds", "10",
                 "--command-timeout", "20", "--term-seconds", "3", "--kill-seconds", "2"] + list(extra)
@@ -107,6 +108,9 @@ class Env:
             return []
         with open(path) as f:
             return [json.loads(l) for l in f if l.strip()]
+
+    def helper_calls(self):
+        return [c for c in self.calls() if c["tool"] == "drift-delete"]
 
     def jsonl(self, name):
         path = os.path.join(self.evidence, name)
@@ -349,11 +353,23 @@ class FullRunTests(Base):
         files = [c["argv"][c["argv"].index("-f") + 1] for c in created if c["argv"][c["argv"].index("-f") + 1] != "-"]
         self.assertEqual(sorted(os.path.basename(f) for f in files), ["agentplane.io_agents.yaml", "agentplane.io_tenants.yaml"], "only the two CRDs are applied from files")
         deletes = [c["argv"] for c in self.e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["delete"]]
-        self.assertGreaterEqual(len(deletes), 10)
+        self.assertEqual(len(deletes), 9, "the nine deletion scenarios; cleanup no longer uses kubectl delete")
         for d in deletes:
             self.assertIn("--wait=false", d)
             if "-o" in d:
                 self.assertEqual(d[d.index("-o") + 1], "name", "kubectl delete supports only -o name")
+        # cleanup went through the UID-preconditioned helper: after the namespace deletion the Agent and the sentinel
+        # are already absent, so only the Tenant needed it
+        helper = e_calls = self.e.helper_calls()
+        self.assertEqual(len(helper), 1)
+        h = helper[0]["argv"]
+        self.assertEqual(h[h.index("--kind") + 1], "Tenant")
+        self.assertEqual(h[h.index("--name") + 1], report["tenant"])
+        self.assertNotIn("--namespace", h)
+        self.assertEqual(h[h.index("--context") + 1], "kind-agentplane-p1")
+        self.assertTrue(h[h.index("--kubeconfig") + 1].endswith("/kubeconfig"))
+        self.assertTrue(h[h.index("--uid") + 1])
+        self.assertIsNone(helper[0]["kubeconfig_env"])
         # the manager was started with the private kubeconfig and collected; its log was kept
         mgr = [c for c in self.e.calls() if c["tool"] == "manager"][0]["argv"]
         self.assertEqual(mgr[mgr.index("--kubeconfig") + 1].rsplit("/", 1)[1], "kubeconfig")
@@ -374,6 +390,127 @@ class FullRunTests(Base):
             for fn in files:
                 with open(os.path.join(root, fn), errors="replace") as f:
                     self.assertNotIn("# stub: no credentials", f.read())
+
+
+class HelperTests(Base):
+    """Cleanup DELETEs go through cmd/drift-delete (UID precondition in the request); kubectl is not used for them."""
+
+    def sentinel_uid(self, e):
+        for rec in e.jsonl("commands.jsonl"):
+            if rec.get("label") == "kubectl:create-sentinel":
+                return json.loads(rec["stdout"])["metadata"]["uid"]
+        raise AssertionError("no sentinel creation recorded")
+
+    def test_cleanup_invokes_only_the_expected_helper_argv_for_each_fixture_object(self):
+        e = Env(self)
+        code, _out, err = e.run("--only", "ResourceQuota/delete")
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(e.evidence, "snapshots", "baseline.json")) as f:
+            ids = json.load(f)["ids"]
+        tenant = e.report()["tenant"]
+        private = [c["argv"][c["argv"].index("--kubeconfig") + 1] for c in e.calls() if c["tool"] == "kubectl" and "--kubeconfig" in c["argv"]][0]
+        want = [
+            [e.helper, "--kubeconfig", private, "--context", "kind-agentplane-p1", "--kind", "ConfigMap", "--name", "drift-sentinel", "--namespace", tenant, "--uid", self.sentinel_uid(e)],
+            [e.helper, "--kubeconfig", private, "--context", "kind-agentplane-p1", "--kind", "Agent", "--name", "drift-agent", "--namespace", tenant, "--uid", ids["agent_uid"]],
+            [e.helper, "--kubeconfig", private, "--context", "kind-agentplane-p1", "--kind", "Tenant", "--name", tenant, "--uid", ids["tenant_uid"]],
+        ]
+        got = [c["argv"] for c in e.helper_calls()]
+        # the stub records argv without argv[0]
+        self.assertEqual(got, [w[1:] for w in want])
+        for c in e.helper_calls():
+            self.assertIsNone(c["kubeconfig_env"], "the helper must not see an ambient KUBECONFIG")
+        # kubectl is never used to delete a fixture object during cleanup
+        late = [sub(c["argv"]) for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["delete"] and sub(c["argv"])[1] in ("tenants.agentplane.io", "agents.agentplane.io", "configmaps")]
+        self.assertEqual(late, [])
+        self.assertTrue(e.report()["cleanup"]["tenant_gone"])
+
+    def race_after_verification(self, target_kind, target_name):
+        e = Env(self)
+        state_path = os.path.join(e.state, "state.json")
+        holder = {}
+
+        class Race(td.Drift):
+            def kubectl(self, label, *args, **kw):
+                result = super().kubectl(label, *args, **kw)
+                if label == "cleanup-verify" and target_name in args and "swapped" not in holder:
+                    # the verification read has just shown the object this run created; replace it NOW, before the DELETE
+                    with open(state_path) as f:
+                        st = json.load(f)
+                    k = [k for k in st["objs"] if k.startswith(target_kind + "/") and k.endswith("/" + target_name)][0]
+                    holder["old_uid"] = st["objs"][k]["metadata"]["uid"]
+                    st["objs"][k]["metadata"]["uid"] = "replacement-uid"
+                    holder["key"], holder["swapped"] = k, True
+                    with open(state_path, "w") as f:
+                        json.dump(st, f)
+                return result
+
+        code, _out, err = e.run_cls(Race, "--only", "ResourceQuota/delete")
+        self.assertTrue(holder.get("swapped"))
+        self.assertEqual(code, 1, err)
+        st = e.cluster_state()
+        self.assertEqual(st["objs"][holder["key"]]["metadata"]["uid"], "replacement-uid", "the replacement must survive the stale DELETE")
+        self.assertTrue([c for c in e.helper_calls() if c["argv"][c["argv"].index("--name") + 1] == target_name], "the helper was asked to delete it")
+        for a in [c["argv"] for c in e.calls() if c["tool"] == "kubectl"]:
+            self.assertNotIn("--force", a)
+            self.assertFalse("patch" in a and any("finalizers" in x for x in a))
+        return e, err
+
+    def test_a_replacement_after_the_verification_read_is_rejected_for_the_sentinel_and_the_tenant_is_kept(self):
+        e, err = self.race_after_verification("ConfigMap", "drift-sentinel")
+        self.assertIn("UID precondition", err)
+        self.assertIn("was NOT deleted", err)
+        self.assertTrue([k for k in e.cluster_state()["objs"] if k.startswith("Tenant/")], "the Tenant (whose namespace holds the replacement) must stay")
+        kinds = [c["argv"][c["argv"].index("--kind") + 1] for c in e.helper_calls()]
+        self.assertEqual(kinds, ["ConfigMap"], "cleanup stops at the first refusal: no Agent and no Tenant deletion")
+
+    def test_a_replacement_after_the_verification_read_is_rejected_for_the_agent_and_the_tenant_is_kept(self):
+        e, err = self.race_after_verification("Agent", "drift-agent")
+        self.assertIn("UID precondition", err)
+        self.assertTrue([k for k in e.cluster_state()["objs"] if k.startswith("Tenant/")])
+        kinds = [c["argv"][c["argv"].index("--kind") + 1] for c in e.helper_calls()]
+        self.assertEqual(kinds, ["ConfigMap", "Agent"], "the sentinel (untouched) is deleted, the Agent is refused, the Tenant is never reached")
+
+    def test_a_replacement_after_the_verification_read_is_rejected_for_the_tenant_itself(self):
+        e = Env(self)
+        tenant_holder = {}
+        state_path = os.path.join(e.state, "state.json")
+
+        class Race(td.Drift):
+            def kubectl(self, label, *args, **kw):
+                result = super().kubectl(label, *args, **kw)
+                if label == "cleanup-verify" and "tenants.agentplane.io" in args and "swapped" not in tenant_holder:
+                    with open(state_path) as f:
+                        st = json.load(f)
+                    k = "Tenant//" + self.tenant
+                    st["objs"][k]["metadata"]["uid"] = "replacement-tenant-uid"
+                    tenant_holder["swapped"], tenant_holder["key"] = True, k
+                    with open(state_path, "w") as f:
+                        json.dump(st, f)
+                return result
+
+        code, _out, err = e.run_cls(Race, "--only", "ResourceQuota/delete")
+        self.assertTrue(tenant_holder.get("swapped"))
+        self.assertEqual(code, 1, err)
+        self.assertIn("UID precondition", err)
+        st = e.cluster_state()
+        self.assertEqual(st["objs"][tenant_holder["key"]]["metadata"]["uid"], "replacement-tenant-uid", "the replacement Tenant survives")
+        self.assertTrue([k for k in st["objs"] if k.startswith("Namespace/")], "and so does its namespace")
+        self.assertNotIn("tenant_gone", e.report()["cleanup"], "the run did not wait for a Tenant it never deleted")
+        kinds = [c["argv"][c["argv"].index("--kind") + 1] for c in e.helper_calls()]
+        self.assertEqual(kinds, ["ConfigMap", "Agent", "Tenant"])
+
+    def test_a_helper_failure_or_usage_error_holds_cleanup_like_a_precondition_conflict(self):
+        e = Env(self)
+        # make the stub helper fail with a plain error (exit 1) instead of 0
+        path = e.helper
+        with open(path, "w") as f:
+            f.write("#!%s\nimport sys\nsys.stderr.write('boom\\n')\nsys.exit(1)\n" % sys.executable)
+        os.chmod(path, 0o755)
+        code, _out, err = e.run("--only", "ResourceQuota/delete")
+        self.assertEqual(code, 1)
+        self.assertIn("cleanup: ConfigMap drift-sentinel: boom", err)
+        self.assertIn("was NOT deleted", err)
+        self.assertTrue([k for k in e.cluster_state()["objs"] if k.startswith("Tenant/")])
 
 
 class FailureTests(Base):
@@ -420,6 +557,7 @@ class FailureTests(Base):
         fixture_deletes = [sub(c["argv"]) for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["delete"]
                            and sub(c["argv"])[1] in ("tenants.agentplane.io", "agents.agentplane.io", "configmaps")]
         self.assertEqual(fixture_deletes, [], "no Tenant, Agent or sentinel may be deleted while a restoration was refused")
+        self.assertEqual(e.helper_calls(), [], "cleanup is held: the helper is not called at all")
         self.assertTrue([k for k in st["objs"] if k.startswith("Tenant/")], "the Tenant is kept")
         rep = e.report()
         self.assertTrue(rep["cleanup"]["held"])
@@ -558,8 +696,8 @@ class FailureTests(Base):
         self.assertEqual(code, 1)
         self.assertIn("is not the UID this run recorded", err)
         self.assertIn("was NOT deleted", err)
-        deletes = [sub(c["argv"]) for c in e.calls() if c["tool"] == "kubectl" and sub(c["argv"])[:1] == ["delete"]]
-        names = [d[2] for d in deletes if len(d) > 2]
+        names = [c["argv"][c["argv"].index("--name") + 1] for c in e.helper_calls()]
+        self.assertEqual(names, ["drift-sentinel"], "only the sentinel (still the object this run created) is deleted; the replacement Agent and the Tenant are not")
         self.assertNotIn("drift-agent", names, "the replacement Agent must not be deleted")
         self.assertNotIn(e.report()["tenant"], names, "the Tenant must be kept so its namespace (and the replacement) is not deleted")
         st = e.cluster_state()
@@ -649,6 +787,9 @@ class FailureTests(Base):
             self.assertNotIn("--force", a)
             self.assertNotIn("--grace-period=0", a)
             self.assertFalse("patch" in a and any("finalizers" in x for x in a), "no finalizer may be removed by the harness")
+        # cleanup deletes go through the helper, one per fixture object, each with the exact argv
+        kinds = [c["argv"][c["argv"].index("--kind") + 1] for c in e.helper_calls()]
+        self.assertEqual(kinds, ["ConfigMap", "Agent", "Tenant"])
         # only the fixture's own objects are ever deleted
         for a in argvs:
             if "delete" in a:

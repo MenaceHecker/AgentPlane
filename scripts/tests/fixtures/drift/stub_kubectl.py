@@ -208,7 +208,7 @@ def parse(argv):
     opts, rest, i = {}, [], 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--kubeconfig", "--context", "-n", "-o", "-p", "--type", "-f", "--name", "--config", "--health-probe-bind-address", "--metrics-bind-address"):
+        if a in ("--kubeconfig", "--context", "-n", "-o", "-p", "--type", "-f", "--name", "--config", "--health-probe-bind-address", "--metrics-bind-address", "--kind", "--uid", "--namespace"):
             opts[a] = argv[i + 1]
             i += 2
         elif a.startswith("--") and "=" in a:
@@ -402,6 +402,39 @@ def kind_tool(argv):
     return 98
 
 
+def drift_delete(argv):
+    """The cleanup helper: a DELETE that carries a UID precondition. Rejects (exit 3) when the stored UID differs."""
+    opts, rest = parse(argv)
+    if rest or "--kubeconfig" not in opts or opts.get("--context") != "kind-" + CLUSTER:
+        sys.stderr.write("STUB drift-delete: usage error\n")
+        return 2
+    kind = opts.get("--kind")
+    if kind not in ("Agent", "ConfigMap", "Tenant") or not opts.get("--name") or not opts.get("--uid"):
+        sys.stderr.write("STUB drift-delete: usage error\n")
+        return 2
+    st = load()
+    repair_due(st)
+    ns = None if kind == "Tenant" else opts.get("--namespace")
+    k = key(kind, ns, opts["--name"])
+    if k not in st["objs"]:
+        save(st)
+        sys.stdout.write("absent %s %s\n" % (kind, opts["--name"]))
+        return 0
+    o = st["objs"][k]
+    if o["metadata"]["uid"] != opts["--uid"]:
+        sys.stderr.write("drift-delete: precondition failed for %s %s: the object is not the one with uid %s, so nothing was deleted\n" % (kind, opts["--name"], opts["--uid"]))
+        return 3
+    if kind == "Tenant":
+        if os.environ.get("STUB_TENANT_STUCK") != "1":
+            for kk in [x for x in st["objs"] if x.split("/")[1] == opts["--name"] or x == "Namespace//" + opts["--name"] or x == k]:
+                del st["objs"][kk]
+    else:
+        del st["objs"][k]
+    save(st)
+    sys.stdout.write("deleted %s %s (uid %s)\n" % (kind, opts["--name"], opts["--uid"]))
+    return 0
+
+
 def kindshape(argv):
     sys.stdin.read()
     if os.environ.get("STUB_BAD_SHAPE") == "1":
@@ -453,6 +486,8 @@ def main():
         return kind_tool(sys.argv[1:])
     if name == "kindshape":
         return kindshape(sys.argv[1:])
+    if name == "drift-delete":
+        return drift_delete(sys.argv[1:])
     if name == "manager":
         return manager(sys.argv[1:])
     return forbidden(name, sys.argv[1:])

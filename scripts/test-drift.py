@@ -63,7 +63,7 @@ LABEL_AGENT, LABEL_AGENT_UID = "agentplane.io/agent", "agentplane.io/agent-uid"
 CRD_FILES = ["config/crd/bases/agentplane.io_tenants.yaml", "config/crd/bases/agentplane.io_agents.yaml"]
 AGENT_NAME, SENTINEL_NAME = "drift-agent", "drift-sentinel"
 
-TIMEOUTS = {"kind": 120.0, "kubectl": 60.0, "go-build": 600.0, "kindshape": 60.0}
+TIMEOUTS = {"kind": 120.0, "kubectl": 60.0, "go-build": 600.0, "kindshape": 60.0, "drift-delete": 60.0}
 
 
 class Die(Exception):
@@ -318,6 +318,7 @@ class Drift:
         self.trials_f = self.commands_f = None
         self.cleanup_info = {}
         self.cleaning = False
+        self.delete_helper = ""
         self.hold_cleanup = None            # set when an identity check refused an operation: nothing more is deleted
 
     # ---- output ------------------------------------------------------------------------------
@@ -471,6 +472,14 @@ class Drift:
             if not b.ok:
                 self.die("could not build the topology checker.")
             self.wd.adopt_file("kindshape")
+        # The cleanup DELETEs go through cmd/drift-delete, which sends the UID precondition kubectl cannot.
+        self.delete_helper = self.args.delete_helper
+        if not self.delete_helper:
+            self.delete_helper = self.wd.file_path("drift-delete")
+            b = self.run("go-build:drift-delete", ["go", "build", "-o", self.delete_helper, "./cmd/drift-delete"])
+            if not b.ok:
+                self.die("could not build the cleanup helper cmd/drift-delete: %s" % b.stderr.strip()[:200])
+            self.wd.adopt_file("drift-delete")
         nodes = self.kubectl("nodes", "get", "nodes", "-o", "json")
         if not nodes.ok:
             self.die("cannot read the nodes of '%s' through context '%s': %s" % (self.cluster, self.ctx, nodes.stderr.strip()[:200]))
@@ -881,10 +890,15 @@ class Drift:
         return (bool(c) and c[0]["status"] == "True"), c
 
     # ---- cleanup: only what this run created, identity verified ---------------------------------------
+    HELPER_KINDS = {"agents.agentplane.io": "Agent", "configmaps": "ConfigMap", "tenants.agentplane.io": "Tenant"}
+
     def delete_verified(self, kind_res, name, namespace, expect_uid):
-        """Delete one object this run created, only if it is provably that object: it carries this run's label
-        AND its UID is the UID recorded when the run created it. A same-name replacement (even one carrying the
-        label) is refused. Returns (ok, message); a refusal is a failure, never a skip."""
+        """Delete one object this run created, only if it is provably that object. Two layers:
+        a preflight read (this run's label AND the UID recorded at creation) that refuses early, and the
+        DELETE itself, sent by cmd/drift-delete with the recorded UID as a precondition in the request, so
+        the API server rejects it atomically if a same-name replacement stands there (exit 3). There is no
+        other delete path for cleanup. Returns (ok, message); a refusal is a failure, never a skip. NotFound
+        (at the read or at the DELETE) is successful cleanup."""
         obj, err = self.get_json(kind_res, name, namespace, label="cleanup-verify")
         if obj is None:
             return err == "NotFound", "absent" if err == "NotFound" else err
@@ -892,9 +906,17 @@ class Drift:
             return False, "the object does not carry this run's label; refusing to delete it"
         if obj["metadata"].get("uid") != expect_uid:
             return False, "the object's UID %s is not the UID this run recorded when it created it (%s); refusing to delete it" % (obj["metadata"].get("uid"), expect_uid)
-        args = ["delete", kind_res, name] + (["-n", namespace] if namespace else []) + ["--wait=false"]
-        r = self.kubectl("cleanup-delete", *args, honor_interrupt=False)
-        return r.ok, "deleted" if r.ok else r.stderr.strip()[:200]
+        kind = self.HELPER_KINDS[kind_res]
+        argv = [self.delete_helper, "--kubeconfig", self.kubeconfig, "--context", self.ctx, "--kind", kind, "--name", name]
+        if namespace:
+            argv += ["--namespace", namespace]
+        argv += ["--uid", expect_uid]
+        r = self.run("drift-delete:" + kind, argv, honor_interrupt=False)
+        if r.ok:
+            return True, r.stdout.strip().split("\n")[0][:200] or "deleted"
+        if r.code == 3:
+            return False, "the API server rejected the delete: its UID precondition shows the object is not the one this run created (%s)" % r.stderr.strip()[:200]
+        return False, (r.stderr or r.stdout).strip()[:200]
 
     def cleanup_fixture(self):
         info = {"actions": []}
@@ -1125,6 +1147,7 @@ def build_parser():
     ap.add_argument("--kind-config", default=os.path.join(REPO, "deploy/kind/config.yaml"))
     ap.add_argument("--manager-bin", default=os.path.join(REPO, "bin/manager"))
     ap.add_argument("--kindshape-bin", default=os.environ.get("KINDSHAPE_BIN", ""))
+    ap.add_argument("--delete-helper", default="", help="a prebuilt cmd/drift-delete (tests use a stub); default: build it with go")
     ap.add_argument("--evidence-dir", default=None)
     ap.add_argument("--tmpdir", default=os.environ.get("TMPDIR") or None)
     ap.add_argument("--threshold-seconds", type=positive, default=THRESHOLD_SECONDS)
