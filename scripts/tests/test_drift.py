@@ -566,13 +566,14 @@ class ToolSelectionTests(Base):
         self.assertTrue([c for c in e.calls() if c["tool"] == "kindshape"])
 
     def test_with_no_overrides_each_tool_is_built_fresh_in_the_owned_workdir_adopted_and_run_by_that_exact_path(self):
-        e = Env(self)
+        # hostile ambient Go settings and a foreign cwd: neither may change what is built or where
+        e = Env(self, GOFLAGS="-mod=mod -tags=evil", GOWORK="/tmp/evil.work", GOTOOLCHAIN="go9.99", GOENV="/tmp/evil-goenv", GOBIN="/tmp/evil-bin")
         out, err = io.StringIO(), io.StringIO()
-        old = os.environ.copy()
+        old, old_cwd = os.environ.copy(), os.getcwd()
         os.environ.clear()
         os.environ.update(e.env)
+        os.chdir(e.dir)                                   # not the repository
         built, sources = {}, {"manager": e.manager, "kindshape": e.kindshape, "drift-delete": e.helper}
-        holder = {}
 
         class Result:
             ok, code, stdout, stderr = True, 0, "", ""
@@ -582,51 +583,53 @@ class ToolSelectionTests(Base):
                 if label.startswith("go-build:"):
                     key = label.split(":", 1)[1]
                     out_path = argv[argv.index("-o") + 1]
-                    built[key] = {"argv": list(argv), "path": out_path, "workdir": self.wd.path}
+                    built[key] = {"argv": list(argv), "path": out_path, "workdir": self.wd.path, "env": dict(kw["env"]) if kw.get("env") is not None else None}
                     shutil.copy(sources[key], out_path)          # the stub standing in for the compiler's output
                     os.chmod(out_path, 0o755)
                     return Result()
                 return super().run(label, argv, **kw)
-
-            def adopted(self):
-                return sorted(self.wd._manifest) if hasattr(self.wd, "_manifest") else []
-
-            def start_manager(self):
-                holder["manager_path"] = None
-                super().start_manager()
 
         try:
             args = td.build_parser().parse_args(e.args("--only", "ResourceQuota/delete"))
             d = Live(args, out, err)          # NO tool_overrides: the live default
             code = d.main()
         finally:
+            os.chdir(old_cwd)
             os.environ.clear()
             os.environ.update(old)
         self.assertEqual(code, 0, err.getvalue())
         self.assertEqual(sorted(built), ["drift-delete", "kindshape", "manager"])
         pkgs = {"manager": "./cmd/manager", "kindshape": "./cmd/kindshape", "drift-delete": "./cmd/drift-delete"}
         for key, b in built.items():
-            self.assertEqual(b["argv"][:2], ["go", "build"], key)
-            self.assertEqual(b["argv"][-1], pkgs[key], key)
-            self.assertEqual(b["path"], os.path.join(b["workdir"], key), "%s is built to a fresh path directly inside the owned workdir" % key)
-            self.assertNotIn("/bin/manager", b["path"] + "/", "never the repository's bin/manager")
-        calls = e.calls()
-        # the executables that actually ran: by exact path
-        def ran(tool):
-            return [c for c in calls if c["tool"] == tool]
-        self.assertTrue(ran("manager") and ran("kindshape") and e.helper_calls())
-        mp = [c for c in ran("manager")][0]["argv"]
-        self.assertEqual(mp[mp.index("--kubeconfig") + 1], os.path.join(built["manager"]["workdir"], "kubeconfig"))
-        hp = e.helper_calls()[0]["argv"]
-        self.assertEqual(hp[hp.index("--kubeconfig") + 1], os.path.join(built["drift-delete"]["workdir"], "kubeconfig"))
-        self.assertEqual(hp[hp.index("--context") + 1], "kind-agentplane-p1")
-        sp = ran("kindshape")[0]["argv"]
-        self.assertEqual(sp[sp.index("--config") + 1], td.TOPOLOGY_CONFIG)
+            want = ["go", "-C", td.REPO, "build", "-o", os.path.join(b["workdir"], key), pkgs[key]]
+            self.assertEqual(b["argv"], want, "%s: built from the repository root, to a fresh path directly inside the owned workdir" % key)
+            self.assertNotIn("bin/manager", b["path"])
+            env = b["env"]
+            self.assertIsNotNone(env, "the build gets an explicit sanitized environment")
+            self.assertNotIn("GOFLAGS", env)
+            self.assertEqual((env["GOWORK"], env["GOTOOLCHAIN"], env["GOENV"]), ("off", "local", "off"))
+            self.assertEqual(env["PATH"], e.env["PATH"], "the Go tool stays findable")
+            self.assertNotIn("KUBECONFIG", env)
+        # the executables that actually ran, from the harness's own records: argv[0] is the exact built path
+        recs = e.jsonl("commands.jsonl")
+        first = lambda prefix: [r for r in recs if r["label"].startswith(prefix)]
+        self.assertTrue(first("manager:start") and first("kindshape:") and first("drift-delete:"))
+        for r in first("manager:start"):
+            self.assertEqual(r["argv"][0], built["manager"]["path"])
+            self.assertEqual(r["argv"][r["argv"].index("--kubeconfig") + 1], os.path.join(built["manager"]["workdir"], "kubeconfig"))
+        for r in first("kindshape:"):
+            self.assertEqual(r["argv"][0], built["kindshape"]["path"])
+            self.assertEqual(r["argv"][r["argv"].index("--config") + 1], td.TOPOLOGY_CONFIG)
+        helper_recs = first("drift-delete:")
+        self.assertEqual(len(helper_recs), 3)
+        for r in helper_recs:
+            self.assertEqual(r["argv"][0], built["drift-delete"]["path"])
+            self.assertEqual(r["argv"][r["argv"].index("--kubeconfig") + 1], os.path.join(built["drift-delete"]["workdir"], "kubeconfig"))
+            self.assertEqual(r["argv"][r["argv"].index("--context") + 1], "kind-agentplane-p1")
         self.assertTrue(td.TOPOLOGY_CONFIG.endswith(os.path.join("deploy", "kind", "config.yaml")))
-        # the harness records the exact paths it was handed to start: d.manager_bin / delete_helper
         self.assertEqual(d.manager_bin, built["manager"]["path"])
         self.assertEqual(d.delete_helper, built["drift-delete"]["path"])
-        self.assertEqual([c for c in calls if c["tool"] == "go"], [], "only the intercepted compiler step builds; the stub go tool is never run")
+        self.assertEqual([c for c in e.calls() if c["tool"] == "go"], [], "only the intercepted compiler step builds; the stub go tool is never run")
 
     def test_the_threshold_can_only_be_lowered(self):
         parser = td.build_parser()
@@ -649,6 +652,48 @@ class ToolSelectionTests(Base):
             self.assertNotIn(forbidden, live)
             self.assertNotIn(forbidden, block("drift-harness-test"))
         self.assertIn("unittest discover -s scripts/tests -p 'test_drift.py'", block("drift-harness-test"))
+
+
+class PartialReportTests(Base):
+    """A run that is not the full acceptance matrix says so in report.json and on the console."""
+
+    def test_only_marks_the_run_partial(self):
+        e = Env(self)
+        code, out, err = e.run("--only", "ResourceQuota/delete", trials="3")
+        self.assertEqual(code, 0, err)
+        r = e.report()
+        self.assertTrue(r["partial"])
+        self.assertEqual(r["partial_reasons"], ["--only selected ResourceQuota/delete"])
+        self.assertEqual(r["scenarios_run"], ["ResourceQuota/delete"])
+        self.assertEqual(r["trial_counts"], {"ResourceQuota/delete": 3})
+        self.assertEqual((r["trials_per_scenario"], r["required_trials_per_scenario"]), (3, td.TRIALS))
+        self.assertIn("PARTIAL diagnostic run, NOT the acceptance matrix", out)
+        self.assertIn("--only selected ResourceQuota/delete", out)
+
+    def test_reduced_trials_mark_the_run_partial(self):
+        e = Env(self)
+        code, out, err = e.run("--only", "ResourceQuota/delete", "--only", "LimitRange/delete", trials="1")
+        self.assertEqual(code, 0, err)
+        r = e.report()
+        self.assertTrue(r["partial"])
+        self.assertEqual(len(r["partial_reasons"]), 2)
+        self.assertTrue(any("--trials 1 is below the required 3" in x for x in r["partial_reasons"]))
+        self.assertEqual(r["trial_counts"], {"ResourceQuota/delete": 1, "LimitRange/delete": 1})
+        self.assertIn("PARTIAL", out)
+        self.assertEqual(json.load(open(os.path.join(e.evidence, "preflight.json")))["partial"], True)
+
+    def test_the_full_default_matrix_is_not_partial(self):
+        e = Env(self)
+        code, out, err = e.run(trials="3")
+        self.assertEqual(code, 0, err + out)
+        r = e.report()
+        self.assertFalse(r["partial"])
+        self.assertEqual(r["partial_reasons"], [])
+        self.assertEqual(r["scenarios_run"], sorted(s[0] for s in td.scenarios()))
+        self.assertEqual(set(r["trial_counts"].values()), {3})
+        self.assertNotIn("PARTIAL", out)
+        self.assertIn("all %d repair trials passed strictly under" % (3 * len(td.scenarios())), out)
+        self.assertEqual(json.load(open(os.path.join(e.evidence, "preflight.json")))["partial"], False)
 
 
 class FailureTests(Base):
