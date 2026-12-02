@@ -363,6 +363,17 @@ class Drift:
         env = {k: v for k, v in os.environ.items() if k not in ("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "GOFLAGS")}
         return env
 
+    GO_BUILD_ENV = {"GOWORK": "off", "GOTOOLCHAIN": "local", "GOENV": "off"}
+
+    def go_build_env(self):
+        """The environment of the three `go build` steps: the caller's, minus anything that can change what is built
+        (GOFLAGS is dropped; GOWORK, GOTOOLCHAIN and GOENV are pinned). PATH is kept so the Go tool is found;
+        GOTOOLCHAIN=local makes an insufficient local toolchain fail instead of fetching another. GOBIN plays no
+        part because every build names its output with -o."""
+        env = self.child_env()
+        env.update(self.GO_BUILD_ENV)
+        return env
+
     def run(self, label, argv, stdin_text=None, honor_interrupt=True, env=None):
         self.counter += 1
         stem = "%04d-%s" % (self.counter, re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-"))
@@ -458,7 +469,8 @@ class Drift:
         if key in self.tool_overrides:
             return self.tool_overrides[key]
         path = self.wd.file_path(key)
-        b = self.run("go-build:" + key, ["go", "build", "-o", path, package])
+        # `go -C <repo>` runs the build from the repository root without a shell cd, whatever the caller's cwd
+        b = self.run("go-build:" + key, ["go", "-C", REPO, "build", "-o", path, package], env=self.go_build_env())
         if not b.ok:
             self.die("could not build %s: %s" % (package, b.stderr.strip()[:200]))
         self.wd.adopt_file(key)
@@ -516,7 +528,7 @@ class Drift:
                 self.die("the CRD %s did not become Established: %s" % (crd, w.stderr.strip()[:200]))
         pre = {"cluster": self.cluster, "context": self.ctx, "user_current_context_before": self.user_ctx_before, "server_version": version,
                "nodes_checked_with": os.path.basename(shape), "run_id": self.run_id, "tenant": self.tenant, "threshold_seconds": self.args.threshold_seconds,
-               "trials_per_scenario": self.args.trials, "poll_seconds": self.args.poll_seconds, "crd_files": CRD_FILES, "started_utc": utc_now()}
+               "trials_per_scenario": self.args.trials, "partial": bool(self.partial_reasons()), "poll_seconds": self.args.poll_seconds, "crd_files": CRD_FILES, "started_utc": utc_now()}
         self.write_json("preflight.json", pre)
         # cluster-wide pre-run picture, for the "nothing else changed" check
         self.others_before = self.outside_picture()
@@ -996,6 +1008,15 @@ class Drift:
         if not self.failures:
             self.run_scenarios("namespace")
 
+    def partial_reasons(self):
+        """Why this run is not the full acceptance matrix (empty: it is)."""
+        reasons = []
+        if self.args.only:
+            reasons.append("--only selected %s" % ", ".join(sorted(self.args.only)))
+        if self.args.trials < TRIALS:
+            reasons.append("--trials %d is below the required %d" % (self.args.trials, TRIALS))
+        return reasons
+
     def finish_report(self):
         passed = [r for r in self.results if r.get("outcome") == "PASS"]
         per = {}
@@ -1003,7 +1024,13 @@ class Drift:
         for r in self.results:
             if r.get("elapsed_ns") is not None:
                 per.setdefault(r["scenario"], []).append(r["elapsed_ns"])
+        counts = {}
+        for r in self.results:
+            counts[r["scenario"]] = counts.get(r["scenario"], 0) + 1
+        reasons = self.partial_reasons()
         report = {"cluster": self.cluster, "context": self.ctx, "run_id": self.run_id, "tenant": self.tenant, "trials": len(self.results),
+                  "partial": bool(reasons), "partial_reasons": reasons, "trials_per_scenario": self.args.trials,
+                  "required_trials_per_scenario": TRIALS, "scenarios_run": sorted(counts), "trial_counts": counts,
                   "passed": len(passed), "failed": len(self.results) - len(passed), "threshold_seconds": self.args.threshold_seconds,
                   "max_elapsed_ns": max(timed) if timed else None,
                   "per_scenario_elapsed_ns": per, "negatives": self.negatives, "partial_only_filter": self.args.only or None,
@@ -1133,7 +1160,10 @@ class Drift:
         ok = self.results and all(r.get("outcome") == "PASS" for r in self.results)
         if not ok:
             return 1
-        self.say("test-drift: all %d repair trials passed strictly under %.3f s; evidence: %s" % (len(self.results), self.args.threshold_seconds, self.evidence))
+        reasons = self.partial_reasons()
+        self.say("test-drift: %sall %d repair trials passed strictly under %.3f s%s; evidence: %s" % (
+            "PARTIAL diagnostic run, NOT the acceptance matrix: " if reasons else "", len(self.results), self.args.threshold_seconds,
+            " (" + "; ".join(reasons) + ")" if reasons else "", self.evidence))
         return 0
 
 
