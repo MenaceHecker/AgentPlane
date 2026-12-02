@@ -71,10 +71,14 @@ class Env:
         self.helper = os.path.join(self.bin, "drift-delete")
 
     def args(self, *extra, cluster="agentplane-p1", threshold="5", trials="1"):
-        return ["--cluster", cluster, "--manager-bin", self.manager, "--kindshape-bin", self.kindshape, "--evidence-dir", self.evidence,
+        return ["--cluster", cluster, "--evidence-dir", self.evidence,
                 "--tmpdir", self.tmp, "--threshold-seconds", threshold, "--trials", trials, "--poll-seconds", "0.05", "--settle-seconds", "0.05",
                 "--fixture-seconds", "20", "--cleanup-seconds", "3", "--refusal-seconds", "5", "--manager-ready-seconds", "10",
                 "--command-timeout", "20", "--term-seconds", "3", "--kill-seconds", "2"] + list(extra)
+
+    @property
+    def overrides(self):
+        return {"manager": self.manager, "kindshape": self.kindshape, "drift-delete": self.helper}
 
     def run(self, *extra, **kw):
         out, err = io.StringIO(), io.StringIO()
@@ -82,7 +86,7 @@ class Env:
         os.environ.clear()
         os.environ.update(self.env)
         try:
-            code = td.main(self.args(*extra, **kw), out, err, delete_helper_override=self.helper)
+            code = td.main(self.args(*extra, **kw), out, err, tool_overrides=self.overrides)
         finally:
             os.environ.clear()
             os.environ.update(old)
@@ -96,7 +100,7 @@ class Env:
         os.environ.update(self.env)
         try:
             args = td.build_parser().parse_args(self.args(*extra, **kw))
-            code = cls(args, out, err, delete_helper_override=self.helper).main()
+            code = cls(args, out, err, tool_overrides=self.overrides).main()
         finally:
             os.environ.clear()
             os.environ.update(old)
@@ -513,72 +517,138 @@ class HelperTests(Base):
         self.assertTrue([k for k in e.cluster_state()["objs"] if k.startswith("Tenant/")])
 
 
-class HelperSeamTests(Base):
-    """The helper path is a test-only constructor argument; the live CLI cannot select another helper."""
+class ToolSelectionTests(Base):
+    """The live runner executes only programs it built itself into its owned workdir; stubs come in through an
+    in-process allowlisted mapping, never from the command line or the environment."""
 
-    def test_the_live_parser_has_no_option_to_select_a_helper(self):
+    REMOVED = ("--manager-bin", "--kindshape-bin", "--kind-config", "--delete-helper")
+
+    def test_the_removed_flags_are_rejected_in_every_form(self):
         parser = td.build_parser()
-        self.assertFalse([a for a in parser._actions for o in a.option_strings if "helper" in o or "delete" in o])
-        base = ["--cluster", "agentplane-p1"]
-        for flag in ("--delete-helper", "--delete-helper=/bin/true", "--helper", "--drift-delete"):
-            with self.assertRaises(SystemExit):
-                parser.parse_args(base + flag.split("=", 1) + (["/bin/true"] if "=" not in flag else []))
-        with open(os.path.join(td.REPO, "scripts", "test-drift.py")) as f:
-            src = f.read()
-        self.assertNotIn("args.delete_helper", src)
-        self.assertNotIn("DELETE_HELPER", src, "no environment-variable bypass either")
-        self.assertEqual(td.main.__code__.co_varnames[:4], ("argv", "out", "err", "delete_helper_override"))
+        for flag in self.REMOVED:
+            for argv in (["--cluster", "agentplane-p1", flag, "/bin/true"], ["--cluster", "agentplane-p1", flag + "=/bin/true"]):
+                with self.assertRaises(SystemExit, msg=argv):
+                    parser.parse_args(argv)
+        self.assertFalse([o for a in parser._actions for o in a.option_strings if "bin" in o or "helper" in o or "config" in o or "delete" in o])
 
-    def test_an_environment_variable_cannot_select_a_helper(self):
-        e = Env(self, DRIFT_DELETE_HELPER="/bin/true", DELETE_HELPER="/bin/true")
+    def test_environment_variables_cannot_select_tools_or_the_topology_config(self):
+        e = Env(self, KINDSHAPE_BIN="/bin/false", KIND_CONFIG="/dev/null", DELETE_HELPER="/bin/false", DRIFT_DELETE_HELPER="/bin/false",
+                MANAGER_BIN="/bin/false", MANAGER="/bin/false")
         code, _out, err = e.run("--only", "ResourceQuota/delete")
         self.assertEqual(code, 0, err)
-        self.assertTrue(e.helper_calls(), "the injected stub was used, not the environment's path")
+        shape = [c for c in e.calls() if c["tool"] == "kindshape"][0]["argv"]
+        self.assertEqual(shape[shape.index("--config") + 1], td.TOPOLOGY_CONFIG)
+        self.assertTrue(e.helper_calls())
+        with open(os.path.join(td.REPO, "scripts", "test-drift.py")) as f:
+            src = f.read()
+        for name in ("KINDSHAPE_BIN", "KIND_CONFIG", "DELETE_HELPER", "MANAGER_BIN", "os.environ.get(\"KIND", "args.manager_bin", "args.kindshape_bin", "args.kind_config", "args.delete_helper"):
+            self.assertNotIn(name, src)
 
-    def test_the_offline_harness_injects_and_uses_its_stub(self):
+    def test_only_the_allowlisted_override_keys_are_accepted(self):
+        e = Env(self)
+        args = td.build_parser().parse_args(e.args())
+        for bad in ({"kind": "/bin/true"}, {"kubectl": "/bin/true"}, {"manager": e.manager, "go": "/bin/true"}):
+            with self.assertRaises(ValueError, msg=bad):
+                td.Drift(args, io.StringIO(), io.StringIO(), tool_overrides=bad)
+        self.assertEqual(td.TOOL_KEYS, ("manager", "kindshape", "drift-delete"))
+        self.assertEqual(td.main.__code__.co_varnames[:4], ("argv", "out", "err", "tool_overrides"))
+        # the module's own entry point passes no overrides
+        with open(os.path.join(td.REPO, "scripts", "test-drift.py")) as f:
+            self.assertIn("sys.exit(main())", f.read())
+
+    def test_stub_overrides_are_what_the_offline_harness_runs_and_nothing_is_built(self):
         e = Env(self)
         code, _out, err = e.run("--only", "ResourceQuota/delete")
         self.assertEqual(code, 0, err)
+        self.assertEqual([c for c in e.calls() if c["tool"] == "go"], [], "with every seam injected the harness builds nothing")
         self.assertEqual(len(e.helper_calls()), 3)
-        self.assertEqual([c for c in e.calls() if c["tool"] in ("go",)], [], "with the seam the harness builds nothing")
+        self.assertTrue([c for c in e.calls() if c["tool"] == "manager"])
+        self.assertTrue([c for c in e.calls() if c["tool"] == "kindshape"])
 
-    def test_the_live_default_builds_and_adopts_a_fresh_helper_in_the_owned_workdir(self):
+    def test_with_no_overrides_each_tool_is_built_fresh_in_the_owned_workdir_adopted_and_run_by_that_exact_path(self):
         e = Env(self)
         out, err = io.StringIO(), io.StringIO()
         old = os.environ.copy()
         os.environ.clear()
         os.environ.update(e.env)
-        built = {}
+        built, sources = {}, {"manager": e.manager, "kindshape": e.kindshape, "drift-delete": e.helper}
+        holder = {}
+
+        class Result:
+            ok, code, stdout, stderr = True, 0, "", ""
 
         class Live(td.Drift):
             def run(self, label, argv, **kw):
-                if label == "go-build:drift-delete":
-                    built["argv"] = list(argv)
-                    built["workdir"] = self.wd.path
-                    # the stub standing in for `go build`: write a copy of the stub helper at the -o path
-                    shutil.copy(e.helper, argv[argv.index("-o") + 1])
-                    os.chmod(argv[argv.index("-o") + 1], 0o755)
-                    return Result_ok()
+                if label.startswith("go-build:"):
+                    key = label.split(":", 1)[1]
+                    out_path = argv[argv.index("-o") + 1]
+                    built[key] = {"argv": list(argv), "path": out_path, "workdir": self.wd.path}
+                    shutil.copy(sources[key], out_path)          # the stub standing in for the compiler's output
+                    os.chmod(out_path, 0o755)
+                    return Result()
                 return super().run(label, argv, **kw)
 
-        def Result_ok():
-            class R:
-                ok, code, stdout, stderr = True, 0, "", ""
-            return R()
+            def adopted(self):
+                return sorted(self.wd._manifest) if hasattr(self.wd, "_manifest") else []
+
+            def start_manager(self):
+                holder["manager_path"] = None
+                super().start_manager()
 
         try:
-            args = td.build_parser().parse_args([a for a in e.args("--only", "ResourceQuota/delete")])
-            code = Live(args, out, err).main()          # NO delete_helper_override: the live default
+            args = td.build_parser().parse_args(e.args("--only", "ResourceQuota/delete"))
+            d = Live(args, out, err)          # NO tool_overrides: the live default
+            code = d.main()
         finally:
             os.environ.clear()
             os.environ.update(old)
         self.assertEqual(code, 0, err.getvalue())
-        self.assertEqual(built["argv"][:2], ["go", "build"])
-        self.assertEqual(built["argv"][-1], "./cmd/drift-delete")
-        out_path = built["argv"][built["argv"].index("-o") + 1]
-        self.assertTrue(out_path.startswith(built["workdir"]), "built into the owned workdir")
-        used = [c["argv"] for c in e.helper_calls()]
-        self.assertEqual(len(used), 3)
+        self.assertEqual(sorted(built), ["drift-delete", "kindshape", "manager"])
+        pkgs = {"manager": "./cmd/manager", "kindshape": "./cmd/kindshape", "drift-delete": "./cmd/drift-delete"}
+        for key, b in built.items():
+            self.assertEqual(b["argv"][:2], ["go", "build"], key)
+            self.assertEqual(b["argv"][-1], pkgs[key], key)
+            self.assertEqual(b["path"], os.path.join(b["workdir"], key), "%s is built to a fresh path directly inside the owned workdir" % key)
+            self.assertNotIn("/bin/manager", b["path"] + "/", "never the repository's bin/manager")
+        calls = e.calls()
+        # the executables that actually ran: by exact path
+        def ran(tool):
+            return [c for c in calls if c["tool"] == tool]
+        self.assertTrue(ran("manager") and ran("kindshape") and e.helper_calls())
+        mp = [c for c in ran("manager")][0]["argv"]
+        self.assertEqual(mp[mp.index("--kubeconfig") + 1], os.path.join(built["manager"]["workdir"], "kubeconfig"))
+        hp = e.helper_calls()[0]["argv"]
+        self.assertEqual(hp[hp.index("--kubeconfig") + 1], os.path.join(built["drift-delete"]["workdir"], "kubeconfig"))
+        self.assertEqual(hp[hp.index("--context") + 1], "kind-agentplane-p1")
+        sp = ran("kindshape")[0]["argv"]
+        self.assertEqual(sp[sp.index("--config") + 1], td.TOPOLOGY_CONFIG)
+        self.assertTrue(td.TOPOLOGY_CONFIG.endswith(os.path.join("deploy", "kind", "config.yaml")))
+        # the harness records the exact paths it was handed to start: d.manager_bin / delete_helper
+        self.assertEqual(d.manager_bin, built["manager"]["path"])
+        self.assertEqual(d.delete_helper, built["drift-delete"]["path"])
+        self.assertEqual([c for c in calls if c["tool"] == "go"], [], "only the intercepted compiler step builds; the stub go tool is never run")
+
+    def test_the_threshold_can_only_be_lowered(self):
+        parser = td.build_parser()
+        self.assertEqual(parser.parse_args(["--cluster", "agentplane-p1"]).threshold_seconds, 30.0)
+        self.assertEqual(parser.parse_args(["--cluster", "agentplane-p1", "--threshold-seconds", "5"]).threshold_seconds, 5.0)
+        self.assertEqual(parser.parse_args(["--cluster", "agentplane-p1", "--threshold-seconds", "30"]).threshold_seconds, 30.0)
+        for bad in ("30.001", "31", "60", "1e9", "0", "-1", "nan", "inf"):
+            with self.assertRaises(SystemExit, msg=bad):
+                parser.parse_args(["--cluster", "agentplane-p1", "--threshold-seconds", bad])
+
+    def test_the_makefile_targets_pass_no_overrides_and_test_drift_does_not_build_bin_manager(self):
+        with open(os.path.join(td.REPO, "Makefile")) as f:
+            mk = f.read()
+        block = lambda name: mk[mk.index("\n" + name + ":"):].strip("\n").split("\n\n")[0]
+        live = block("test-drift")
+        self.assertRegex(live.split("\n")[0], r"^test-drift:\s*##")
+        self.assertNotIn(" build", live.split("\n")[0].split("##")[0])
+        self.assertIn('scripts/test-drift.py --cluster "$$KIND_CLUSTER_NAME"', live)
+        for forbidden in ("--manager-bin", "--kindshape-bin", "--kind-config", "--delete-helper", "KINDSHAPE_BIN", "KIND_CONFIG"):
+            self.assertNotIn(forbidden, live)
+            self.assertNotIn(forbidden, block("drift-harness-test"))
+        self.assertIn("unittest discover -s scripts/tests -p 'test_drift.py'", block("drift-harness-test"))
 
 
 class FailureTests(Base):
