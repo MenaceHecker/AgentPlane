@@ -293,7 +293,7 @@ class Result:
 
 
 class Drift:
-    def __init__(self, args, out, err, mono_ns=time.monotonic_ns, sleep=time.sleep):
+    def __init__(self, args, out, err, mono_ns=time.monotonic_ns, sleep=time.sleep, delete_helper_override=None):
         self.args, self.out, self.err = args, out, err
         self.mono_ns, self.sleep = mono_ns, sleep
         self.cluster = args.cluster
@@ -319,6 +319,9 @@ class Drift:
         self.cleanup_info = {}
         self.cleaning = False
         self.delete_helper = ""
+        # TEST-ONLY seam: an in-process constructor argument, never reachable from the command line or the
+        # environment. The live path (main() from the CLI) always builds cmd/drift-delete itself.
+        self.delete_helper_override = delete_helper_override
         self.hold_cleanup = None            # set when an identity check refused an operation: nothing more is deleted
 
     # ---- output ------------------------------------------------------------------------------
@@ -473,7 +476,7 @@ class Drift:
                 self.die("could not build the topology checker.")
             self.wd.adopt_file("kindshape")
         # The cleanup DELETEs go through cmd/drift-delete, which sends the UID precondition kubectl cannot.
-        self.delete_helper = self.args.delete_helper
+        self.delete_helper = self.delete_helper_override or ""
         if not self.delete_helper:
             self.delete_helper = self.wd.file_path("drift-delete")
             b = self.run("go-build:drift-delete", ["go", "build", "-o", self.delete_helper, "./cmd/drift-delete"])
@@ -1147,7 +1150,6 @@ def build_parser():
     ap.add_argument("--kind-config", default=os.path.join(REPO, "deploy/kind/config.yaml"))
     ap.add_argument("--manager-bin", default=os.path.join(REPO, "bin/manager"))
     ap.add_argument("--kindshape-bin", default=os.environ.get("KINDSHAPE_BIN", ""))
-    ap.add_argument("--delete-helper", default="", help="a prebuilt cmd/drift-delete (tests use a stub); default: build it with go")
     ap.add_argument("--evidence-dir", default=None)
     ap.add_argument("--tmpdir", default=os.environ.get("TMPDIR") or None)
     ap.add_argument("--threshold-seconds", type=positive, default=THRESHOLD_SECONDS)
@@ -1166,14 +1168,14 @@ def build_parser():
     return ap
 
 
-def main(argv=None, out=None, err=None):
+def main(argv=None, out=None, err=None, delete_helper_override=None):
     args = build_parser().parse_args(argv)
     if args.trials < 1:
         print("test-drift: --trials must be at least 1", file=sys.stderr)
         return 2
     if args.evidence_dir is None:
         args.evidence_dir = os.path.join(REPO, "tmp", "drift", datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
-    d = Drift(args, out or sys.stdout, err or sys.stderr)
+    d = Drift(args, out or sys.stdout, err or sys.stderr, delete_helper_override=delete_helper_override)
     return d.main()
 
 

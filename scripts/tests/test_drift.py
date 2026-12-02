@@ -71,7 +71,7 @@ class Env:
         self.helper = os.path.join(self.bin, "drift-delete")
 
     def args(self, *extra, cluster="agentplane-p1", threshold="5", trials="1"):
-        return ["--cluster", cluster, "--manager-bin", self.manager, "--kindshape-bin", self.kindshape, "--delete-helper", self.helper, "--evidence-dir", self.evidence,
+        return ["--cluster", cluster, "--manager-bin", self.manager, "--kindshape-bin", self.kindshape, "--evidence-dir", self.evidence,
                 "--tmpdir", self.tmp, "--threshold-seconds", threshold, "--trials", trials, "--poll-seconds", "0.05", "--settle-seconds", "0.05",
                 "--fixture-seconds", "20", "--cleanup-seconds", "3", "--refusal-seconds", "5", "--manager-ready-seconds", "10",
                 "--command-timeout", "20", "--term-seconds", "3", "--kill-seconds", "2"] + list(extra)
@@ -82,7 +82,7 @@ class Env:
         os.environ.clear()
         os.environ.update(self.env)
         try:
-            code = td.main(self.args(*extra, **kw), out, err)
+            code = td.main(self.args(*extra, **kw), out, err, delete_helper_override=self.helper)
         finally:
             os.environ.clear()
             os.environ.update(old)
@@ -96,7 +96,7 @@ class Env:
         os.environ.update(self.env)
         try:
             args = td.build_parser().parse_args(self.args(*extra, **kw))
-            code = cls(args, out, err).main()
+            code = cls(args, out, err, delete_helper_override=self.helper).main()
         finally:
             os.environ.clear()
             os.environ.update(old)
@@ -511,6 +511,74 @@ class HelperTests(Base):
         self.assertIn("cleanup: ConfigMap drift-sentinel: boom", err)
         self.assertIn("was NOT deleted", err)
         self.assertTrue([k for k in e.cluster_state()["objs"] if k.startswith("Tenant/")])
+
+
+class HelperSeamTests(Base):
+    """The helper path is a test-only constructor argument; the live CLI cannot select another helper."""
+
+    def test_the_live_parser_has_no_option_to_select_a_helper(self):
+        parser = td.build_parser()
+        self.assertFalse([a for a in parser._actions for o in a.option_strings if "helper" in o or "delete" in o])
+        base = ["--cluster", "agentplane-p1"]
+        for flag in ("--delete-helper", "--delete-helper=/bin/true", "--helper", "--drift-delete"):
+            with self.assertRaises(SystemExit):
+                parser.parse_args(base + flag.split("=", 1) + (["/bin/true"] if "=" not in flag else []))
+        with open(os.path.join(td.REPO, "scripts", "test-drift.py")) as f:
+            src = f.read()
+        self.assertNotIn("args.delete_helper", src)
+        self.assertNotIn("DELETE_HELPER", src, "no environment-variable bypass either")
+        self.assertEqual(td.main.__code__.co_varnames[:4], ("argv", "out", "err", "delete_helper_override"))
+
+    def test_an_environment_variable_cannot_select_a_helper(self):
+        e = Env(self, DRIFT_DELETE_HELPER="/bin/true", DELETE_HELPER="/bin/true")
+        code, _out, err = e.run("--only", "ResourceQuota/delete")
+        self.assertEqual(code, 0, err)
+        self.assertTrue(e.helper_calls(), "the injected stub was used, not the environment's path")
+
+    def test_the_offline_harness_injects_and_uses_its_stub(self):
+        e = Env(self)
+        code, _out, err = e.run("--only", "ResourceQuota/delete")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(e.helper_calls()), 3)
+        self.assertEqual([c for c in e.calls() if c["tool"] in ("go",)], [], "with the seam the harness builds nothing")
+
+    def test_the_live_default_builds_and_adopts_a_fresh_helper_in_the_owned_workdir(self):
+        e = Env(self)
+        out, err = io.StringIO(), io.StringIO()
+        old = os.environ.copy()
+        os.environ.clear()
+        os.environ.update(e.env)
+        built = {}
+
+        class Live(td.Drift):
+            def run(self, label, argv, **kw):
+                if label == "go-build:drift-delete":
+                    built["argv"] = list(argv)
+                    built["workdir"] = self.wd.path
+                    # the stub standing in for `go build`: write a copy of the stub helper at the -o path
+                    shutil.copy(e.helper, argv[argv.index("-o") + 1])
+                    os.chmod(argv[argv.index("-o") + 1], 0o755)
+                    return Result_ok()
+                return super().run(label, argv, **kw)
+
+        def Result_ok():
+            class R:
+                ok, code, stdout, stderr = True, 0, "", ""
+            return R()
+
+        try:
+            args = td.build_parser().parse_args([a for a in e.args("--only", "ResourceQuota/delete")])
+            code = Live(args, out, err).main()          # NO delete_helper_override: the live default
+        finally:
+            os.environ.clear()
+            os.environ.update(old)
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertEqual(built["argv"][:2], ["go", "build"])
+        self.assertEqual(built["argv"][-1], "./cmd/drift-delete")
+        out_path = built["argv"][built["argv"].index("-o") + 1]
+        self.assertTrue(out_path.startswith(built["workdir"]), "built into the owned workdir")
+        used = [c["argv"] for c in e.helper_calls()]
+        self.assertEqual(len(used), 3)
 
 
 class FailureTests(Base):
