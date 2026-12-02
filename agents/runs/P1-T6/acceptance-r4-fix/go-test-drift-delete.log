@@ -1,0 +1,30 @@
+=== RUN   TestTheAllowlistIsExactlyAgentConfigMapAndTenant
+--- PASS: TestTheAllowlistIsExactlyAgentConfigMapAndTenant (0.00s)
+=== RUN   TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse
+=== RUN   TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse/Agent
+=== RUN   TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse/ConfigMap
+=== RUN   TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse/Tenant
+--- PASS: TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse (0.00s)
+    --- PASS: TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse/Agent (0.00s)
+    --- PASS: TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse/ConfigMap (0.00s)
+    --- PASS: TestEveryAllowedKindSendsOneDeleteWithTheRecordedUIDPreconditionAndNothingElse/Tenant (0.00s)
+=== RUN   TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives
+=== RUN   TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives/ConfigMap
+=== RUN   TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives/Tenant
+=== RUN   TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives/Agent
+--- PASS: TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives (0.00s)
+    --- PASS: TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives/ConfigMap (0.00s)
+    --- PASS: TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives/Tenant (0.00s)
+    --- PASS: TestAStaleUIDIsRejectedAndTheSameNameReplacementSurvives/Agent (0.00s)
+=== RUN   TestControlTheEmulatedServerAcceptsTheMatchingUIDAndWouldDeleteWithoutAPrecondition
+--- PASS: TestControlTheEmulatedServerAcceptsTheMatchingUIDAndWouldDeleteWithoutAPrecondition (0.00s)
+=== RUN   TestNotFoundIsSuccessfulCleanup
+--- PASS: TestNotFoundIsSuccessfulCleanup (0.00s)
+=== RUN   TestAnyOtherServerErrorIsAFailure
+--- PASS: TestAnyOtherServerErrorIsAFailure (0.00s)
+=== RUN   TestInvalidOrMissingArgumentsAreUsageErrorsAndNoClientIsBuilt
+--- PASS: TestInvalidOrMissingArgumentsAreUsageErrorsAndNoClientIsBuilt (0.00s)
+=== RUN   TestOnlyTheExplicitKubeconfigAndContextAreUsedNeverTheAmbientOnes
+--- PASS: TestOnlyTheExplicitKubeconfigAndContextAreUsedNeverTheAmbientOnes (0.00s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	0.339s
