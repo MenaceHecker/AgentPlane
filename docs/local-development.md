@@ -83,6 +83,7 @@ Gates, all of which must hold before the live target is run:
 - The cluster's nodes must match `deploy/kind/config.yaml` (checked with the topology checker) and the API
   server must be v1.35.x. Otherwise the run stops before creating anything.
 - Docker must be running. The runner builds the manager, the topology checker and the cleanup helper itself, fresh, into its own owned temporary directory (it never uses `bin/manager`); the Go toolchain must be on `PATH`.
+  The build is **not hermetic**. The runner builds from the repository root and controls exactly these variables: it removes `GOFLAGS` (and `KUBECONFIG`, `KUBERNETES_SERVICE_HOST`, `KUBERNETES_SERVICE_PORT`) from the environment and sets `GOWORK=off`, `GOTOOLCHAIN=local` (a local Go that is too old fails instead of downloading another) and `GOENV=off` (the settings saved by `go env -w` are ignored). Everything else is inherited from your shell and can still change what is compiled: `PATH` (which `go` and C compiler are found), `GOPATH`, `GOMODCACHE`, `GOCACHE`, `GOPROXY`, `GONOSUMDB`, `GOPRIVATE`, `GOOS`, `GOARCH` and related architecture variables, `GOEXPERIMENT`, `CGO_ENABLED` and `CGO_*` flags, `CC` and `CXX`. The Go version used is recorded with the run's evidence; builds are not claimed to be bit-identical.
 
 What it does (see `scripts/test-drift.py`): it records your current kubectl context, exports a **private**
 kubeconfig for the cluster and passes it, with an explicit `--context kind-agentplane-p1`, to every kubectl call,

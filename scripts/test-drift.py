@@ -366,10 +366,17 @@ class Drift:
     GO_BUILD_ENV = {"GOWORK": "off", "GOTOOLCHAIN": "local", "GOENV": "off"}
 
     def go_build_env(self):
-        """The environment of the three `go build` steps: the caller's, minus anything that can change what is built
-        (GOFLAGS is dropped; GOWORK, GOTOOLCHAIN and GOENV are pinned). PATH is kept so the Go tool is found;
-        GOTOOLCHAIN=local makes an insufficient local toolchain fail instead of fetching another. GOBIN plays no
-        part because every build names its output with -o."""
+        """The environment of the three `go build` steps. This is NOT a hermetic build.
+        The runner controls exactly these variables: it starts from the caller's environment with KUBECONFIG,
+        KUBERNETES_SERVICE_HOST, KUBERNETES_SERVICE_PORT and GOFLAGS removed, then sets GOWORK=off (no Go
+        workspace), GOTOOLCHAIN=local (an insufficient local Go fails instead of downloading another) and
+        GOENV=off (the Go env file written by `go env -w` is ignored). The build also runs from the repository
+        root (`go -C`) and names its output with -o, so GOBIN plays no part.
+        Everything else is inherited from the host and can still change the compiled program: PATH (which `go`
+        and which C compiler are found), GOPATH, GOMODCACHE, GOCACHE, GOPROXY, GONOSUMDB, GOPRIVATE, GOOS,
+        GOARCH and the architecture-level variables, GOEXPERIMENT, CGO_ENABLED and the CGO_* flags, CC and CXX.
+        The acceptance run therefore records the Go toolchain version it used; it does not prove bit-identical
+        builds."""
         env = self.child_env()
         env.update(self.GO_BUILD_ENV)
         return env
