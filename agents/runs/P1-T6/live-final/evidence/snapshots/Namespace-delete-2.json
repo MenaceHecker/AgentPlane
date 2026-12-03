@@ -1,0 +1,72 @@
+{
+  "after": {
+    "Agent": null,
+    "Deployment": null,
+    "LimitRange": {
+      "rv": "10948",
+      "uid": "c511b1b5-02f2-44d4-9fb4-2cd1f950f608"
+    },
+    "Namespace": {
+      "rv": "10943",
+      "uid": "4cb8da4e-698d-42a7-9d02-6987871b633a"
+    },
+    "NetworkPolicy": {
+      "rv": "10949",
+      "uid": "933ebad2-001f-4913-8ce0-a614a9308f72"
+    },
+    "ResourceQuota": {
+      "rv": "10947",
+      "uid": "f23a4d65-95c7-4e3d-a2df-d203d1abf507"
+    },
+    "Role": {
+      "rv": "10950",
+      "uid": "e46a8988-056c-468c-beeb-d6a2b1f47c6e"
+    },
+    "RoleBinding": {
+      "rv": "10951",
+      "uid": "78b5152f-4543-4212-8d49-0c9f644d7eaf"
+    },
+    "Sentinel": null,
+    "Service": null,
+    "ServiceAccount": null,
+    "Tenant": {
+      "rv": "10952",
+      "uid": "4124594d-48c1-47cb-8b05-1fd05e4fb512"
+    }
+  },
+  "before": {
+    "Agent": null,
+    "Deployment": null,
+    "LimitRange": {
+      "rv": "10918",
+      "uid": "2bac548b-777b-4b15-b740-5df7e65eb14e"
+    },
+    "Namespace": {
+      "rv": "10913",
+      "uid": "a315335d-e40f-4bed-9848-df21f60799aa"
+    },
+    "NetworkPolicy": {
+      "rv": "10919",
+      "uid": "f7342231-5dd4-4f9a-b74c-e2281c923c11"
+    },
+    "ResourceQuota": {
+      "rv": "10917",
+      "uid": "697414f8-d8c4-4445-8ecc-3511bedc2e0a"
+    },
+    "Role": {
+      "rv": "10920",
+      "uid": "7612ff70-b049-4c7b-8080-dd1930ae3d56"
+    },
+    "RoleBinding": {
+      "rv": "10921",
+      "uid": "48ba9a6d-8764-4cfd-bf1b-a879c0ecc724"
+    },
+    "Sentinel": null,
+    "Service": null,
+    "ServiceAccount": null,
+    "Tenant": {
+      "rv": "10922",
+      "uid": "4124594d-48c1-47cb-8b05-1fd05e4fb512"
+    }
+  }
+}
