@@ -1,0 +1,78 @@
+=== RUN   TestCheckPlacementAllowsOnlyAnExactLiveTenantNamespace
+--- PASS: TestCheckPlacementAllowsOnlyAnExactLiveTenantNamespace (0.00s)
+=== RUN   TestOwnershipOfAnAgentChildNeedsAllFourLabelsAndTheControllerReference
+--- PASS: TestOwnershipOfAnAgentChildNeedsAllFourLabelsAndTheControllerReference (0.00s)
+=== RUN   TestAgentChildrenAreOwnedByTheAgentOnlyAndNeverByTheTenant
+--- PASS: TestAgentChildrenAreOwnedByTheAgentOnlyAndNeverByTheTenant (0.00s)
+=== RUN   TestDesiredServiceAccountDisablesTokenAutomountAndAddsNothingElse
+--- PASS: TestDesiredServiceAccountDisablesTokenAutomountAndAddsNothingElse (0.00s)
+=== RUN   TestApplyServiceAccountRestoresOnlyTheTokenSetting
+--- PASS: TestApplyServiceAccountRestoresOnlyTheTokenSetting (0.00s)
+=== RUN   TestValidateResourcesRequiresPositiveCPUAndMemoryInRequestsAndLimitsAndOrderedPairs
+--- PASS: TestValidateResourcesRequiresPositiveCPUAndMemoryInRequestsAndLimitsAndOrderedPairs (0.00s)
+=== RUN   TestDesiredReplicasDefaultsAbsentToOneAndKeepsExplicitZero
+--- PASS: TestDesiredReplicasDefaultsAbsentToOneAndKeepsExplicitZero (0.00s)
+=== RUN   TestDesiredDeploymentIsTheApprovedHardenedTenantWorkload
+--- PASS: TestDesiredDeploymentIsTheApprovedHardenedTenantWorkload (0.00s)
+=== RUN   TestDesiredDeploymentKeepsAnExplicitZeroReplicaCount
+--- PASS: TestDesiredDeploymentKeepsAnExplicitZeroReplicaCount (0.00s)
+=== RUN   TestApplyDeploymentComparesOnlyManagedFieldsAndFlagsASelectorChange
+--- PASS: TestApplyDeploymentComparesOnlyManagedFieldsAndFlagsASelectorChange (0.00s)
+=== RUN   TestDesiredServiceIsClusterIPOnTCP8080SelectingOnlyThisAgentsPods
+--- PASS: TestDesiredServiceIsClusterIPOnTCP8080SelectingOnlyThisAgentsPods (0.00s)
+=== RUN   TestApplyServiceRestoresTypeSelectorAndPortsOnly
+--- PASS: TestApplyServiceRestoresTypeSelectorAndPortsOnly (0.00s)
+=== RUN   TestATransientUpdateConflictIsRetriedFromAFreshReadAndIsNotAnError
+--- PASS: TestATransientUpdateConflictIsRetriedFromAFreshReadAndIsNotAnError (0.06s)
+=== RUN   TestAPersistentConflictStopsAtTheBoundAndStaysAVisibleFailure
+--- PASS: TestAPersistentConflictStopsAtTheBoundAndStaysAVisibleFailure (0.00s)
+=== RUN   TestANonConflictUpdateErrorIsNotRetried
+--- PASS: TestANonConflictUpdateErrorIsNotRetried (0.00s)
+=== RUN   TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild
+=== RUN   TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/labels_changed_to_another_Agent
+=== RUN   TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/controller_reference_removed
+=== RUN   TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/replaced_by_another_Agent's
+--- PASS: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild (0.02s)
+    --- PASS: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/labels_changed_to_another_Agent (0.01s)
+    --- PASS: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/controller_reference_removed (0.01s)
+    --- PASS: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/replaced_by_another_Agent's (0.00s)
+=== RUN   TestAChildThatDisappearsDuringTheRetryIsNotRecreatedByTheRetryPath
+--- PASS: TestAChildThatDisappearsDuringTheRetryIsNotRecreatedByTheRetryPath (0.00s)
+=== RUN   TestAConflictWhoseWinnerAlreadyCorrectedTheChildCountsAsSuccessWithoutAnotherWrite
+--- PASS: TestAConflictWhoseWinnerAlreadyCorrectedTheChildCountsAsSuccessWithoutAnotherWrite (0.00s)
+=== RUN   TestARefreshedChildWithADifferentSelectorIsRefusedNotWritten
+--- PASS: TestARefreshedChildWithADifferentSelectorIsRefusedNotWritten (0.00s)
+=== RUN   TestAnAlreadyCorrectChildIsNeverUpdated
+--- PASS: TestAnAlreadyCorrectChildIsNeverUpdated (0.00s)
+=== RUN   TestValidateTenantNameAcceptsOnlyDNS1123LabelsOfAtMost63Characters
+--- PASS: TestValidateTenantNameAcceptsOnlyDNS1123LabelsOfAtMost63Characters (0.00s)
+=== RUN   TestOwnershipNeedsBothExactMarkers
+--- PASS: TestOwnershipNeedsBothExactMarkers (0.00s)
+=== RUN   TestLabelsCarryBothMarkers
+--- PASS: TestLabelsCarryBothMarkers (0.00s)
+=== RUN   TestTenantOfMapsOnlyLabelledObjects
+--- PASS: TestTenantOfMapsOnlyLabelledObjects (0.00s)
+=== RUN   TestCacheSelectorMatchesOnlyTenantLabelledObjects
+--- PASS: TestCacheSelectorMatchesOnlyTenantLabelledObjects (0.00s)
+=== RUN   TestDesiredQuotaMapsCPUAndMemoryToRequestsAndLimitsAndPodsToPods
+--- PASS: TestDesiredQuotaMapsCPUAndMemoryToRequestsAndLimitsAndPodsToPods (0.00s)
+=== RUN   TestDesiredQuotaKeepsExactQuantitiesAndZero
+--- PASS: TestDesiredQuotaKeepsExactQuantitiesAndZero (0.00s)
+=== RUN   TestApplyQuotaWritesOnlyWhenHardDiffersAndOnlyReplacesHard
+--- PASS: TestApplyQuotaWritesOnlyWhenHardDiffersAndOnlyReplacesHard (0.00s)
+=== RUN   TestDesiredLimitRangeIsOnePodItemWithOnlyMaxCPUAndMemory
+--- PASS: TestDesiredLimitRangeIsOnePodItemWithOnlyMaxCPUAndMemory (0.00s)
+=== RUN   TestApplyLimitRangeWritesOnlyWhenLimitsDiffer
+--- PASS: TestApplyLimitRangeWritesOnlyWhenLimitsDiffer (0.00s)
+=== RUN   TestDesiredNetworkPolicyDeniesAllIngressAndEgressWithNoAllowRules
+--- PASS: TestDesiredNetworkPolicyDeniesAllIngressAndEgressWithNoAllowRules (0.00s)
+=== RUN   TestApplyNetworkPolicyUndoesAnyAllowRuleOrNarrowing
+--- PASS: TestApplyNetworkPolicyUndoesAnyAllowRuleOrNarrowing (0.00s)
+=== RUN   TestDesiredRoleIsReadOnlyOverTheAgreedKindsOnly
+--- PASS: TestDesiredRoleIsReadOnlyOverTheAgreedKindsOnly (0.00s)
+=== RUN   TestDesiredRoleBindingBindsOnlyTheTenantGroupToTheReadRole
+--- PASS: TestDesiredRoleBindingBindsOnlyTheTenantGroupToTheReadRole (0.00s)
+=== RUN   TestApplyRoleAndBindingRestoreOnlyTheirManagedFields
+--- PASS: TestApplyRoleAndBindingRestoreOnlyTheirManagedFields (0.00s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	0.585s

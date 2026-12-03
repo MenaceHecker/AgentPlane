@@ -1,0 +1,21 @@
+--- FAIL: TestATransientUpdateConflictIsRetriedFromAFreshReadAndIsNotAnError (0.05s)
+    agent_resources_test.go:529: a resolved conflict must not stop the pass or fail it: done=true outcome={reconciled:false ready:false reason:ReconcileError message:updating Deployment team-a/bot: Operation cannot be fulfilled on deployments.apps "bot": object was modified err:0x5ef4204a07a0 after:0}
+--- FAIL: TestAPersistentConflictStopsAtTheBoundAndStaysAVisibleFailure (0.00s)
+    agent_resources_test.go:561: updates = 1, want exactly the bound 4
+    agent_resources_test.go:564: reads = 1, want one initial read plus one fresh read per retry (4)
+--- FAIL: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild (0.01s)
+    --- FAIL: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/labels_changed_to_another_Agent (0.00s)
+        agent_resources_test.go:594: outcome = {reconciled:false ready:false reason:ReconcileError message:updating Deployment team-a/bot: Operation cannot be fulfilled on deployments.apps "bot": object was modified err:0x5ef42090a320 after:0} done=true, want the ownership conflict (left untouched)
+    --- FAIL: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/controller_reference_removed (0.00s)
+        agent_resources_test.go:594: outcome = {reconciled:false ready:false reason:ReconcileError message:updating Deployment team-a/bot: Operation cannot be fulfilled on deployments.apps "bot": object was modified err:0x5ef420f07be0 after:0} done=true, want the ownership conflict (left untouched)
+    --- FAIL: TestARetryRevalidatesOwnershipAndNeverWritesAForeignOrReplacedChild/replaced_by_another_Agent's (0.00s)
+        agent_resources_test.go:594: outcome = {reconciled:false ready:false reason:ReconcileError message:updating Deployment team-a/bot: Operation cannot be fulfilled on deployments.apps "bot": object was modified err:0x5ef42094bc60 after:0} done=true, want the ownership conflict (left untouched)
+--- FAIL: TestAChildThatDisappearsDuringTheRetryIsNotRecreatedByTheRetryPath (0.00s)
+    agent_resources_test.go:618: outcome = {reconciled:false ready:false reason:ReconcileError message:updating Deployment team-a/bot: Operation cannot be fulfilled on deployments.apps "bot": raced err:0x5ef4201310c0 after:0} done=true, want a visible re-read failure
+--- FAIL: TestAConflictWhoseWinnerAlreadyCorrectedTheChildCountsAsSuccessWithoutAnotherWrite (0.00s)
+    agent_resources_test.go:634: outcome = {reconciled:false ready:false reason:ReconcileError message:updating Deployment team-a/bot: Operation cannot be fulfilled on deployments.apps "bot": object was modified err:0x5ef42054d1a0 after:0} done=true, want success
+--- FAIL: TestARefreshedChildWithADifferentSelectorIsRefusedNotWritten (0.00s)
+    agent_resources_test.go:652: outcome = {reconciled:false ready:false reason:ReconcileError message:updating Deployment team-a/bot: Operation cannot be fulfilled on deployments.apps "bot": object was modified err:0x5ef42090b7a0 after:0} done=true, want the immutable-field refusal
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/controller	0.550s
+FAIL
