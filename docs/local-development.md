@@ -119,6 +119,39 @@ created; `report.json` has the per-scenario elapsed values, the maximum, the neg
 result; `manager.log` is the manager's own output. No kubeconfig content is written
 to the evidence.
 
+### Manager leader election and restart (P1-T7, ADR-010)
+The controller manager (`cmd/manager`) always runs leader election; there is no flag or environment variable that turns it off. Replicas
+compete for one `Lease` named `agentplane-controller-manager` in the namespace given by the **required** `--leader-election-namespace`
+(an existing namespace; it is never discovered from a kubeconfig context or the pod). Every replica must use the same namespace.
+Only the elected manager runs the Tenant and Agent controllers. A standby stays ready (`/readyz` means the cache started, nothing
+about leadership) and keeps serving metrics and, if configured, the Agent budget webhook, because neither is a leader-only runnable.
+The timings are the pinned controller-runtime defaults (lease 15 s, renew deadline 10 s, retry period 2 s); there are no timing flags.
+
+    bin/manager --kubeconfig <file> --leader-election-namespace <existing-namespace>
+
+- **Voluntary stop.** On a context cancel the manager stops its controllers, then releases the Lease, and the command exits immediately
+  (the command must do nothing after `manager.Run` returns, and a test checks that `main` is a single run-then-exit statement). A standby
+  then takes the Lease within about a retry period. If the controllers do not stop within the 10 s shutdown timeout, the manager still
+  releases and returns an error, and a reconcile still running is abandoned by the exit that follows: that is the one window in which a
+  new leader can start while the old process is exiting.
+- **Crash or stall.** A standby treats the holder as dead only after the lease duration has passed since the standby first observed the
+  record (about 15 s plus up to one retry period). A leader that cannot renew within the renew deadline steps down and `Run` returns an
+  error ("leader election lost"), so the process exits.
+- **Limitation.** A Lease is coordination, not a fencing token. The single-leader property relies on controller-runtime stepping down
+  and on a working API server. It is not guaranteed under arbitrary process pauses, network partitions or clock faults; writes are not
+  fenced, and the existing idempotent-reconcile and optimistic-concurrency rules only limit the damage of an overlap.
+- **Future manager RBAC (documentation only; no manifest is added).** The Lease lock calls `get`, `create` and `update` on the one named
+  Lease in the election namespace (`resourcelock.LeaseLock` in the pinned client-go; the envtest run records exactly these verbs). No
+  `list`, `watch` or `delete`, and no other Lease name, is needed for election. Election also tries to record a `LeaderElection` event
+  with a core `events` create in the election namespace; the envtest run shows election and reconciliation keep working when every Event
+  write is denied. Whether to grant that permission is an owner decision and is **not** documented as granted here.
+- **What the envtest evidence does not show.** A manager is a goroutine against a disposable API server: there is no real SIGKILL, kubelet
+  restart, running Pod, namespace controller, garbage collector or Deployment controller, and the "crash" case is a Lease nobody renews.
+  No live validation and no drift-under-restart result is claimed; P1-T6 measured drift correction separately.
+- **Drift harness.** The live drift harness (`make test-drift`) passes the fixed existing namespace `default` to its one manager. The manager
+  releases the Lease on exit but does not delete it, and the harness cleanup deletes only its own Agent, ConfigMap and Tenant, so a live
+  run leaves a Lease `agentplane-controller-manager` behind in `default`. No live run was made for this change.
+
 ### Controller coverage gate
 
 `make test-controller-coverage` measures the statement coverage of the Tenant controller and the Agent
