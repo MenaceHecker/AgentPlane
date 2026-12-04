@@ -1,0 +1,11 @@
+ P1-T7-CLAUDE-PROMPT.md                           |  39 +
+ cmd/manager/main.go                              |  19 +-
+ cmd/manager/main_test.go                         | 132 +++-
+ internal/apitest/manager_leader_election_test.go | 935 +++++++++++++++++++++++
+ internal/apitest/manager_test.go                 |  21 +-
+ internal/manager/manager.go                      |  50 +-
+ internal/manager/manager_test.go                 |  59 +-
+ scripts/test-drift.py                            |   7 +-
+ scripts/tests/fixtures/drift/stub_kubectl.py     |   6 +-
+ scripts/tests/test_drift.py                      |   4 +
+ 10 files changed, 1248 insertions(+), 24 deletions(-)

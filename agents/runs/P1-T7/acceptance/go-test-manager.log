@@ -1,0 +1,130 @@
+=== RUN   TestDefaultsAreLoopbackOnlyAndValid
+--- PASS: TestDefaultsAreLoopbackOnlyAndValid (0.00s)
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/all_interfaces
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/empty_host
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/public_address
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/health_on_all_interfaces
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/hostname_that_is_not_localhost
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/no_port
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/port_zero
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/port_too_large
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/port_not_a_number
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/empty
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/controller-runtime_disable_value
+=== RUN   TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/same_address_twice
+--- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/all_interfaces (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/empty_host (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/public_address (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/health_on_all_interfaces (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/hostname_that_is_not_localhost (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/no_port (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/port_zero (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/port_too_large (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/port_not_a_number (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/empty (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/controller-runtime_disable_value (0.00s)
+    --- PASS: TestInvalidOrNonLoopbackOrConflictingAddressesAreRefused/same_address_twice (0.00s)
+=== RUN   TestLoopbackSpellingsAreAccepted
+--- PASS: TestLoopbackSpellingsAreAccepted (0.00s)
+=== RUN   TestNewRefusesAMissingConfigAndBadOptionsBeforeBindingAnything
+--- PASS: TestNewRefusesAMissingConfigAndBadOptionsBeforeBindingAnything (0.00s)
+=== RUN   TestSchemeRegistersCoreAndAgentPlaneTypesOnly
+--- PASS: TestSchemeRegistersCoreAndAgentPlaneTypesOnly (0.00s)
+=== RUN   TestWebhookOptionsNeedBothAddressAndCertDirOrNeitherAndStayOnLoopback
+--- PASS: TestWebhookOptionsNeedBothAddressAndCertDirOrNeitherAndStayOnLoopback (0.00s)
+=== RUN   TestLeaderElectionNeedsAnExplicitValidNamespaceUnlessTheTestOnlyOptOutIsSet
+--- PASS: TestLeaderElectionNeedsAnExplicitValidNamespaceUnlessTheTestOnlyOptOutIsSet (0.00s)
+=== RUN   TestTheLockIdentityIsFixedAndTheDefaultTimingsAreNotConfigurable
+--- PASS: TestTheLockIdentityIsFixedAndTheDefaultTimingsAreNotConfigurable (0.00s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	0.457s
+=== RUN   TestRefusesToGuessACluster
+--- PASS: TestRefusesToGuessACluster (0.00s)
+=== RUN   TestRefusesNonLoopbackAndConflictingAddressesBeforeLoadingAnyConfig
+--- PASS: TestRefusesNonLoopbackAndConflictingAddressesBeforeLoadingAnyConfig (0.00s)
+=== RUN   TestAMissingKubeconfigFileIsAnError
+--- PASS: TestAMissingKubeconfigFileIsAnError (0.00s)
+=== RUN   TestWebhookFlagsNeedBothAndStayOnLoopbackBeforeAnyConfigIsLoaded
+--- PASS: TestWebhookFlagsNeedBothAndStayOnLoopbackBeforeAnyConfigIsLoaded (0.00s)
+=== RUN   TestTheLeaderElectionNamespaceIsRequiredAndValidatedBeforeAnyConfigIsLoaded
+--- PASS: TestTheLeaderElectionNamespaceIsRequiredAndValidatedBeforeAnyConfigIsLoaded (0.00s)
+=== RUN   TestNoFlagOrEnvironmentVariableCanDisableLeaderElection
+flag provided but not defined: -leader-elect
+Usage of manager:
+  -health-probe-bind-address string
+    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+  -kubeconfig string
+    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+  -leader-election-namespace string
+    	existing namespace that holds the leader election Lease (required; never discovered)
+  -metrics-bind-address string
+    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+  -webhook-bind-address string
+    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+  -webhook-cert-dir string
+    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+flag provided but not defined: -leader-election
+Usage of manager:
+  -health-probe-bind-address string
+    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+  -kubeconfig string
+    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+  -leader-election-namespace string
+    	existing namespace that holds the leader election Lease (required; never discovered)
+  -metrics-bind-address string
+    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+  -webhook-bind-address string
+    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+  -webhook-cert-dir string
+    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+flag provided but not defined: -disable-leader-election
+Usage of manager:
+  -health-probe-bind-address string
+    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+  -kubeconfig string
+    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+  -leader-election-namespace string
+    	existing namespace that holds the leader election Lease (required; never discovered)
+  -metrics-bind-address string
+    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+  -webhook-bind-address string
+    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+  -webhook-cert-dir string
+    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+flag provided but not defined: -enable-leader-election
+Usage of manager:
+  -health-probe-bind-address string
+    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+  -kubeconfig string
+    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+  -leader-election-namespace string
+    	existing namespace that holds the leader election Lease (required; never discovered)
+  -metrics-bind-address string
+    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+  -webhook-bind-address string
+    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+  -webhook-cert-dir string
+    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+flag provided but not defined: -leader-election-disable
+Usage of manager:
+  -health-probe-bind-address string
+    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+  -kubeconfig string
+    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+  -leader-election-namespace string
+    	existing namespace that holds the leader election Lease (required; never discovered)
+  -metrics-bind-address string
+    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+  -webhook-bind-address string
+    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+  -webhook-cert-dir string
+    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+--- PASS: TestNoFlagOrEnvironmentVariableCanDisableLeaderElection (0.00s)
+=== RUN   TestRunReturnsAsSoonAsTheManagerReturnsAndPropagatesItsError
+--- PASS: TestRunReturnsAsSoonAsTheManagerReturnsAndPropagatesItsError (0.00s)
+=== RUN   TestMainDoesNothingAfterTheManagerReturnsExceptExit
+--- PASS: TestMainDoesNothingAfterTheManagerReturnsExceptExit (0.00s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	0.716s
