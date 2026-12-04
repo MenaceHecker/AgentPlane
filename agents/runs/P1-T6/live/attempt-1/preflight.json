@@ -1,0 +1,17 @@
+{
+  "cluster": "agentplane-p1",
+  "context": "kind-agentplane-p1",
+  "crd_files": [
+    "config/crd/bases/agentplane.io_tenants.yaml",
+    "config/crd/bases/agentplane.io_agents.yaml"
+  ],
+  "nodes_checked_with": "kindshape",
+  "poll_seconds": 0.1,
+  "run_id": "15392997",
+  "server_version": "v1.35.0",
+  "started_utc": "2026-12-01T19:48:30.015476Z",
+  "tenant": "p1t6-15392997",
+  "threshold_seconds": 30.0,
+  "trials_per_scenario": 3,
+  "user_current_context_before": "<user-context>"
+}

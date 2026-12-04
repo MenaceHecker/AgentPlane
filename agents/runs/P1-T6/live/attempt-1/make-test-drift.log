@@ -1,0 +1,6 @@
+test-drift: scenario ResourceQuota/delete
+test-drift:   trial 1 FAIL the API server did not accept the mutation: error: unexpected -o output mode: json. We only support '-o name'
+test-drift: FAIL: ResourceQuota/delete trial 1: the API server did not accept the mutation: error: unexpected -o output mode: json. We only support '-o name'
+make: *** [test-drift] Error 1
+exit=2
+LIVE-DONE

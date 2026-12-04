@@ -153,6 +153,14 @@ check-generated: ## Regenerate and fail if api/ or config/crd/ drift from the co
 test-envtest: ## Run the CRD admission suites on a disposable local API server (ENVTEST_K8S_VERSION=1.35.0 or 1.37.0)
 	@scripts/api-tools.sh test-envtest
 
+.PHONY: drift-harness-test
+drift-harness-test: ## Offline tests of the drift harness: stub tools only, no Docker, kind, cluster, network, cloud or provider
+	@python3 -I -m unittest discover -s scripts/tests -p 'test_drift.py' -v
+
+.PHONY: test-drift
+test-drift: ## LIVE (owner-authorized): measure controller drift correction on the EXISTING kind cluster agentplane-p1; never creates or deletes a cluster
+	@python3 -I scripts/test-drift.py --cluster "$$KIND_CLUSTER_NAME"
+
 .PHONY: test-controller-coverage
 test-controller-coverage: ## Per-controller statement coverage gate: Tenant and Agent controller source each must reach 70 percent (runs envtest 1.35.0; profiles under coverage/)
 	@python3 -I -m unittest discover -s scripts/tests -p 'test_controller_coverage.py' -v

@@ -1,0 +1,4 @@
+go version go1.27.4 darwin/arm64
+8.30.1
+Python 3.14.7
+Darwin arm64

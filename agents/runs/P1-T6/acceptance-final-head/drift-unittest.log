@@ -1,0 +1,25 @@
+test_a_controller_that_repairs_the_ownership_marker_fails_the_refusal_boundary (test_drift.FailureTests.test_a_controller_that_repairs_the_ownership_marker_fails_the_refusal_boundary) ... /private<tmp>/agentplane-p1t6-final2.tyJpw7/repo/scripts/lib/owned_process.py:152: DeprecationWarning: This process (pid=38168) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  pid = os.fork()
+ok
+test_a_correction_that_never_comes_is_a_failure_not_a_pass (test_drift.FailureTests.test_a_correction_that_never_comes_is_a_failure_not_a_pass) ... ok
+test_a_namespace_replaced_before_any_read_sees_it_gone_still_counts_because_the_uid_proves_removal (test_drift.FailureTests.test_a_namespace_replaced_before_any_read_sees_it_gone_still_counts_because_the_uid_proves_removal) ... ok
+test_a_namespace_that_stays_terminating_never_stops_the_clock (test_drift.FailureTests.test_a_namespace_that_stays_terminating_never_stops_the_clock) ... ok
+test_a_slow_repair_fails_visibly_and_stops_the_run_but_cleans_up (test_drift.FailureTests.test_a_slow_repair_fails_visibly_and_stops_the_run_but_cleans_up) ... ok
+test_a_tenant_that_cannot_be_released_keeps_the_evidence_and_forces_nothing (test_drift.FailureTests.test_a_tenant_that_cannot_be_released_keeps_the_evidence_and_forces_nothing) ... ok
+test_an_edit_that_changes_nothing_is_an_invalid_trial (test_drift.FailureTests.test_an_edit_that_changes_nothing_is_an_invalid_trial) ... ok
+test_the_complete_matrix_passes_and_everything_is_recorded_and_cleaned (test_drift.FullRunTests.test_the_complete_matrix_passes_and_everything_is_recorded_and_cleaned) ... ok
+test_a_changed_user_context_fails_the_run (test_drift.SafetyTests.test_a_changed_user_context_fails_the_run) ... ok
+test_a_missing_cluster_is_refused_never_created (test_drift.SafetyTests.test_a_missing_cluster_is_refused_never_created) ... ok
+test_a_topology_mismatch_is_refused_and_nothing_is_applied (test_drift.SafetyTests.test_a_topology_mismatch_is_refused_and_nothing_is_applied) ... ok
+test_a_wrong_kubernetes_version_is_refused (test_drift.SafetyTests.test_a_wrong_kubernetes_version_is_refused) ... ok
+test_only_the_authorized_cluster_is_accepted_and_nothing_is_touched_for_another (test_drift.SafetyTests.test_only_the_authorized_cluster_is_accepted_and_nothing_is_touched_for_another) ... ok
+test_owned_ok_requires_the_exact_ownership_proof (test_drift.UnitTests.test_owned_ok_requires_the_exact_ownership_proof) ... ok
+test_the_authorized_cluster_and_the_matrix (test_drift.UnitTests.test_the_authorized_cluster_and_the_matrix) ... ok
+test_the_command_word_helper_sees_through_the_global_flags (test_drift.UnitTests.test_the_command_word_helper_sees_through_the_global_flags) ... ok
+test_the_harness_source_uses_no_shell_no_pid_and_no_cluster_lifecycle (test_drift.UnitTests.test_the_harness_source_uses_no_shell_no_pid_and_no_cluster_lifecycle) ... ok
+test_the_threshold_is_strict (test_drift.UnitTests.test_the_threshold_is_strict) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 125.515s
+
+OK

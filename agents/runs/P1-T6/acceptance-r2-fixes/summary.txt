@@ -1,0 +1,9 @@
+[git-diff-check] cmd='git diff --check ba9f945532f45e366e446452a94a06da8ca31d83 HEAD' exit=2 secs=0 lines=      16 status=[]
+[go-mod-diff] cmd='git diff --exit-code ba9f945532f45e366e446452a94a06da8ca31d83 HEAD -- go.mod go.sum' exit=0 secs=0 lines=       0 status=[]
+[product-diff] cmd='git diff --exit-code ba9f945532f45e366e446452a94a06da8ca31d83 HEAD -- api config internal cmd mockmodel deploy' exit=0 secs=0 lines=       0 status=[]
+[fmt-check] cmd='make fmt-check' exit=0 secs=1 lines=       1 status=[]
+[lint] cmd='make lint' exit=0 secs=3 lines=       1 status=[]
+[make-build] cmd='make build' exit=0 secs=7 lines=       0 status=[]
+[drift-unittest] cmd='python3 -I -m unittest discover -s scripts/tests -p test_drift.py -v' exit=0 secs=276 lines=      35 status=[]
+[drift-harness-test] cmd='make drift-harness-test' exit=0 secs=274 lines=      35 status=[]
+DONE

@@ -1,0 +1,44 @@
+{
+  "cleanup": {
+    "actions": [
+      {
+        "delete": "ConfigMap",
+        "msg": "deleted",
+        "name": "drift-sentinel",
+        "ok": true
+      },
+      {
+        "delete": "Agent",
+        "msg": "deleted",
+        "name": "drift-agent",
+        "ok": true
+      },
+      {
+        "delete": "Tenant",
+        "msg": "deleted",
+        "name": "p1t6-15392997",
+        "ok": true
+      }
+    ],
+    "namespace_absent": true,
+    "outside_unchanged": true,
+    "tenant_gone": true,
+    "user_current_context_after": "<user-context>"
+  },
+  "cluster": "agentplane-p1",
+  "context": "kind-agentplane-p1",
+  "failed": 1,
+  "failures": [
+    "ResourceQuota/delete trial 1: the API server did not accept the mutation: error: unexpected -o output mode: json. We only support '-o name'"
+  ],
+  "finished_utc": "2026-12-01T19:48:43.043264Z",
+  "max_elapsed_ns": null,
+  "negatives": [],
+  "partial_only_filter": null,
+  "passed": 0,
+  "per_scenario_elapsed_ns": {},
+  "run_id": "15392997",
+  "tenant": "p1t6-15392997",
+  "threshold_seconds": 30.0,
+  "trials": 1
+}

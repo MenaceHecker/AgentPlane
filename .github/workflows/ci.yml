@@ -159,6 +159,20 @@ jobs:
       - name: make test-envtest
         run: make test-envtest ENVTEST_K8S_VERSION=${{ matrix.k8s }}
 
+  # Offline tests of the live drift harness (P1-T6). They run the harness against stub kubectl, kind and manager
+  # programs on a PATH that holds only those stubs: no Docker, no kind cluster, no kubeconfig, no network, no cloud
+  # and no provider. The live target (make test-drift) is an owner-authorized local run and is never run here.
+  drift-harness:
+    name: drift harness (offline)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: make drift-harness-test
+        run: make drift-harness-test
+
   # Statement coverage of the Tenant and Agent controller source, each group on its own, at least 70 percent
   # (scripts/controller-coverage.py). It runs the controller package tests and the envtest suite (a
   # disposable local API server, pinned and checksum-verified assets) and first runs the gate's own parser

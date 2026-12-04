@@ -68,6 +68,57 @@ make mock-smoke                                    # builds and runs a disposabl
 make tools && make test-controller-coverage        # Tenant and Agent controller statement coverage gate (below)
 ```
 
+### Measured controller drift correction (live, owner-authorized)
+
+`make test-drift KIND_CLUSTER_NAME=agentplane-p1` measures how long the Tenant and Agent controllers take to
+correct drift of the objects they own, on a real kind cluster. It is a **local, owner-authorized** run: CI
+never runs it (CI runs only `make drift-harness-test`, stub tools, no Docker and no cluster).
+
+Gates, all of which must hold before the live target is run:
+- The owner has approved the P1-T6 plan and authorized the exact cluster **`agentplane-p1`** (kubectl context
+  `kind-agentplane-p1`). The harness refuses every other name. It **never creates, recreates or deletes** a
+  cluster: create it first with `make kind-up KIND_CLUSTER_NAME=agentplane-p1` (which refuses to recreate an
+  existing one). `make kind-down` is a separate step that needs its own owner authorization naming the cluster;
+  the drift run leaves the cluster running.
+- The cluster's nodes must match `deploy/kind/config.yaml` (checked with the topology checker) and the API
+  server must be v1.35.x. Otherwise the run stops before creating anything.
+- Docker must be running. The runner builds the manager, the topology checker and the cleanup helper itself, fresh, into its own owned temporary directory (it never uses `bin/manager`); the Go toolchain must be on `PATH`.
+  The build is **not hermetic**. The runner builds from the repository root and controls exactly these variables: it removes `GOFLAGS` (and `KUBECONFIG`, `KUBERNETES_SERVICE_HOST`, `KUBERNETES_SERVICE_PORT`) from the environment and sets `GOWORK=off`, `GOTOOLCHAIN=local` (a local Go that is too old fails instead of downloading another) and `GOENV=off` (the settings saved by `go env -w` are ignored). Everything else is inherited from your shell and can still change what is compiled: `PATH` (which `go` and C compiler are found), `GOPATH`, `GOMODCACHE`, `GOCACHE`, `GOPROXY`, `GONOSUMDB`, `GOPRIVATE`, `GOOS`, `GOARCH` and related architecture variables, `GOEXPERIMENT`, `CGO_ENABLED` and `CGO_*` flags, `CC` and `CXX`. The Go version used is recorded with the run's evidence; builds are not claimed to be bit-identical.
+
+What it does (see `scripts/test-drift.py`): it records your current kubectl context, exports a **private**
+kubeconfig for the cluster and passes it, with an explicit `--context kind-agentplane-p1`, to every kubectl call,
+so your current context, `$KUBECONFIG` and default kubeconfig discovery are never used for an operation. It applies the repository's two CRDs (explicit files, idempotent),
+runs the freshly built manager with `--kubeconfig <private>` (webhook off) as a child owned by `scripts/lib/owned_process.py`, creates one
+uniquely named Tenant (`p1t6-<8 hex>`), an Agent with `replicas: 0` (no Pod, no image pull) and a ConfigMap
+sentinel, and removes exactly those at the end. It restores nothing by guessing: your current context is read before
+and after and must be identical.
+
+What is measured. For each of these, three serial trials: deletion of the owned ResourceQuota, LimitRange,
+NetworkPolicy, Role, RoleBinding, ServiceAccount, Deployment and Service; a managed-field edit of each of those
+(quota hard value, Pod maximum, an added NetworkPolicy rule, an added Role rule, an added RoleBinding subject,
+`automountServiceAccountToken: true`, the Deployment's CPU request, the Service selector); and deletion of the
+Tenant namespace (the real namespace controller removes it, then the Tenant controller recreates it; a new
+namespace with a new UID and the exact ownership labels is the restored state). The clock is `time.monotonic_ns()`,
+started immediately before the mutating request and stopped at the first independent read in which the object's
+managed fields equal their pre-mutation state; the trial passes only if that elapsed time is strictly below 30 s.
+The value includes kubectl start-up and the polling interval (0.1 s), so it is a property of this host and cluster.
+Before and after every trial the harness compares the uid and resourceVersion of every other test-owned object and
+the sentinel; any change fails the trial. A run stops at the first failed trial and still cleans up.
+
+Not measured, on purpose (negative boundaries, reported separately and never counted as repairs): editing an
+ownership label (the controllers refuse to adopt or patch an object they cannot prove they own, so the child stays
+and the Agent reports `OwnershipConflict`; the harness restores its own mutation afterwards), and immutable fields
+(a Deployment selector or a RoleBinding roleRef edit is rejected by the API server; the object is unchanged). Nothing
+here tests NetworkPolicy enforcement, a running Pod, a completed rollout, garbage collection or production clusters.
+
+Reading the evidence (default `tmp/drift/<utc>/`, git-ignored): `trials.jsonl` has one record per trial with
+`scenario`, `kind`, `operation`, `uid_before`/`uid_after`, `request_utc`, `accept_utc`, `read_utc`, `elapsed_ns`,
+`outcome` and the accepted mutation; `commands.jsonl` lists every command (argv, exit status, duration);
+`snapshots/` holds the before and after pictures; `preflight.json` records the checks made before anything was
+created; `report.json` has the per-scenario elapsed values, the maximum, the negative boundaries and the cleanup
+result; `manager.log` is the manager's own output. No kubeconfig content is written
+to the evidence.
+
 ### Controller coverage gate
 
 `make test-controller-coverage` measures the statement coverage of the Tenant controller and the Agent

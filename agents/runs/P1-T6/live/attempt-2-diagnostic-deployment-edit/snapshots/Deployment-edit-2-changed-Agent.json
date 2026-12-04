@@ -1,0 +1,148 @@
+{
+  "after": {
+    "rv": "1585",
+    "uid": "c2a2bd76-6db8-495b-aefb-4da0d93ed70b"
+  },
+  "before": {
+    "rv": "1550",
+    "uid": "c2a2bd76-6db8-495b-aefb-4da0d93ed70b"
+  },
+  "object_now": {
+    "apiVersion": "agentplane.io/v1alpha1",
+    "kind": "Agent",
+    "metadata": {
+      "annotations": {
+        "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"agentplane.io/v1alpha1\",\"kind\":\"Agent\",\"metadata\":{\"annotations\":{},\"labels\":{\"agentplane.io/p1-t6-run\":\"4497443e\"},\"name\":\"drift-agent\",\"namespace\":\"p1t6-4497443e\"},\"spec\":{\"budget\":{\"requestsPerMinute\":10,\"tokensPerDay\":5000},\"image\":\"registry.example.invalid/p1t6/agent:0\",\"model\":\"mock-large\",\"replicas\":0,\"resources\":{\"limits\":{\"cpu\":\"500m\",\"memory\":\"256Mi\"},\"requests\":{\"cpu\":\"100m\",\"memory\":\"128Mi\"}}}}\n"
+      },
+      "creationTimestamp": "2026-12-01T19:56:04Z",
+      "generation": 1,
+      "labels": {
+        "agentplane.io/p1-t6-run": "4497443e"
+      },
+      "managedFields": [
+        {
+          "apiVersion": "agentplane.io/v1alpha1",
+          "fieldsType": "FieldsV1",
+          "fieldsV1": {
+            "f:metadata": {
+              "f:annotations": {
+                ".": {},
+                "f:kubectl.kubernetes.io/last-applied-configuration": {}
+              },
+              "f:labels": {
+                ".": {},
+                "f:agentplane.io/p1-t6-run": {}
+              }
+            },
+            "f:spec": {
+              ".": {},
+              "f:budget": {
+                ".": {},
+                "f:requestsPerMinute": {},
+                "f:tokensPerDay": {}
+              },
+              "f:image": {},
+              "f:model": {},
+              "f:replicas": {},
+              "f:resources": {
+                ".": {},
+                "f:limits": {
+                  ".": {},
+                  "f:cpu": {},
+                  "f:memory": {}
+                },
+                "f:requests": {
+                  ".": {},
+                  "f:cpu": {},
+                  "f:memory": {}
+                }
+              }
+            }
+          },
+          "manager": "kubectl-client-side-apply",
+          "operation": "Update",
+          "time": "2026-12-01T19:56:04Z"
+        },
+        {
+          "apiVersion": "agentplane.io/v1alpha1",
+          "fieldsType": "FieldsV1",
+          "fieldsV1": {
+            "f:status": {
+              ".": {},
+              "f:conditions": {
+                ".": {},
+                "k:{\"type\":\"Ready\"}": {
+                  ".": {},
+                  "f:lastTransitionTime": {},
+                  "f:message": {},
+                  "f:observedGeneration": {},
+                  "f:reason": {},
+                  "f:status": {},
+                  "f:type": {}
+                },
+                "k:{\"type\":\"Reconciled\"}": {
+                  ".": {},
+                  "f:lastTransitionTime": {},
+                  "f:message": {},
+                  "f:observedGeneration": {},
+                  "f:reason": {},
+                  "f:status": {},
+                  "f:type": {}
+                }
+              },
+              "f:observedGeneration": {}
+            }
+          },
+          "manager": "manager",
+          "operation": "Update",
+          "subresource": "status",
+          "time": "2026-12-01T19:56:14Z"
+        }
+      ],
+      "name": "drift-agent",
+      "namespace": "p1t6-4497443e",
+      "resourceVersion": "1585",
+      "uid": "c2a2bd76-6db8-495b-aefb-4da0d93ed70b"
+    },
+    "spec": {
+      "budget": {
+        "requestsPerMinute": 10,
+        "tokensPerDay": 5000
+      },
+      "image": "registry.example.invalid/p1t6/agent:0",
+      "model": "mock-large",
+      "replicas": 0,
+      "resources": {
+        "limits": {
+          "cpu": "500m",
+          "memory": "256Mi"
+        },
+        "requests": {
+          "cpu": "100m",
+          "memory": "128Mi"
+        }
+      }
+    },
+    "status": {
+      "conditions": [
+        {
+          "lastTransitionTime": "2026-12-01T19:56:04Z",
+          "message": "the Agent is scaled to zero replicas",
+          "observedGeneration": 1,
+          "reason": "ScaledToZero",
+          "status": "False",
+          "type": "Ready"
+        },
+        {
+          "lastTransitionTime": "2026-12-01T19:56:14Z",
+          "message": "the ServiceAccount, Deployment and Service match the Agent",
+          "observedGeneration": 1,
+          "reason": "Reconciled",
+          "status": "True",
+          "type": "Reconciled"
+        }
+      ],
+      "observedGeneration": 1
+    }
+  }
+}

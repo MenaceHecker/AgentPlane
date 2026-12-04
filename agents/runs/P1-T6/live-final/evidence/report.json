@@ -1,0 +1,196 @@
+{
+  "cleanup": {
+    "actions": [
+      {
+        "delete": "ConfigMap",
+        "msg": "absent",
+        "name": "drift-sentinel",
+        "ok": true
+      },
+      {
+        "delete": "Agent",
+        "msg": "absent",
+        "name": "drift-agent",
+        "ok": true
+      },
+      {
+        "delete": "Tenant",
+        "msg": "deleted Tenant p1t6-83b8c123 (uid 4124594d-48c1-47cb-8b05-1fd05e4fb512)",
+        "name": "p1t6-83b8c123",
+        "ok": true
+      }
+    ],
+    "namespace_absent": true,
+    "outside_unchanged": true,
+    "tenant_gone": true,
+    "user_current_context_after": "<user-context>"
+  },
+  "cluster": "agentplane-p1",
+  "context": "kind-agentplane-p1",
+  "failed": 0,
+  "failures": [],
+  "finished_utc": "2026-12-03T23:50:16.093355Z",
+  "max_elapsed_ns": 5300736667,
+  "max_elapsed_seconds": 5.300736667,
+  "negatives": [
+    {
+      "api_rejected": true,
+      "note": "a boundary, not a repair measurement",
+      "object_unchanged": true,
+      "outcome": "PASS",
+      "scenario": "negative/immutable/Deployment spec.selector",
+      "stderr": "The Deployment \"drift-agent\" is invalid: \n* spec.template.metadata.labels: Invalid value: {\"agentplane.io/agent\":\"drift-agent\",\"agentplane.io/agent-uid\":\"f3614007-c939-4d90-adae-f5107a85871e\",\"agentplane.io/tenant\":\"p1t6-83b8c123\",\"agentplane.io/tenant-uid\":\"4124594d-48c1-47cb-8b05-1fd05e4fb512\"}: `selector` does not match template `labels`\n* spec.selector: Invalid value: {\"matchLabels\":{\"agentpla"
+    },
+    {
+      "api_rejected": true,
+      "note": "a boundary, not a repair measurement",
+      "object_unchanged": true,
+      "outcome": "PASS",
+      "scenario": "negative/immutable/RoleBinding roleRef",
+      "stderr": "The RoleBinding \"agentplane-tenant-read\" is invalid: roleRef: Invalid value: {\"APIGroup\":\"rbac.authorization.k8s.io\",\"Kind\":\"ClusterRole\",\"Name\":\"view\"}: cannot change roleRef"
+    },
+    {
+      "conflict_reported": true,
+      "note": "a refusal boundary, not a repair measurement",
+      "outcome": "PASS",
+      "restored": true,
+      "scenario": "negative/ownership-marker/Service",
+      "tampered_child_left_untouched": true
+    }
+  ],
+  "partial": false,
+  "partial_only_filter": null,
+  "partial_reasons": [],
+  "passed": 51,
+  "per_scenario_elapsed_ns": {
+    "Deployment/delete": [
+      91582709,
+      88347833,
+      85793916
+    ],
+    "Deployment/edit": [
+      106817042,
+      91775917,
+      89963042
+    ],
+    "LimitRange/delete": [
+      83911833,
+      93500458,
+      84123792
+    ],
+    "LimitRange/edit": [
+      85881625,
+      89136875,
+      88947458
+    ],
+    "Namespace/delete": [
+      5300736667,
+      1244493541,
+      1243505583
+    ],
+    "NetworkPolicy/delete": [
+      102780625,
+      102435750,
+      104689333
+    ],
+    "NetworkPolicy/edit": [
+      104276708,
+      108204208,
+      104035083
+    ],
+    "ResourceQuota/delete": [
+      87200417,
+      88179875,
+      92033917
+    ],
+    "ResourceQuota/edit": [
+      83718292,
+      92617208,
+      94135584
+    ],
+    "Role/delete": [
+      97261792,
+      90190959,
+      96125209
+    ],
+    "Role/edit": [
+      106378167,
+      107697083,
+      104503500
+    ],
+    "RoleBinding/delete": [
+      99059708,
+      106302250,
+      101038791
+    ],
+    "RoleBinding/edit": [
+      102704334,
+      107733875,
+      105064583
+    ],
+    "Service/delete": [
+      103787500,
+      96707625,
+      93271792
+    ],
+    "Service/edit": [
+      97862541,
+      90959000,
+      89218958
+    ],
+    "ServiceAccount/delete": [
+      93476125,
+      84875375,
+      95119000
+    ],
+    "ServiceAccount/edit": [
+      92547291,
+      88342416,
+      90119041
+    ]
+  },
+  "required_trials_per_scenario": 3,
+  "run_id": "83b8c123",
+  "scenarios_run": [
+    "Deployment/delete",
+    "Deployment/edit",
+    "LimitRange/delete",
+    "LimitRange/edit",
+    "Namespace/delete",
+    "NetworkPolicy/delete",
+    "NetworkPolicy/edit",
+    "ResourceQuota/delete",
+    "ResourceQuota/edit",
+    "Role/delete",
+    "Role/edit",
+    "RoleBinding/delete",
+    "RoleBinding/edit",
+    "Service/delete",
+    "Service/edit",
+    "ServiceAccount/delete",
+    "ServiceAccount/edit"
+  ],
+  "tenant": "p1t6-83b8c123",
+  "threshold_seconds": 30.0,
+  "trial_counts": {
+    "Deployment/delete": 3,
+    "Deployment/edit": 3,
+    "LimitRange/delete": 3,
+    "LimitRange/edit": 3,
+    "Namespace/delete": 3,
+    "NetworkPolicy/delete": 3,
+    "NetworkPolicy/edit": 3,
+    "ResourceQuota/delete": 3,
+    "ResourceQuota/edit": 3,
+    "Role/delete": 3,
+    "Role/edit": 3,
+    "RoleBinding/delete": 3,
+    "RoleBinding/edit": 3,
+    "Service/delete": 3,
+    "Service/edit": 3,
+    "ServiceAccount/delete": 3,
+    "ServiceAccount/edit": 3
+  },
+  "trials": 51,
+  "trials_per_scenario": 3
+}

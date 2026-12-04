@@ -1,0 +1,88 @@
+{
+  "cleanup": {
+    "actions": [
+      {
+        "delete": "ConfigMap",
+        "msg": "absent",
+        "name": "drift-sentinel",
+        "ok": true
+      },
+      {
+        "delete": "Agent",
+        "msg": "absent",
+        "name": "drift-agent",
+        "ok": true
+      },
+      {
+        "delete": "Tenant",
+        "msg": "deleted",
+        "name": "p1t6-970ed088",
+        "ok": true
+      }
+    ],
+    "namespace_absent": true,
+    "outside_unchanged": true,
+    "tenant_gone": true,
+    "user_current_context_after": "<user-context>"
+  },
+  "cluster": "agentplane-p1",
+  "context": "kind-agentplane-p1",
+  "failed": 0,
+  "failures": [],
+  "finished_utc": "2026-12-01T19:57:54.689150Z",
+  "max_elapsed_ns": 5385359000,
+  "max_elapsed_seconds": 5.385359,
+  "negatives": [
+    {
+      "api_rejected": true,
+      "note": "a boundary, not a repair measurement",
+      "object_unchanged": true,
+      "outcome": "PASS",
+      "scenario": "negative/immutable/Deployment spec.selector",
+      "stderr": "The Deployment \"drift-agent\" is invalid: \n* spec.template.metadata.labels: Invalid value: {\"agentplane.io/agent\":\"drift-agent\",\"agentplane.io/agent-uid\":\"c1649a1b-7e7b-4501-856b-0d2f97da2606\",\"agentplane.io/tenant\":\"p1t6-970ed088\",\"agentplane.io/tenant-uid\":\"0c4f612b-0365-4127-b9c1-ba16a5b79eff\"}: `selector` does not match template `labels`\n* spec.selector: Invalid value: {\"matchLabels\":{\"agentpla"
+    },
+    {
+      "api_rejected": true,
+      "note": "a boundary, not a repair measurement",
+      "object_unchanged": true,
+      "outcome": "PASS",
+      "scenario": "negative/immutable/RoleBinding roleRef",
+      "stderr": "The RoleBinding \"agentplane-tenant-read\" is invalid: roleRef: Invalid value: {\"APIGroup\":\"rbac.authorization.k8s.io\",\"Kind\":\"ClusterRole\",\"Name\":\"view\"}: cannot change roleRef"
+    },
+    {
+      "conflict_reported": true,
+      "note": "a refusal boundary, not a repair measurement",
+      "outcome": "PASS",
+      "restored": true,
+      "scenario": "negative/ownership-marker/Service",
+      "tampered_child_left_untouched": true
+    }
+  ],
+  "partial_only_filter": [
+    "Service/delete",
+    "Service/edit",
+    "Namespace/delete"
+  ],
+  "passed": 9,
+  "per_scenario_elapsed_ns": {
+    "Namespace/delete": [
+      5385359000,
+      303800042,
+      294329500
+    ],
+    "Service/delete": [
+      148764500,
+      126256584,
+      132503667
+    ],
+    "Service/edit": [
+      155908459,
+      143811875,
+      142953125
+    ]
+  },
+  "run_id": "970ed088",
+  "tenant": "p1t6-970ed088",
+  "threshold_seconds": 30.0,
+  "trials": 9
+}

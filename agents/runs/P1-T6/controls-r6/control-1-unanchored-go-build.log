@@ -1,0 +1,5 @@
+# control 1: build without -C <repo> and without the sanitized env (the r5 behavior)
+FAIL: test_with_no_overrides_each_tool_is_built_fresh_in_the_owned_workdir_adopted_and_run_by_that_exact_path (test_drift.ToolSelectionTests.test_with_no_overrides_each_tool_is_built_fresh_in_the_owned_workdir_adopted_and_run_by_that_exact_path)
+Ran 1 test in 5.421s
+FAILED (failures=1)
+# the failing test above is the expected result

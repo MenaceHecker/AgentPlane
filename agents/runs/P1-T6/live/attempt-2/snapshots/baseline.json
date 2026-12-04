@@ -1,0 +1,207 @@
+{
+  "base": {
+    "Deployment": {
+      "args": null,
+      "automount": false,
+      "command": null,
+      "env": null,
+      "image": "registry.example.invalid/p1t6/agent:0",
+      "nodeSelector": {
+        "agentplane.io/pool": "tenant"
+      },
+      "podSecurityContext": {
+        "runAsNonRoot": true,
+        "seccompProfile": {
+          "type": "RuntimeDefault"
+        }
+      },
+      "ports": [
+        {
+          "containerPort": 8080,
+          "name": "http",
+          "protocol": "TCP"
+        }
+      ],
+      "replicas": 0,
+      "resources": {
+        "limits": {
+          "cpu": "500m",
+          "memory": "256Mi"
+        },
+        "requests": {
+          "cpu": "100m",
+          "memory": "128Mi"
+        }
+      },
+      "securityContext": {
+        "allowPrivilegeEscalation": false,
+        "capabilities": {
+          "drop": [
+            "ALL"
+          ]
+        },
+        "readOnlyRootFilesystem": true,
+        "runAsNonRoot": true,
+        "seccompProfile": {
+          "type": "RuntimeDefault"
+        }
+      },
+      "selector": {
+        "matchLabels": {
+          "agentplane.io/agent": "drift-agent",
+          "agentplane.io/agent-uid": "9ea6c492-56eb-480d-b099-b1494b15fbad",
+          "agentplane.io/tenant": "p1t6-72a2ede9",
+          "agentplane.io/tenant-uid": "0ce0a3a0-a5cf-4efe-96fc-084c4e68078a"
+        }
+      },
+      "serviceAccountName": "drift-agent",
+      "tolerations": [
+        {
+          "effect": "NoSchedule",
+          "key": "agentplane.io/pool",
+          "operator": "Equal",
+          "value": "tenant"
+        }
+      ]
+    },
+    "LimitRange": [
+      {
+        "max": {
+          "cpu": "4",
+          "memory": "8Gi"
+        },
+        "type": "Pod"
+      }
+    ],
+    "Namespace": {
+      "labels": {
+        "agentplane.io/tenant": "p1t6-72a2ede9",
+        "agentplane.io/tenant-uid": "0ce0a3a0-a5cf-4efe-96fc-084c4e68078a"
+      }
+    },
+    "NetworkPolicy": {
+      "egress": [],
+      "ingress": [],
+      "podSelector": {},
+      "policyTypes": [
+        "Ingress",
+        "Egress"
+      ]
+    },
+    "ResourceQuota": {
+      "limits.cpu": "4",
+      "limits.memory": "8Gi",
+      "pods": "10",
+      "requests.cpu": "4",
+      "requests.memory": "8Gi"
+    },
+    "Role": [
+      {
+        "apiGroups": [
+          ""
+        ],
+        "resources": [
+          "pods",
+          "services",
+          "events",
+          "resourcequotas",
+          "limitranges"
+        ],
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ]
+      },
+      {
+        "apiGroups": [
+          "networking.k8s.io"
+        ],
+        "resources": [
+          "networkpolicies"
+        ],
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ]
+      },
+      {
+        "apiGroups": [
+          "apps"
+        ],
+        "resources": [
+          "deployments"
+        ],
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ]
+      },
+      {
+        "apiGroups": [
+          "agentplane.io"
+        ],
+        "resources": [
+          "agents"
+        ],
+        "verbs": [
+          "get",
+          "list",
+          "watch"
+        ]
+      }
+    ],
+    "RoleBinding": {
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "agentplane-tenant-read"
+      },
+      "subjects": [
+        {
+          "apiGroup": "rbac.authorization.k8s.io",
+          "kind": "Group",
+          "name": "agentplane.io:tenant:p1t6-72a2ede9"
+        }
+      ]
+    },
+    "Service": {
+      "ports": [
+        {
+          "name": "http",
+          "port": 8080,
+          "protocol": "TCP",
+          "targetPort": 8080
+        }
+      ],
+      "selector": {
+        "agentplane.io/agent": "drift-agent",
+        "agentplane.io/agent-uid": "9ea6c492-56eb-480d-b099-b1494b15fbad",
+        "agentplane.io/tenant": "p1t6-72a2ede9",
+        "agentplane.io/tenant-uid": "0ce0a3a0-a5cf-4efe-96fc-084c4e68078a"
+      },
+      "type": "ClusterIP"
+    },
+    "ServiceAccount": {
+      "automountServiceAccountToken": false
+    }
+  },
+  "ids": {
+    "agent_uid": "9ea6c492-56eb-480d-b099-b1494b15fbad",
+    "tenant": "p1t6-72a2ede9",
+    "tenant_uid": "0ce0a3a0-a5cf-4efe-96fc-084c4e68078a"
+  },
+  "uids": {
+    "Deployment": "102ca908-9b3a-4a20-af1f-e2c39be117e3",
+    "LimitRange": "195974c3-c36d-4154-9ec1-7c2898891714",
+    "Namespace": "ccc5185d-6be3-4186-895e-a9d22a984612",
+    "NetworkPolicy": "48204bff-0aa5-4da9-bd7c-23109b63cd12",
+    "ResourceQuota": "6a59799c-1c76-4714-83af-8ae426fd9c4f",
+    "Role": "7901594f-7e9a-4726-9d25-03f27e8d8c3d",
+    "RoleBinding": "2a576dd4-ccb6-4d60-8a50-112c0036b71d",
+    "Service": "d1ae894e-b604-4eec-9646-a198b6fac247",
+    "ServiceAccount": "e98080b0-76cf-4096-ba10-86627286ec68"
+  }
+}

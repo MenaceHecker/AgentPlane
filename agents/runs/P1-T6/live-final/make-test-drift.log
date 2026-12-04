@@ -1,0 +1,70 @@
+test-drift: scenario ResourceQuota/delete
+test-drift:   trial 1 PASS 0.087 s
+test-drift:   trial 2 PASS 0.088 s
+test-drift:   trial 3 PASS 0.092 s
+test-drift: scenario ResourceQuota/edit
+test-drift:   trial 1 PASS 0.084 s
+test-drift:   trial 2 PASS 0.093 s
+test-drift:   trial 3 PASS 0.094 s
+test-drift: scenario LimitRange/delete
+test-drift:   trial 1 PASS 0.084 s
+test-drift:   trial 2 PASS 0.094 s
+test-drift:   trial 3 PASS 0.084 s
+test-drift: scenario LimitRange/edit
+test-drift:   trial 1 PASS 0.086 s
+test-drift:   trial 2 PASS 0.089 s
+test-drift:   trial 3 PASS 0.089 s
+test-drift: scenario NetworkPolicy/delete
+test-drift:   trial 1 PASS 0.103 s
+test-drift:   trial 2 PASS 0.102 s
+test-drift:   trial 3 PASS 0.105 s
+test-drift: scenario NetworkPolicy/edit
+test-drift:   trial 1 PASS 0.104 s
+test-drift:   trial 2 PASS 0.108 s
+test-drift:   trial 3 PASS 0.104 s
+test-drift: scenario Role/delete
+test-drift:   trial 1 PASS 0.097 s
+test-drift:   trial 2 PASS 0.090 s
+test-drift:   trial 3 PASS 0.096 s
+test-drift: scenario Role/edit
+test-drift:   trial 1 PASS 0.106 s
+test-drift:   trial 2 PASS 0.108 s
+test-drift:   trial 3 PASS 0.105 s
+test-drift: scenario RoleBinding/delete
+test-drift:   trial 1 PASS 0.099 s
+test-drift:   trial 2 PASS 0.106 s
+test-drift:   trial 3 PASS 0.101 s
+test-drift: scenario RoleBinding/edit
+test-drift:   trial 1 PASS 0.103 s
+test-drift:   trial 2 PASS 0.108 s
+test-drift:   trial 3 PASS 0.105 s
+test-drift: scenario ServiceAccount/delete
+test-drift:   trial 1 PASS 0.093 s
+test-drift:   trial 2 PASS 0.085 s
+test-drift:   trial 3 PASS 0.095 s
+test-drift: scenario ServiceAccount/edit
+test-drift:   trial 1 PASS 0.093 s
+test-drift:   trial 2 PASS 0.088 s
+test-drift:   trial 3 PASS 0.090 s
+test-drift: scenario Deployment/delete
+test-drift:   trial 1 PASS 0.092 s
+test-drift:   trial 2 PASS 0.088 s
+test-drift:   trial 3 PASS 0.086 s
+test-drift: scenario Deployment/edit
+test-drift:   trial 1 PASS 0.107 s
+test-drift:   trial 2 PASS 0.092 s
+test-drift:   trial 3 PASS 0.090 s
+test-drift: scenario Service/delete
+test-drift:   trial 1 PASS 0.104 s
+test-drift:   trial 2 PASS 0.097 s
+test-drift:   trial 3 PASS 0.093 s
+test-drift: scenario Service/edit
+test-drift:   trial 1 PASS 0.098 s
+test-drift:   trial 2 PASS 0.091 s
+test-drift:   trial 3 PASS 0.089 s
+test-drift: negative boundaries (not repair measurements)
+test-drift: scenario Namespace/delete
+test-drift:   trial 1 PASS 5.301 s
+test-drift:   trial 2 PASS 1.244 s
+test-drift:   trial 3 PASS 1.244 s
+test-drift: all 51 repair trials passed strictly under 30.000 s; evidence: <home>/Dev/AgentPlane/tmp/drift/20261203T234631Z

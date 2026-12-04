@@ -1,0 +1,52 @@
+{
+  "cleanup": {
+    "actions": [
+      {
+        "delete": "ConfigMap",
+        "msg": "deleted",
+        "name": "drift-sentinel",
+        "ok": true
+      },
+      {
+        "delete": "Agent",
+        "msg": "deleted",
+        "name": "drift-agent",
+        "ok": true
+      },
+      {
+        "delete": "Tenant",
+        "msg": "deleted",
+        "name": "p1t6-4497443e",
+        "ok": true
+      }
+    ],
+    "namespace_absent": true,
+    "outside_unchanged": true,
+    "tenant_gone": true,
+    "user_current_context_after": "<user-context>"
+  },
+  "cluster": "agentplane-p1",
+  "context": "kind-agentplane-p1",
+  "failed": 1,
+  "failures": [
+    "Deployment/edit trial 2: Agent changed during the edit of Deployment: {'uid': 'c2a2bd76-6db8-495b-aefb-4da0d93ed70b', 'rv': '1550'} -> {'uid': 'c2a2bd76-6db8-495b-aefb-4da0d93ed70b', 'rv': '1585'}"
+  ],
+  "finished_utc": "2026-12-01T19:56:21.327655Z",
+  "max_elapsed_ns": 157808459,
+  "max_elapsed_seconds": 0.157808459,
+  "negatives": [],
+  "partial_only_filter": [
+    "Deployment/edit"
+  ],
+  "passed": 1,
+  "per_scenario_elapsed_ns": {
+    "Deployment/edit": [
+      133237500,
+      157808459
+    ]
+  },
+  "run_id": "4497443e",
+  "tenant": "p1t6-4497443e",
+  "threshold_seconds": 30.0,
+  "trials": 2
+}
