@@ -378,6 +378,10 @@ class FullRunTests(Base):
         mgr = [c for c in self.e.calls() if c["tool"] == "manager"][0]["argv"]
         self.assertEqual(mgr[mgr.index("--kubeconfig") + 1].rsplit("/", 1)[1], "kubeconfig")
         self.assertNotIn("--webhook-bind-address", mgr)
+        # leader election is always on: the manager gets the explicit, fixed namespace and no way to switch it off
+        self.assertEqual(mgr[mgr.index("--leader-election-namespace") + 1], td.ELECTION_NAMESPACE)
+        self.assertEqual(td.ELECTION_NAMESPACE, "default")
+        self.assertFalse([a for a in mgr if "leader" in a and a != "--leader-election-namespace"], mgr)
         with open(os.path.join(self.e.state, "manager.pid")) as f:
             pid = int(f.read())
         with self.assertRaises(ProcessLookupError):

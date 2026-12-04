@@ -208,7 +208,7 @@ def parse(argv):
     opts, rest, i = {}, [], 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--kubeconfig", "--context", "-n", "-o", "-p", "--type", "-f", "--name", "--config", "--health-probe-bind-address", "--metrics-bind-address", "--kind", "--uid", "--namespace"):
+        if a in ("--kubeconfig", "--context", "-n", "-o", "-p", "--type", "-f", "--name", "--config", "--health-probe-bind-address", "--metrics-bind-address", "--kind", "--uid", "--namespace", "--leader-election-namespace"):
             opts[a] = argv[i + 1]
             i += 2
         elif a.startswith("--") and "=" in a:
@@ -448,6 +448,10 @@ def manager(argv):
     import http.server
     import signal
     opts, _ = parse(argv)
+    # like the real manager: leader election is always on and needs an explicit namespace
+    if not opts.get("--leader-election-namespace"):
+        sys.stderr.write("manager: a leader election namespace is required (--leader-election-namespace): the manager never discovers one\n")
+        sys.exit(1)
     host, port = opts["--health-probe-bind-address"].rsplit(":", 1)
     with open(os.path.join(D, "manager.pid"), "w") as f:
         f.write(str(os.getpid()))

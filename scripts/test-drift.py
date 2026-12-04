@@ -63,6 +63,11 @@ LABEL_AGENT, LABEL_AGENT_UID = "agentplane.io/agent", "agentplane.io/agent-uid"
 CRD_FILES = ["config/crd/bases/agentplane.io_tenants.yaml", "config/crd/bases/agentplane.io_agents.yaml"]
 AGENT_NAME, SENTINEL_NAME = "drift-agent", "drift-sentinel"
 
+# The manager always runs leader election (ADR-010) and needs an explicit, EXISTING namespace for its Lease. The harness
+# passes this fixed one; it is not selectable from the command line or the environment. NOTE: a live run leaves the
+# Lease "agentplane-controller-manager" behind in it (the manager releases it but does not delete it, and cleanup
+# deletes only Agent, ConfigMap and Tenant fixtures).
+ELECTION_NAMESPACE = "default"
 TOOL_KEYS = ("manager", "kindshape", "drift-delete")
 TOPOLOGY_CONFIG = os.path.join(REPO, "deploy/kind/config.yaml")
 TIMEOUTS = {"kind": 120.0, "kubectl": 60.0, "go-build": 600.0, "kindshape": 60.0, "drift-delete": 60.0}
@@ -562,7 +567,7 @@ class Drift:
     def start_manager(self):
         self.health = "127.0.0.1:%d" % self.free_port()
         self.metrics = "127.0.0.1:%d" % self.free_port()
-        argv = [self.manager_bin, "--kubeconfig", self.kubeconfig, "--metrics-bind-address", self.metrics, "--health-probe-bind-address", self.health]
+        argv = [self.manager_bin, "--kubeconfig", self.kubeconfig, "--leader-election-namespace", ELECTION_NAMESPACE, "--metrics-bind-address", self.metrics, "--health-probe-bind-address", self.health]
         fd = self.wd.create_file("manager.log")
         try:
             self.manager = self.owner.spawn(argv, log_fd=fd, name="manager", env=self.child_env())
