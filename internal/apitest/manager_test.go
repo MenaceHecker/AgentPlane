@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-logr/logr"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/rest"
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
@@ -39,6 +40,13 @@ func freeLoopbackAddr(t *testing.T) string {
 // registered before the manager starts, and a Run error after a clean cancel fails the test.
 func (s *testSuite) startManager(t *testing.T, opts manager.Options) (cancel func() error) {
 	t.Helper()
+	return s.startManagerCfg(t, s.cfg, opts)
+}
+
+// startManagerCfg is startManager for an explicit rest.Config, so a test can run several managers against
+// the same API server with different client transports (the election tests wrap each one with a probe).
+func (s *testSuite) startManagerCfg(t *testing.T, cfg *rest.Config, opts manager.Options) (cancel func() error) {
+	t.Helper()
 	ctrl.SetLogger(logr.Discard())
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -61,7 +69,7 @@ func (s *testSuite) startManager(t *testing.T, opts manager.Options) (cancel fun
 			t.Errorf("stopping the manager: %v", err)
 		}
 	})
-	go func() { done <- manager.Run(ctx, s.cfg, opts) }()
+	go func() { done <- manager.Run(ctx, cfg, opts) }()
 	return cancel
 }
 
