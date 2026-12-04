@@ -72,8 +72,11 @@ func testManagerOptions(t *testing.T) manager.Options {
 	return withSkip(manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)})
 }
 
+// withSkip also turns leader election off: the many existing single-manager tests do not elect (the election
+// itself is covered by manager_leader_election_test.go). The switch is in-process only; the command has none.
 func withSkip(o manager.Options) manager.Options {
 	o.SkipControllerNameValidation = true
+	o.DisableLeaderElection = true
 	return o
 }
 
@@ -217,15 +220,15 @@ func TestManagerRefusesBadAddressesWithoutStarting(t *testing.T) {
 	defer guard(t)
 	s := need(t)
 	for _, o := range []manager.Options{
-		{MetricsAddr: "0.0.0.0:8082", HealthAddr: freeLoopbackAddr(t)},
-		{MetricsAddr: freeLoopbackAddr(t), HealthAddr: "not an address"},
+		{MetricsAddr: "0.0.0.0:8082", HealthAddr: freeLoopbackAddr(t), DisableLeaderElection: true},
+		{MetricsAddr: freeLoopbackAddr(t), HealthAddr: "not an address", DisableLeaderElection: true},
 	} {
 		if err := manager.Run(context.Background(), s.cfg, o); err == nil {
 			t.Errorf("Run accepted %+v", o)
 		}
 	}
 	same := freeLoopbackAddr(t)
-	if err := manager.Run(context.Background(), s.cfg, manager.Options{MetricsAddr: same, HealthAddr: same}); err == nil {
+	if err := manager.Run(context.Background(), s.cfg, manager.Options{MetricsAddr: same, HealthAddr: same, DisableLeaderElection: true}); err == nil {
 		t.Error("Run accepted identical metrics and health addresses")
 	}
 }
@@ -261,7 +264,7 @@ func TestManagerKeepsControllerNameValidationUnlessAskedOtherwise(t *testing.T) 
 	defer guard(t)
 	s := need(t)
 	plain := func() manager.Options {
-		return manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
+		return manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t), DisableLeaderElection: true}
 	}
 	_, _ = manager.New(s.cfg, plain())
 	if _, err := manager.New(s.cfg, plain()); err == nil {
