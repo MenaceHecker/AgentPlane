@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current phase: Phase 1 — P1-T1 through P1-T6 are merged. P1-T3-F1 is also merged through PR #25, resolving the Agent-controller conflict prerequisite. P1-T6's live evidence received a post-merge APPROVE in commit `fc67816` on `phase-1/p1-t6-live-review`, which is not yet merged; reconcile the canonical tracker before P1-T7 implementation starts. P1-T7 is DRAFT pending owner approval of its detailed plan. No Phase 1 completion is claimed. Owner accepted the Phase 0 exit gate at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58` and approved the P1-T1 plan.
+Current phase: Phase 1 — P1-T1 through P1-T6 are merged. P1-T3-F1 is also merged through PR #25, resolving the Agent-controller conflict prerequisite. P1-T6's live evidence received a post-merge APPROVE in commit `fc67816` on `phase-1/p1-t6-live-review`, which is not yet merged; reconcile the canonical tracker before P1-T7 implementation starts. The owner approved the P1-T7 detailed plan as written on 2026-12-03; execution is gated on that P1-T6 tracker reconciliation. No Phase 1 completion is claimed. Owner accepted the Phase 0 exit gate at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58` and approved the P1-T1 plan.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -23,7 +23,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T4 | `phase-1/validation-webhook` | MERGED | [PR #20](https://github.com/MenaceHecker/AgentPlane/pull/20) | 2026-11-30 |
 | P1-T5 | `phase-1/controller-integration` | MERGED | [PR #22](https://github.com/MenaceHecker/AgentPlane/pull/22) | 2026-12-01 |
 | P1-T6 | `phase-1/drift` | MERGED (owner direction) | [PR #24](https://github.com/MenaceHecker/AgentPlane/pull/24) | 2026-12-03 |
-| P1-T7 | `phase-1/restart-safety` | DRAFT | — | 2026-12-03 |
+| P1-T7 | `phase-1/restart-safety` | PLANNED | — | 2026-12-03 |
 
 ## Task evidence and notes
 
@@ -154,4 +154,4 @@ The local unstaged root-prompt deletion remains unrelated owner-managed workspac
 
 **P1-T6 merged by owner direction (recorded by the executor).** On 2026-12-03 the owner instructed “Commit, push, and then merge with main”; with no local changes left and `main` unchanged, the executor read it as an instruction to merge PR #24 and did so as a normal merge commit after final-head CI passed on this head. **Codex has not reviewed the live evidence** (`agents/runs/P1-T6/live-final/`): the last review is r7, which covered the offline harness and ended before the live run, so this merge is on the owner's authority, not on a Codex APPROVE, and the definition of done's “Codex verdict is APPROVE” is not met for the final stage. The recorded facts are unchanged: one complete default live matrix on the existing `agentplane-p1` passed (51 of 51 trials strictly under 30 s, maximum 5.300736667 s; `Deployment/edit` 3/3; 3 negative boundaries refused; `partial` false), and the cluster was left in place. No p95 or SLO is claimed, the r7 `--only` marking and the r4 helper error-classification minor stay deferred, and the build is documented as not hermetic. `kind-down` was not run and is not authorized. This does not approve P1-T7 or complete Phase 1 (the Phase 1 exit gate is the owner's to run). A Codex review of the live evidence is still available if the owner wants it recorded after the fact.
 
-**P1-T7 detailed plan proposal (DRAFT):** [plan](../agents/plans/P1-T7.md). Proposes default-on Lease election in the manager and offline envtest takeover/restart coverage; no live cluster step is included or authorized. Owner approval is required before implementation. P1-T6's post-merge review r8 is authored in unmerged commit `fc67816` on `phase-1/p1-t6-live-review`; P1-T7 planning need not wait for that branch merge, but its outcome must be reconciled on canonical `main` before P1-T7 execution begins.
+**P1-T7 plan (PLANNED):** [plan](../agents/plans/P1-T7.md). The owner approved it as written on 2026-12-03 (“I approve the plan.”). It proposes default-on Lease election in the manager and offline envtest takeover/restart coverage; no live cluster step is included or authorized. P1-T6's post-merge review r8 is authored in unmerged commit `fc67816` on `phase-1/p1-t6-live-review`; its outcome must be reconciled on canonical `main` before P1-T7 implementation starts. This does not approve Phase 1 completion.
