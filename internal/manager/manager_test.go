@@ -7,6 +7,8 @@ import (
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/leaderelection/resourcelock"
+	ctrl "sigs.k8s.io/controller-runtime"
 )
 
 func TestDefaultsAreLoopbackOnlyAndValid(t *testing.T) {
@@ -163,5 +165,30 @@ func TestTheLockIdentityIsFixedAndTheDefaultTimingsAreNotConfigurable(t *testing
 		if _, ok := reflect.TypeOf(Options{}).FieldByName(f); ok {
 			t.Errorf("Options must not expose %s", f)
 		}
+	}
+}
+
+// The manager never releases its Lease voluntarily (ADR-010, plan revision 2): release-on-cancel is off, the
+// lock is the fixed Lease in the explicit namespace, and no timing field is overridden.
+func TestApplyElectionNeverReleasesTheLeaseOnCancel(t *testing.T) {
+	var m ctrl.Options
+	applyElection(&m, Options{LeaderElectionNamespace: "agentplane-system"})
+	if !m.LeaderElection || m.LeaderElectionID != LeaderElectionID || m.LeaderElectionNamespace != "agentplane-system" ||
+		m.LeaderElectionResourceLock != resourcelock.LeasesResourceLock {
+		t.Fatalf("unexpected election config: %+v", m)
+	}
+	if m.LeaderElectionReleaseOnCancel {
+		t.Fatal("LeaderElectionReleaseOnCancel must be false: the manager must never release its Lease voluntarily")
+	}
+	if m.LeaseDuration != nil || m.RenewDeadline != nil || m.RetryPeriod != nil {
+		t.Fatal("the election timings must stay at the controller-runtime defaults")
+	}
+}
+
+func TestApplyElectionDoesNothingWhenTheInProcessOptOutIsSet(t *testing.T) {
+	var m ctrl.Options
+	applyElection(&m, Options{DisableLeaderElection: true, LeaderElectionNamespace: "x"})
+	if m.LeaderElection || m.LeaderElectionID != "" || m.LeaderElectionReleaseOnCancel {
+		t.Fatalf("election must stay off with the test opt-out: %+v", m)
 	}
 }

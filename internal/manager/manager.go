@@ -212,15 +212,7 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
 		HealthProbeBindAddress:  opts.HealthAddr,
 		GracefulShutdownTimeout: &shutdown,
 	}
-	if !opts.DisableLeaderElection {
-		// The pinned controller-runtime defaults apply to the timings (lease 15 s, renew 10 s, retry 2 s).
-		// Release on cancel is safe only because the command exits immediately after Run returns (ADR-010).
-		mopts.LeaderElection = true
-		mopts.LeaderElectionID = LeaderElectionID
-		mopts.LeaderElectionNamespace = opts.LeaderElectionNamespace
-		mopts.LeaderElectionResourceLock = resourcelock.LeasesResourceLock
-		mopts.LeaderElectionReleaseOnCancel = true
-	}
+	applyElection(&mopts, opts)
 	if opts.WebhookEnabled() {
 		// Only an explicit, loopback webhook address starts a TLS listener (TLS 1.2 or newer).
 		host, portStr, _ := net.SplitHostPort(opts.WebhookAddr) // validated above
@@ -273,9 +265,28 @@ func cacheStarted(mgr ctrl.Manager) healthz.Checker {
 	}
 }
 
+// applyElection configures Lease-based leader election unless the in-process test opt-out is set. The pinned
+// controller-runtime defaults apply to the timings (lease 15 s, renew 10 s, retry 2 s).
+//
+// LeaderElectionReleaseOnCancel stays false (ADR-010): the manager never releases its Lease voluntarily. The
+// pinned shutdown path releases after the 10 s graceful-shutdown wait even if a leader-only runnable has not
+// stopped, so a release could let a standby start while the old leader is still writing. Without release, a
+// clean stop or a timed-out stop leaves the record in place and the standby acquires only after it expires.
+func applyElection(mopts *ctrl.Options, opts Options) {
+	if opts.DisableLeaderElection {
+		return
+	}
+	mopts.LeaderElection = true
+	mopts.LeaderElectionID = LeaderElectionID
+	mopts.LeaderElectionNamespace = opts.LeaderElectionNamespace
+	mopts.LeaderElectionResourceLock = resourcelock.LeasesResourceLock
+	mopts.LeaderElectionReleaseOnCancel = false
+}
+
 // Run builds the manager and runs it until ctx is cancelled. A clean cancellation returns nil; a
 // bind error, a lost election Lease or any other failure is returned. With election on, the caller must
-// exit the process immediately after Run returns (see ADR-010): the Lease may already be released.
+// exit the process immediately after Run returns (see ADR-010). The Lease is never released voluntarily, so a
+// standby takes over only after it expires; a graceful-shutdown timeout is returned as an error.
 func Run(ctx context.Context, cfg *rest.Config, opts Options) error {
 	mgr, err := New(cfg, opts)
 	if err != nil {

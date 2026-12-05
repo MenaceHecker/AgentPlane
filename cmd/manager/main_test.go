@@ -137,8 +137,8 @@ func TestRunReturnsAsSoonAsTheManagerReturnsAndPropagatesItsError(t *testing.T) 
 	}
 }
 
-// With election on and release on cancel, the Lease may already be released when manager.Run returns, so the
-// command must do nothing but exit. main must therefore consist of exactly one statement: run, then exit.
+// With election on, nothing may run after manager.Run returns (a stop may have timed out with work still
+// running), so the command must do nothing but exit. main must therefore consist of exactly one statement: run, then exit.
 func TestMainDoesNothingAfterTheManagerReturnsExceptExit(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "main.go", nil, 0)

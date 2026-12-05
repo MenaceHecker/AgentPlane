@@ -4,7 +4,8 @@
 //
 // Leader election is always on (ADR-010): --leader-election-namespace names the existing namespace that holds
 // the Lease "agentplane-controller-manager", and there is no flag or variable that turns election off. The
-// process must exit as soon as manager.Run returns, because the Lease may already have been released.
+// process must exit as soon as manager.Run returns; it never releases the Lease, so a standby takes over only after
+// the Lease expires, and a graceful-shutdown timeout is reported as an error and a nonzero exit.
 //
 // It never discovers a kubeconfig on its own: it needs an explicit --kubeconfig path, or it runs
 // in-cluster. $KUBECONFIG and ~/.kube/config are not read, so starting it by accident cannot reach
@@ -30,8 +31,8 @@ import (
 type starter func(ctx context.Context, cfg *rest.Config, opts manager.Options) error
 
 func main() {
-	// Nothing runs after run returns except the exit: with leader election on, the Lease may already be
-	// released, so the process must not keep doing work.
+	// Nothing runs after run returns except the exit: the process must not keep doing work once the manager
+	// has stopped (or failed to stop within the shutdown timeout). The Lease is never released (ADR-010).
 	if err := run(ctrl.SetupSignalHandler(), os.Args[1:], manager.Run); err != nil {
 		fmt.Fprintln(os.Stderr, "manager:", err)
 		os.Exit(1)
