@@ -129,11 +129,11 @@ The timings are the pinned controller-runtime defaults (lease 15 s, renew deadli
 
     bin/manager --kubeconfig <file> --leader-election-namespace <existing-namespace>
 
-- **Voluntary stop.** On a context cancel the manager stops its controllers, then releases the Lease, and the command exits immediately
-  (the command must do nothing after `manager.Run` returns, and a test checks that `main` is a single run-then-exit statement). A standby
-  then takes the Lease within about a retry period. If the controllers do not stop within the 10 s shutdown timeout, the manager still
-  releases and returns an error, and a reconcile still running is abandoned by the exit that follows: that is the one window in which a
-  new leader can start while the old process is exiting.
+- **Stop and restart.** The manager never releases its Lease voluntarily (`LeaderElectionReleaseOnCancel` is false, ADR-010). After a clean
+  stop, a timed-out stop or a process restart the record keeps its last holder, and a standby takes over only after the Lease expires
+  (about 15 s plus up to one retry period). If the controllers do not stop within the 10 s shutdown timeout, `Run` returns an error and the
+  command reports it and exits nonzero immediately, still without releasing. The command must do nothing after `manager.Run` returns, and a
+  test checks that `main` is a single run-then-exit statement. The cost is a slower handoff: a rolling restart waits out the lease duration.
 - **Crash or stall.** A standby treats the holder as dead only after the lease duration has passed since the standby first observed the
   record (about 15 s plus up to one retry period). A leader that cannot renew within the renew deadline steps down and `Run` returns an
   error ("leader election lost"), so the process exits.
@@ -149,8 +149,8 @@ The timings are the pinned controller-runtime defaults (lease 15 s, renew deadli
   restart, running Pod, namespace controller, garbage collector or Deployment controller, and the "crash" case is a Lease nobody renews.
   No live validation and no drift-under-restart result is claimed; P1-T6 measured drift correction separately.
 - **Drift harness.** The live drift harness (`make test-drift`) passes the fixed existing namespace `default` to its one manager. The manager
-  releases the Lease on exit but does not delete it, and the harness cleanup deletes only its own Agent, ConfigMap and Tenant, so a live
-  run leaves a Lease `agentplane-controller-manager` behind in `default`. No live run was made for this change.
+  never releases the Lease and does not delete it, and the harness cleanup deletes only its own Agent, ConfigMap and Tenant, so a live
+  run leaves a Lease `agentplane-controller-manager` behind in `default` until it expires and beyond (it is never deleted); whether that is acceptable is an owner decision. No live run was made for this change.
 
 ### Controller coverage gate
 
