@@ -84,6 +84,31 @@ type probe struct {
 	// server (0 = allow).
 	denyLeases atomic.Int32
 	denyEvents atomic.Int32
+	// hold makes the next controller writes (neither Lease nor Event traffic) block, ignoring the request
+	// context, until releaseHold is called; afterwards they and every later controller write are abandoned
+	// (an error, never forwarded). It is an in-process stand-in for a leader-only runnable that does not stop
+	// within the shutdown timeout: envtest cannot terminate a real process.
+	hold     atomic.Bool
+	abandon  atomic.Bool
+	blocked  atomic.Int32
+	releaseC chan struct{}
+	relOnce  sync.Once
+}
+
+func (p *probe) holdWrites() {
+	p.releaseC = make(chan struct{})
+	p.hold.Store(true)
+}
+
+// releaseHold unblocks every held write and abandons it (and all later controller writes).
+func (p *probe) releaseHold() {
+	p.relOnce.Do(func() {
+		p.abandon.Store(true)
+		p.hold.Store(false)
+		if p.releaseC != nil {
+			close(p.releaseC)
+		}
+	})
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -128,6 +153,16 @@ func (p *probe) wrap(cfg *rest.Config) *rest.Config {
 			if code := p.denyEvents.Load(); code != 0 && rec.isEvent() && rec.isWrite() {
 				return deniedResponse(req, int(code)), nil
 			}
+			if rec.isWrite() && !rec.isLease() && !rec.isEvent() {
+				if p.hold.Load() {
+					p.blocked.Add(1)
+					<-p.releaseC // deliberately ignores req.Context(): the stand-in does not stop when asked
+					return nil, fmt.Errorf("probe %s: held controller write abandoned (in-process stand-in)", p.name)
+				}
+				if p.abandon.Load() {
+					return nil, fmt.Errorf("probe %s: controller write abandoned after the stand-in was released", p.name)
+				}
+			}
 			return rt.RoundTrip(req)
 		})
 	})
@@ -171,6 +206,28 @@ func (p *probe) sawGet(substr string) bool {
 		}
 	}
 	return false
+}
+
+// acquirePut is this manager's first Lease POST or PUT that names a holder.
+func (p *probe) acquirePut() (probeRecord, bool) {
+	for _, r := range p.records() {
+		if r.isLease() && (r.method == http.MethodPut || r.method == http.MethodPost) && r.holder != nil && *r.holder != "" {
+			return r, true
+		}
+	}
+	return probeRecord{}, false
+}
+
+// lastHolderPut is this manager's last Lease update that named a holder (its final renewal).
+func (p *probe) lastHolderPut() (probeRecord, bool) {
+	var out probeRecord
+	ok := false
+	for _, r := range p.records() {
+		if r.isLease() && r.method == http.MethodPut && r.holder != nil && *r.holder != "" {
+			out, ok = r, true
+		}
+	}
+	return out, ok
 }
 
 // releasePut is the Lease update that empties the holder: the voluntary release on cancel.
@@ -414,7 +471,7 @@ func TestOnlyTheLeaderReconcilesAndAStandbyIsReadyButWritesNothing(t *testing.T)
 	t.Logf("MEASURED lease after two managers: holder=%s transitions=%d (standby writes=0)", holderOf(c, ns), ptr.Deref(l.Spec.LeaseTransitions, -1))
 }
 
-func TestVoluntaryStopHandsOverToTheStandbyInBoundedTimeAndTheOldLeaderStoppedWritingFirst(t *testing.T) {
+func TestCleanStopHandsOverOnlyAfterTheLeaseExpiresAndTheOldLeaderStoppedWritingFirst(t *testing.T) {
 	defer guard(t)
 	s := need(t)
 	c := s.typedClient(t)
@@ -430,25 +487,14 @@ func TestVoluntaryStopHandsOverToTheStandbyInBoundedTimeAndTheOldLeaderStoppedWr
 	first := s.unique("el-before")
 	s.settledTenant(t, c, first)
 
-	stopAt := time.Now()
-	a.stop(t) // returns nil on a clean cancel; the release has happened before Run returned
-	stopped := time.Since(stopAt)
-	took := waitFor(t, 2*electionRetryPeriod+electionMargin, "B to take the Lease", func() bool {
-		h := holderOf(c, ns)
-		return h != "" && h != holderA
-	})
-	t.Logf("MEASURED voluntary handoff: A.Run returned after %s; B held the Lease %s after the cancel; bound asserted %s (2 retry periods + margin)", stopped.Round(time.Millisecond), (stopped + took).Round(time.Millisecond), 2*electionRetryPeriod+electionMargin)
+	a.stop(t) // returns nil on a clean cancel; the Lease record is left in place
+	if h := holderOf(c, ns); h != holderA {
+		t.Fatalf("after a clean stop the Lease holder is %q, want it retained as %q until expiry", h, holderA)
+	}
+	acq := awaitExpiryTakeover(t, c, ns, a, b, holderA)
 
-	rel, ok := a.probe.releasePut()
-	if !ok {
-		t.Fatal("the old leader never released the Lease (no PUT emptying holderIdentity): release on cancel did not happen")
-	}
-	// ORDER: every controller write by A precedes A's release; every controller write by B follows it.
-	for _, w := range a.probe.workWrites() {
-		if w.seq > rel.seq {
-			t.Errorf("A wrote after releasing the Lease: %s %s (seq %d > release %d)", w.method, w.path, w.seq, rel.seq)
-		}
-	}
+	// ORDER: every controller write by A precedes B's first; nothing by B precedes its acquiring request.
+	lastA := lastSeq(a.probe.workWrites())
 	second := s.unique("el-after")
 	s.settledTenant(t, c, second) // reconciled by B
 	bw := b.probe.workWrites()
@@ -456,15 +502,111 @@ func TestVoluntaryStopHandsOverToTheStandbyInBoundedTimeAndTheOldLeaderStoppedWr
 		t.Fatal("B did not write after taking over")
 	}
 	for _, w := range bw {
-		if w.seq < rel.seq {
-			t.Errorf("B wrote before A released the Lease: %s %s (seq %d < release %d)", w.method, w.path, w.seq, rel.seq)
+		if w.seq < lastA || w.seq < acq.seq {
+			t.Errorf("B wrote before A's last write or before it held the Lease: %s %s (seq %d; A last %d; B acquired %d)", w.method, w.path, w.seq, lastA, acq.seq)
 		}
 	}
 	l, _ := getLease(c, ns)
 	if ptr.Deref(l.Spec.LeaseTransitions, 0) < 1 {
 		t.Errorf("leaseTransitions = %d, want at least 1 after a handoff", ptr.Deref(l.Spec.LeaseTransitions, 0))
 	}
-	t.Logf("MEASURED lease transitions after the handoff: %d (release seq %d; A's last controller write seq %d; B's first controller write seq %d)", ptr.Deref(l.Spec.LeaseTransitions, 0), rel.seq, lastSeq(a.probe.workWrites()), bw[0].seq)
+	t.Logf("MEASURED lease transitions after the handoff: %d (A's last controller write seq %d; B's acquiring request seq %d; B's first controller write seq %d)", ptr.Deref(l.Spec.LeaseTransitions, 0), lastA, acq.seq, bw[0].seq)
+}
+
+// IN-PROCESS STAND-IN. A leader-only controller that does not stop within the real 10 s graceful-shutdown
+// timeout is represented by a controller write held in the probe's transport, which ignores the request
+// context. No OS process is killed or hung. A is cancelled; Run must return an error; the Lease must not be
+// released; B must not write until the Lease has expired, and only after A's last recorded write.
+func TestShutdownTimeoutKeepsTheLeaseUntilExpiryAndTheStandbyWritesOnlyAfterward(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	c := s.typedClient(t)
+	ns := s.electionNamespace(t, c)
+
+	a := s.startRunner(t, "A", electionOptions(t, ns))
+	a.ready(t)
+	waitFor(t, electionMargin, "A to hold the Lease", func() bool { return holderOf(c, ns) != "" })
+	holderA := holderOf(c, ns)
+	b := s.startRunner(t, "B", electionOptions(t, ns))
+	b.ready(t)
+	s.settledTenant(t, c, s.unique("el-pre-timeout"))
+
+	// Hold A's next controller write, then give A work: its reconcile blocks and cannot stop.
+	a.probe.holdWrites()
+	t.Cleanup(a.probe.releaseHold)
+	pending := s.unique("el-timeout")
+	s.tenantFixture(t, c, pending)
+	waitFor(t, electionMargin, "A's reconcile to block in the held write", func() bool { return a.probe.blocked.Load() > 0 })
+
+	cancelAt := time.Now()
+	err := a.cancel()
+	took := time.Since(cancelAt)
+	if err == nil {
+		t.Fatal("Run returned nil although a leader-only runnable did not stop within the shutdown timeout")
+	}
+	if !strings.Contains(err.Error(), "grace period") {
+		t.Errorf("Run error = %v, want the shutdown-timeout error", err)
+	}
+	if took < 10*time.Second-time.Second || took > 10*time.Second+electionMargin {
+		t.Errorf("Run returned after %s, want about the 10 s shutdown timeout (bound %s)", took, 10*time.Second+electionMargin)
+	}
+	if h := holderOf(c, ns); h != holderA {
+		t.Fatalf("after the timed-out stop the Lease holder is %q, want it retained as %q until expiry", h, holderA)
+	}
+	// The stand-in stops now (before any takeover) so nothing of A can write later; its held write is abandoned.
+	a.probe.releaseHold()
+	time.Sleep(500 * time.Millisecond)
+	lastA := lastSeq(a.probe.workWrites())
+
+	acq := awaitExpiryTakeover(t, c, ns, a, b, holderA)
+	if got := lastSeq(a.probe.workWrites()); got != lastA {
+		t.Errorf("A recorded a controller write after its stand-in was released: last %d, then %d", lastA, got)
+	}
+	// B finishes what A never completed, and none of its writes precede A's last write or its own acquisition.
+	eventually(t, "B to reconcile the Tenant A was blocked on", func() bool {
+		rc := tenantReadyCondition(s.getTenant(t, c, pending))
+		return rc != nil && rc.Status == metav1.ConditionTrue
+	})
+	bw := b.probe.workWrites()
+	if len(bw) == 0 {
+		t.Fatal("B did not write after taking over")
+	}
+	for _, w := range bw {
+		if w.seq < lastA || w.seq < acq.seq {
+			t.Errorf("B wrote before A's last write or before it held the Lease: %s %s (seq %d; A last %d; B acquired %d)", w.method, w.path, w.seq, lastA, acq.seq)
+		}
+	}
+	t.Logf("MEASURED shutdown timeout: Run returned %s after the cancel with %q; A's last controller write seq %d; B acquired at seq %d; B's first controller write seq %d", took.Round(time.Millisecond), err, lastA, acq.seq, bw[0].seq)
+}
+
+// awaitExpiryTakeover waits for b to take the Lease from holderA and proves the takeover went through expiry,
+// not release: neither manager ever sent a Lease update with an empty holder, and b's acquiring request came a
+// full lease duration after a's final renewal (less one second for clock granularity). It returns b's acquiring request.
+func awaitExpiryTakeover(t *testing.T, c client.Client, ns string, a, b *runner, holderA string) probeRecord {
+	t.Helper()
+	bound := electionLeaseDuration + 2*electionRetryPeriod + electionMargin
+	took := waitFor(t, bound, "the standby to take the Lease after it expired", func() bool {
+		h := holderOf(c, ns)
+		return h != "" && h != holderA
+	})
+	for _, r := range []*runner{a, b} {
+		if rel, ok := r.probe.releasePut(); ok {
+			t.Errorf("manager %s sent a Lease update that empties the holder (seq %d): the manager must never release voluntarily", r.name, rel.seq)
+		}
+	}
+	acq, ok := b.probe.acquirePut()
+	if !ok {
+		t.Fatal("no acquiring Lease request from the standby was recorded")
+	}
+	last, ok := a.probe.lastHolderPut()
+	if !ok {
+		t.Fatal("no renewal from the old leader was recorded")
+	}
+	if early := last.at.Add(electionLeaseDuration - time.Second).Sub(acq.at); early > 0 {
+		t.Errorf("the standby acquired %s before the old leader's last renewal had aged through the %s lease duration", early, electionLeaseDuration)
+	}
+	t.Logf("MEASURED expiry takeover: %s of waiting after the check began; standby acquired %s after the old leader's last renewal (lease duration %s, bound asserted %s)", took.Round(time.Millisecond), acq.at.Sub(last.at).Round(time.Millisecond), electionLeaseDuration, bound)
+	return acq
 }
 
 func lastSeq(rs []probeRecord) int64 {
@@ -658,6 +800,7 @@ func TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader(t *testing.T) {
 	tn := s.settledTenant(t, c, name)
 	agent := s.settledAgent(t, c, name)
 	ag := s.getAgent(t, c, name, agent)
+	holderA := holderOf(c, ns)
 	a.stop(t)
 
 	// No manager is running. Remove part of the owned set, as an interrupted or failed pass would leave it.
@@ -683,6 +826,7 @@ func TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader(t *testing.T) {
 
 	b := s.startRunner(t, "B", electionOptions(t, ns))
 	b.ready(t)
+	awaitExpiryTakeover(t, c, ns, a, b, holderA)
 	eventually(t, "the next leader to complete the Tenant's owned set", func() bool {
 		if _, err := getQuota(c, name); err != nil {
 			return false
@@ -731,12 +875,9 @@ func TestATenantDeletionAlreadyPendingIsCompletedByTheNextLeader(t *testing.T) {
 		t.Fatalf("the Tenant must be pending deletion, held by its finalizer: %v %v", got.DeletionTimestamp, got.Finalizers)
 	}
 	// The deletion is pending (the namespace cannot finish without a namespace controller). Hand over now.
+	holderA := holderOf(c, ns)
 	a.stop(t)
-	rel, ok := a.probe.releasePut()
-	if !ok {
-		t.Fatal("the old leader never released the Lease")
-	}
-	waitFor(t, 2*electionRetryPeriod+electionMargin, "B to take the Lease mid-deletion", func() bool { return b.holds(c, ns, rel) })
+	awaitExpiryTakeover(t, c, ns, a, b, holderA)
 	if got := s.getTenant(t, c, name); got.DeletionTimestamp.IsZero() || len(got.Finalizers) != 1 {
 		t.Fatalf("the handoff changed the pending deletion: %v %v", got.DeletionTimestamp, got.Finalizers)
 	}
@@ -748,16 +889,6 @@ func TestATenantDeletionAlreadyPendingIsCompletedByTheNextLeader(t *testing.T) {
 	if len(b.probe.writesTouching("/tenants/"+name)) == 0 {
 		t.Error("the Tenant was released but B's probe saw no write to it: it was not B that completed the deletion")
 	}
-}
-
-// holds reports whether this runner has acquired the Lease after the given release.
-func (r *runner) holds(c client.Client, ns string, release probeRecord) bool {
-	for _, rec := range r.probe.records() {
-		if rec.isLease() && rec.seq > release.seq && rec.holder != nil && *rec.holder != "" {
-			return holderOf(c, ns) == *rec.holder
-		}
-	}
-	return false
 }
 
 type snapshot struct {
@@ -825,11 +956,12 @@ func TestRestartOverSettledStateWritesNothingAndKeepsStatusAndEvents(t *testing.
 	if before.events == 0 {
 		t.Log("note: no events were recorded for the settled objects before the restart (the comparison below still holds)")
 	}
+	holderA := holderOf(c, ns)
 	a.stop(t)
 
-	b := s.startRunner(t, "B", electionOptions(t, ns)) // the restarted manager
+	b := s.startRunner(t, "B", electionOptions(t, ns)) // the restarted manager (a new identity)
 	b.ready(t)
-	waitFor(t, electionRetryPeriod+electionMargin, "the restarted manager to hold the Lease", func() bool { return holderOf(c, ns) != "" })
+	awaitExpiryTakeover(t, c, ns, a, b, holderA) // the old record is not released: the restart waits for it to expire
 	// The replacement has reconciled both objects once it has read them through its uncached reader.
 	eventually(t, "the restarted manager to reconcile the Tenant and the Agent", func() bool {
 		return b.probe.sawGet("/tenants/"+tenant) && b.probe.sawGet("/agents/"+agent)
