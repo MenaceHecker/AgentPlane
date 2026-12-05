@@ -1,0 +1,1 @@
+go1.27.4, controller-runtime v0.25.3, client-go v0.37.0, gitleaks 8.30.1 (built from source, ldflags version), envtest assets 1.35.0 and 1.37.0

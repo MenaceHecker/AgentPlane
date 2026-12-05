@@ -1,0 +1,13 @@
+diff --git a/internal/manager/manager.go b/internal/manager/manager.go
+index f4e6cf3..b7463c9 100644
+--- a/internal/manager/manager.go
++++ b/internal/manager/manager.go
+@@ -280,7 +280,7 @@ func applyElection(mopts *ctrl.Options, opts Options) {
+ 	mopts.LeaderElectionID = LeaderElectionID
+ 	mopts.LeaderElectionNamespace = opts.LeaderElectionNamespace
+ 	mopts.LeaderElectionResourceLock = resourcelock.LeasesResourceLock
+-	mopts.LeaderElectionReleaseOnCancel = false
++	mopts.LeaderElectionReleaseOnCancel = true // CONTROL ONLY
+ }
+ 
+ // Run builds the manager and runs it until ctx is cancelled. A clean cancellation returns nil; a

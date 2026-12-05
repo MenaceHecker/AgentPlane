@@ -1,0 +1,212 @@
+agents/runs/P1-T7/acceptance/go-test-manager.log:57: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/acceptance/go-test-manager.log:59: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/acceptance/go-test-manager.log:61: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/acceptance/go-test-manager.log:63: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/acceptance/go-test-manager.log:65: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/acceptance/go-test-manager.log:67: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/acceptance/go-test-manager.log:71: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/acceptance/go-test-manager.log:73: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/acceptance/go-test-manager.log:75: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/acceptance/go-test-manager.log:77: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/acceptance/go-test-manager.log:79: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/acceptance/go-test-manager.log:81: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/acceptance/go-test-manager.log:85: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/acceptance/go-test-manager.log:87: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/acceptance/go-test-manager.log:89: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/acceptance/go-test-manager.log:91: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/acceptance/go-test-manager.log:93: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/acceptance/go-test-manager.log:95: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/acceptance/go-test-manager.log:99: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/acceptance/go-test-manager.log:101: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/acceptance/go-test-manager.log:103: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/acceptance/go-test-manager.log:105: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/acceptance/go-test-manager.log:107: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/acceptance/go-test-manager.log:109: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/acceptance/go-test-manager.log:113: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/acceptance/go-test-manager.log:115: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/acceptance/go-test-manager.log:117: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/acceptance/go-test-manager.log:119: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/acceptance/go-test-manager.log:121: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/acceptance/go-test-manager.log:123: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/acceptance/supervisor-test.log:71: trailing whitespace.
++The CI failure: remove the original, make an unrelated directory with the same name. The held ... 
+agents/runs/P1-T7/controls/control-patch.diff:6: space before tab in indent.
++ 		HealthProbeBindAddress:  opts.HealthAddr,
+agents/runs/P1-T7/controls/control-patch.diff:7: space before tab in indent.
++ 		GracefulShutdownTimeout: &shutdown,
+agents/runs/P1-T7/controls/control-patch.diff:8: space before tab in indent.
++ 	}
+agents/runs/P1-T7/controls/control-patch.diff:11: space before tab in indent.
++ 		// The pinned controller-runtime defaults apply to the timings (lease 15 s, renew 10 s, retry 2 s).
+agents/runs/P1-T7/controls/control-patch.diff:12: space before tab in indent.
++ 		// Release on cancel is safe only because the command exits immediately after Run returns (ADR-010).
+agents/runs/P1-T7/controls/control-patch.diff:13: space before tab in indent.
++ 		mopts.LeaderElection = true
+agents/runs/P1-T7/revision2/acceptance/git-diff-check.log:62: trailing whitespace.
+++The CI failure: remove the original, make an unrelated directory with the same name. The held ... 
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:61: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:63: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:65: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:67: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:69: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:71: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:75: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:77: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:79: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:81: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:83: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:85: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:89: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:91: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:93: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:95: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:97: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:99: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:103: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:105: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:107: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:109: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:111: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:113: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:117: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:119: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:121: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:123: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:125: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/acceptance/go-test-manager.log:127: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/acceptance/supervisor-test.log:71: trailing whitespace.
++The CI failure: remove the original, make an unrelated directory with the same name. The held ... 
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:61: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:63: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:65: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:67: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:69: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:71: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:75: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:77: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:79: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:81: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:83: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:85: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:89: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:91: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:93: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:95: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:97: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:99: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:103: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:105: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:107: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:109: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:111: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:113: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:117: space before tab in indent.
++    	loopback host:port for /healthz and /readyz (default "127.0.0.1:8083")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:119: space before tab in indent.
++    	path to a kubeconfig file; required unless running in-cluster ($KUBECONFIG and ~/.kube/config are never read)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:121: space before tab in indent.
++    	existing namespace that holds the leader election Lease (required; never discovered)
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:123: space before tab in indent.
++    	loopback host:port for the metrics endpoint (default "127.0.0.1:8082")
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:125: space before tab in indent.
++    	loopback host:port for the Agent budget webhook; empty (default) starts no webhook server; requires --webhook-cert-dir
+agents/runs/P1-T7/revision2/attempt1-no-tools/go-test-manager.log:127: space before tab in indent.
++    	directory with tls.crt and tls.key for the webhook; requires --webhook-bind-address
+agents/runs/P1-T7/revision2/controls/election-disabled.patch.diff:11: space before tab in indent.
++ 		return
+agents/runs/P1-T7/revision2/controls/election-disabled.patch.diff:12: space before tab in indent.
++ 	}
+agents/runs/P1-T7/revision2/controls/election-disabled.patch.diff:13: space before tab in indent.
++ 	mopts.LeaderElection = true
+agents/runs/P1-T7/revision2/controls/release-on-cancel-true.patch.diff:6: space before tab in indent.
++ 	mopts.LeaderElectionID = LeaderElectionID
+agents/runs/P1-T7/revision2/controls/release-on-cancel-true.patch.diff:7: space before tab in indent.
++ 	mopts.LeaderElectionNamespace = opts.LeaderElectionNamespace
+agents/runs/P1-T7/revision2/controls/release-on-cancel-true.patch.diff:8: space before tab in indent.
++ 	mopts.LeaderElectionResourceLock = resourcelock.LeasesResourceLock
+agents/runs/P1-T7/revision2/controls/release-on-cancel-true.patch.diff:12: trailing whitespace.
++ 
