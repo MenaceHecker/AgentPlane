@@ -68,7 +68,19 @@ type probeRecord struct {
 	path   string
 	// holder is the spec.holderIdentity a Lease POST or PUT carried (nil for other requests).
 	holder *string
+	// renew is the spec.renewTime that request carried (zero when absent). It is the time the manager stamped
+	// into the record, which is what the expiry rule counts from; Lease times are serialized to microseconds.
+	renew time.Time
+	// status is the HTTP status the API server (or the probe's denial) answered with; 0 until the request returns.
+	status int
 }
+
+// succeeded reports whether the request got a 2xx answer.
+func (r probeRecord) succeeded() bool { return r.status >= 200 && r.status < 300 }
+
+// leaseTimePrecision is the only allowance in the expiry assertions: Lease renewTime is a MicroTime, so each of
+// the two timestamps compared is truncated to a whole microsecond when serialized.
+const leaseTimePrecision = 2 * time.Microsecond
 
 func (r probeRecord) isLease() bool { return strings.Contains(r.path, "/leases") }
 func (r probeRecord) isEvent() bool { return strings.Contains(r.path, "/events") }
@@ -140,17 +152,28 @@ func (p *probe) wrap(cfg *rest.Config) *rest.Config {
 						if l, ok := obj.(*coordinationv1.Lease); ok {
 							h := ptr.Deref(l.Spec.HolderIdentity, "")
 							rec.holder = &h
+							if l.Spec.RenewTime != nil {
+								rec.renew = l.Spec.RenewTime.Time
+							}
 						}
 					}
 				}
 			}
 			p.mu.Lock()
 			p.recs = append(p.recs, rec)
+			idx := len(p.recs) - 1
 			p.mu.Unlock()
+			setStatus := func(code int) {
+				p.mu.Lock()
+				p.recs[idx].status = code
+				p.mu.Unlock()
+			}
 			if code := p.denyLeases.Load(); code != 0 && rec.isLease() {
+				setStatus(int(code))
 				return deniedResponse(req, int(code)), nil
 			}
 			if code := p.denyEvents.Load(); code != 0 && rec.isEvent() && rec.isWrite() {
+				setStatus(int(code))
 				return deniedResponse(req, int(code)), nil
 			}
 			if rec.isWrite() && !rec.isLease() && !rec.isEvent() {
@@ -163,7 +186,11 @@ func (p *probe) wrap(cfg *rest.Config) *rest.Config {
 					return nil, fmt.Errorf("probe %s: controller write abandoned after the stand-in was released", p.name)
 				}
 			}
-			return rt.RoundTrip(req)
+			resp, err := rt.RoundTrip(req)
+			if resp != nil {
+				setStatus(resp.StatusCode)
+			}
+			return resp, err
 		})
 	})
 	return c
@@ -208,22 +235,22 @@ func (p *probe) sawGet(substr string) bool {
 	return false
 }
 
-// acquirePut is this manager's first Lease POST or PUT that names a holder.
+// acquirePut is this manager's first successful Lease POST or PUT that names a holder.
 func (p *probe) acquirePut() (probeRecord, bool) {
 	for _, r := range p.records() {
-		if r.isLease() && (r.method == http.MethodPut || r.method == http.MethodPost) && r.holder != nil && *r.holder != "" {
+		if r.isLease() && (r.method == http.MethodPut || r.method == http.MethodPost) && r.holder != nil && *r.holder != "" && r.succeeded() {
 			return r, true
 		}
 	}
 	return probeRecord{}, false
 }
 
-// lastHolderPut is this manager's last Lease update that named a holder (its final renewal).
+// lastHolderPut is this manager's last successful Lease POST or PUT that named a holder (its final renewal).
 func (p *probe) lastHolderPut() (probeRecord, bool) {
 	var out probeRecord
 	ok := false
 	for _, r := range p.records() {
-		if r.isLease() && r.method == http.MethodPut && r.holder != nil && *r.holder != "" {
+		if r.isLease() && (r.method == http.MethodPut || r.method == http.MethodPost) && r.holder != nil && *r.holder != "" && r.succeeded() {
 			out, ok = r, true
 		}
 	}
@@ -491,7 +518,7 @@ func TestCleanStopHandsOverOnlyAfterTheLeaseExpiresAndTheOldLeaderStoppedWriting
 	if h := holderOf(c, ns); h != holderA {
 		t.Fatalf("after a clean stop the Lease holder is %q, want it retained as %q until expiry", h, holderA)
 	}
-	acq := awaitExpiryTakeover(t, c, ns, a, b, holderA)
+	acq, expiry := awaitExpiryTakeover(t, c, ns, a, b, holderA)
 
 	// ORDER: every controller write by A precedes B's first; nothing by B precedes its acquiring request.
 	lastA := lastSeq(a.probe.workWrites())
@@ -502,8 +529,8 @@ func TestCleanStopHandsOverOnlyAfterTheLeaseExpiresAndTheOldLeaderStoppedWriting
 		t.Fatal("B did not write after taking over")
 	}
 	for _, w := range bw {
-		if w.seq < lastA || w.seq < acq.seq {
-			t.Errorf("B wrote before A's last write or before it held the Lease: %s %s (seq %d; A last %d; B acquired %d)", w.method, w.path, w.seq, lastA, acq.seq)
+		if w.seq < lastA || w.seq < acq.seq || w.at.Add(leaseTimePrecision).Before(expiry) {
+			t.Errorf("B wrote before A's last write, before it held the Lease or before the old Lease expired (%s): %s %s (seq %d at %s; A last %d; B acquired %d)", expiry.Format(time.RFC3339Nano), w.method, w.path, w.seq, w.at.Format(time.RFC3339Nano), lastA, acq.seq)
 		}
 	}
 	l, _ := getLease(c, ns)
@@ -558,7 +585,7 @@ func TestShutdownTimeoutKeepsTheLeaseUntilExpiryAndTheStandbyWritesOnlyAfterward
 	time.Sleep(500 * time.Millisecond)
 	lastA := lastSeq(a.probe.workWrites())
 
-	acq := awaitExpiryTakeover(t, c, ns, a, b, holderA)
+	acq, expiry := awaitExpiryTakeover(t, c, ns, a, b, holderA)
 	if got := lastSeq(a.probe.workWrites()); got != lastA {
 		t.Errorf("A recorded a controller write after its stand-in was released: last %d, then %d", lastA, got)
 	}
@@ -572,17 +599,20 @@ func TestShutdownTimeoutKeepsTheLeaseUntilExpiryAndTheStandbyWritesOnlyAfterward
 		t.Fatal("B did not write after taking over")
 	}
 	for _, w := range bw {
-		if w.seq < lastA || w.seq < acq.seq {
-			t.Errorf("B wrote before A's last write or before it held the Lease: %s %s (seq %d; A last %d; B acquired %d)", w.method, w.path, w.seq, lastA, acq.seq)
+		if w.seq < lastA || w.seq < acq.seq || w.at.Add(leaseTimePrecision).Before(expiry) {
+			t.Errorf("B wrote before A's last write, before it held the Lease or before the old Lease expired (%s): %s %s (seq %d at %s; A last %d; B acquired %d)", expiry.Format(time.RFC3339Nano), w.method, w.path, w.seq, w.at.Format(time.RFC3339Nano), lastA, acq.seq)
 		}
 	}
 	t.Logf("MEASURED shutdown timeout: Run returned %s after the cancel with %q; A's last controller write seq %d; B acquired at seq %d; B's first controller write seq %d", took.Round(time.Millisecond), err, lastA, acq.seq, bw[0].seq)
 }
 
 // awaitExpiryTakeover waits for b to take the Lease from holderA and proves the takeover went through expiry,
-// not release: neither manager ever sent a Lease update with an empty holder, and b's acquiring request came a
-// full lease duration after a's final renewal (less one second for clock granularity). It returns b's acquiring request.
-func awaitExpiryTakeover(t *testing.T, c client.Client, ns string, a, b *runner, holderA string) probeRecord {
+// not release. It asserts: neither manager ever sent a Lease update with an empty holder; the renewTime b stamped
+// into its acquiring request is at least a full lease duration after the renewTime of a's last SUCCESSFUL
+// holder-bearing request (the only allowance is leaseTimePrecision, the microsecond serialization of the two
+// timestamps); and no controller write by b happened before that expiry instant. It returns b's acquiring request
+// and the expiry instant (a's last successful renewTime + the 15 s lease duration).
+func awaitExpiryTakeover(t *testing.T, c client.Client, ns string, a, b *runner, holderA string) (probeRecord, time.Time) {
 	t.Helper()
 	bound := electionLeaseDuration + 2*electionRetryPeriod + electionMargin
 	took := waitFor(t, bound, "the standby to take the Lease after it expired", func() bool {
@@ -596,17 +626,23 @@ func awaitExpiryTakeover(t *testing.T, c client.Client, ns string, a, b *runner,
 	}
 	acq, ok := b.probe.acquirePut()
 	if !ok {
-		t.Fatal("no acquiring Lease request from the standby was recorded")
+		t.Fatal("no successful acquiring Lease request from the standby was recorded")
 	}
 	last, ok := a.probe.lastHolderPut()
-	if !ok {
-		t.Fatal("no renewal from the old leader was recorded")
+	if !ok || last.renew.IsZero() || acq.renew.IsZero() {
+		t.Fatalf("missing renewTime evidence: a's last successful renewal %+v, b's acquisition %+v", last, acq)
 	}
-	if early := last.at.Add(electionLeaseDuration - time.Second).Sub(acq.at); early > 0 {
-		t.Errorf("the standby acquired %s before the old leader's last renewal had aged through the %s lease duration", early, electionLeaseDuration)
+	expiry := last.renew.Add(electionLeaseDuration)
+	if early := expiry.Add(-leaseTimePrecision).Sub(acq.renew); early > 0 {
+		t.Errorf("the standby acquired %s before the old leader's last successful renewal (renewTime %s) had aged through the %s lease duration", early, last.renew.Format(time.RFC3339Nano), electionLeaseDuration)
 	}
-	t.Logf("MEASURED expiry takeover: %s of waiting after the check began; standby acquired %s after the old leader's last renewal (lease duration %s, bound asserted %s)", took.Round(time.Millisecond), acq.at.Sub(last.at).Round(time.Millisecond), electionLeaseDuration, bound)
-	return acq
+	for _, w := range b.probe.workWrites() {
+		if w.at.Add(leaseTimePrecision).Before(expiry) {
+			t.Errorf("the standby wrote %s %s at %s, %s before the old Lease expired (%s)", w.method, w.path, w.at.Format(time.RFC3339Nano), expiry.Sub(w.at), expiry.Format(time.RFC3339Nano))
+		}
+	}
+	t.Logf("MEASURED expiry takeover: %s of waiting after the check began; the standby stamped its acquisition %s after the old leader's last successful renewTime (lease duration %s, allowance %s, bound asserted %s)", took.Round(time.Millisecond), acq.renew.Sub(last.renew).Round(time.Millisecond), electionLeaseDuration, leaseTimePrecision, bound)
+	return acq, expiry
 }
 
 func lastSeq(rs []probeRecord) int64 {
