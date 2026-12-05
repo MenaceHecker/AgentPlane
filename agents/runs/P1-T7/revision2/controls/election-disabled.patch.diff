@@ -1,0 +1,13 @@
+diff --git a/internal/manager/manager.go b/internal/manager/manager.go
+index f4e6cf3..56971e7 100644
+--- a/internal/manager/manager.go
++++ b/internal/manager/manager.go
+@@ -273,7 +273,7 @@ func cacheStarted(mgr ctrl.Manager) healthz.Checker {
+ // stopped, so a release could let a standby start while the old leader is still writing. Without release, a
+ // clean stop or a timed-out stop leaves the record in place and the standby acquires only after it expires.
+ func applyElection(mopts *ctrl.Options, opts Options) {
+-	if opts.DisableLeaderElection {
++	if true || opts.DisableLeaderElection { // CONTROL ONLY: election disabled
+ 		return
+ 	}
+ 	mopts.LeaderElection = true

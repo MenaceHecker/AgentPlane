@@ -1,0 +1,2 @@
+ERROR: bin/setup-envtest is missing; run 'make tools'.
+make: *** [test-envtest] Error 1
