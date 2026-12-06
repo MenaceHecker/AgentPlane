@@ -186,6 +186,39 @@ worker with `agentplane.io/pool=tenant` carrying the taint
 placement **intent**; kind's default CNI does not enforce NetworkPolicy, so this
 is **not tenant isolation**.
 
+### Tenant NetworkPolicy enforcement test (P1-T8)
+
+The default kind cluster above uses kindnet and does not enforce Kubernetes
+NetworkPolicy. P1-T8 uses a separate kind topology with Cilium v1.20.5 and the
+digest-pinned images in [`deploy/kind/netpol/cilium-values.yaml`](../deploy/kind/netpol/cilium-values.yaml).
+It exercises the NetworkPolicy created by the Tenant controller and reports only
+the enumerated TCP and TCP DNS paths on that local kind/Cilium setup. It does not
+claim AKS or production behavior, universal isolation, ICMP behavior, or gateway
+egress policy.
+
+The live runner accepts only the separately authorized cluster name
+`agentplane-p1-netpol`. It creates a fresh private kubeconfig, refuses an existing
+cluster of that name, uses an explicit context for cluster operations, and deletes
+that exact cluster only after a complete matrix and verified fixture cleanup.
+Run it only after the owner has authorized that exact cluster lifecycle:
+
+```bash
+python3 -I scripts/test-network-policy.py --cluster agentplane-p1-netpol
+```
+
+Offline checks do not create a cluster:
+
+```bash
+make netpol-chart-check       # pinned chart registry only; no cluster access
+make netpol-harness-test      # stubs only; no Docker, network, or cluster access
+```
+
+The test-only Cilium install is privileged and cluster-scoped. The harness uses a
+temporary test namespace and Tenant fixtures, verifies the controller-created
+default-deny policy, runs positive and negative connectivity controls, and records
+raw evidence under `agents/runs/P1-T8/`. A failed or ambiguous run retains its
+evidence and cluster for inspection; it does not retry the acceptance matrix.
+
 Rules the scripts enforce:
 
 - **Always pass `--context kind-<name>` to kubectl.** `kind` switches your current
