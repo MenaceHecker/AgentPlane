@@ -73,6 +73,10 @@ make-args-test: ## Test that Make variables reach the scripts as data: quotes, s
 kind-config-test: ## Test the kind topology, node-shape checks and cluster targeting with stub tools (no Docker, no cluster)
 	@scripts/test-kind-cluster.sh
 
+.PHONY: netpol-chart-check
+netpol-chart-check: ## Render and validate the pinned Cilium chart (registry access only; no cluster)
+	@set -o pipefail; helm template cilium oci://quay.io/cilium/charts/cilium --version 1.20.5 -f deploy/kind/netpol/cilium-values.yaml | python3 -I scripts/check_cilium_chart.py
+
 .PHONY: fmt-check
 fmt-check: ## Check Go formatting without modifying files
 	@scripts/check-go.sh fmt-check
