@@ -77,6 +77,10 @@ kind-config-test: ## Test the kind topology, node-shape checks and cluster targe
 netpol-chart-check: ## Render and validate the pinned Cilium chart (registry access only; no cluster)
 	@set -o pipefail; helm template cilium oci://quay.io/cilium/charts/cilium --version 1.20.5 -f deploy/kind/netpol/cilium-values.yaml | python3 -I scripts/check_cilium_chart.py
 
+.PHONY: netpol-harness-test
+netpol-harness-test: ## Offline P1-T8 harness safety tests (stub-only; no cluster, Docker, network, cloud or provider)
+	@python3 -I -m unittest discover -s scripts/tests -p 'test_network_policy.py' -v
+
 .PHONY: fmt-check
 fmt-check: ## Check Go formatting without modifying files
 	@scripts/check-go.sh fmt-check

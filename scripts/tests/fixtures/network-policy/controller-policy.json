@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "name": "default-deny-all",
+    "namespace": "tenant-a",
+    "uid": "np-1",
+    "labels": {
+      "agentplane.io/tenant": "tenant-a",
+      "agentplane.io/tenant-uid": "t-1"
+    }
+  },
+  "spec": {
+    "podSelector": {},
+    "policyTypes": ["Ingress", "Egress"]
+  }
+}
