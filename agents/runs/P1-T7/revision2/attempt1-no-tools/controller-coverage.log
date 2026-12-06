@@ -1,0 +1,29 @@
+test_check_fails_on_a_missing_profile_and_reports_why (test_controller_coverage.CommandLineTests.test_check_fails_on_a_missing_profile_and_reports_why) ... ok
+test_the_default_profile_directory_is_ignored_by_git (test_controller_coverage.CommandLineTests.test_the_default_profile_directory_is_ignored_by_git) ... ok
+test_usage_errors_exit_2 (test_controller_coverage.CommandLineTests.test_usage_errors_exit_2) ... ok
+test_a_block_counts_as_covered_if_any_profile_covers_it (test_controller_coverage.ComputeTests.test_a_block_counts_as_covered_if_any_profile_covers_it) ... ok
+test_a_listed_file_with_no_statements_is_an_error (test_controller_coverage.ComputeTests.test_a_listed_file_with_no_statements_is_an_error) ... ok
+test_conflicting_statement_counts_for_one_block_are_an_error (test_controller_coverage.ComputeTests.test_conflicting_statement_counts_for_one_block_are_an_error) ... ok
+test_each_group_is_measured_separately_from_its_own_files (test_controller_coverage.ComputeTests.test_each_group_is_measured_separately_from_its_own_files) ... ok
+test_files_outside_the_groups_and_other_packages_never_change_a_figure (test_controller_coverage.ComputeTests.test_files_outside_the_groups_and_other_packages_never_change_a_figure) ... ok
+test_the_figure_is_weighted_by_statements_not_by_blocks (test_controller_coverage.ComputeTests.test_the_figure_is_weighted_by_statements_not_by_blocks) ... ok
+test_accepts_all_three_modes_and_blank_lines (test_controller_coverage.ParseTests.test_accepts_all_three_modes_and_blank_lines) ... ok
+test_rejects_malformed_input (test_controller_coverage.ParseTests.test_rejects_malformed_input) ... ok
+test_a_file_listed_in_two_groups_is_an_error (test_controller_coverage.ReportAndGateTests.test_a_file_listed_in_two_groups_is_an_error) ... ok
+test_a_missing_listed_file_or_malformed_profile_is_an_error_not_a_pass (test_controller_coverage.ReportAndGateTests.test_a_missing_listed_file_or_malformed_profile_is_an_error_not_a_pass) ... ok
+test_a_source_file_in_no_group_or_a_listed_file_that_does_not_exist_is_an_error (test_controller_coverage.ReportAndGateTests.test_a_source_file_in_no_group_or_a_listed_file_that_does_not_exist_is_an_error) ... ok
+test_either_group_failing_fails_independently (test_controller_coverage.ReportAndGateTests.test_either_group_failing_fails_independently) ... ok
+test_exactly_seventy_percent_passes_and_just_below_fails (test_controller_coverage.ReportAndGateTests.test_exactly_seventy_percent_passes_and_just_below_fails) ... ok
+test_the_real_source_directory_is_fully_assigned (test_controller_coverage.ReportAndGateTests.test_the_real_source_directory_is_fully_assigned) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.011s
+
+OK
++ go test -count=1 -coverpkg=github.com/MenaceHecker/AgentPlane/internal/controller -coverprofile=/Users/tm2508/Dev/AgentPlane/agents/runs/P1-T7/revision2/acceptance/src/coverage/controller-unit.out ./internal/controller/
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	0.429s	coverage: 36.3% of statements in github.com/MenaceHecker/AgentPlane/internal/controller
++ make test-envtest ENVTEST_K8S_VERSION=1.35.0
+ERROR: bin/setup-envtest is missing; run 'make tools'.
+make[1]: *** [test-envtest] Error 1
+controller-coverage: FAIL: make exited 2
+make: *** [test-controller-coverage] Error 1

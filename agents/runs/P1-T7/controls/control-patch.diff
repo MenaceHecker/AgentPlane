@@ -1,0 +1,13 @@
+diff --git a/internal/manager/manager.go b/internal/manager/manager.go
+index 8b1ebfb..736f848 100644
+--- a/internal/manager/manager.go
++++ b/internal/manager/manager.go
+@@ -212,7 +212,7 @@ func New(cfg *rest.Config, opts Options) (ctrl.Manager, error) {
+ 		HealthProbeBindAddress:  opts.HealthAddr,
+ 		GracefulShutdownTimeout: &shutdown,
+ 	}
+-	if !opts.DisableLeaderElection {
++	if false && !opts.DisableLeaderElection { // CONTROL ONLY: election disabled
+ 		// The pinned controller-runtime defaults apply to the timings (lease 15 s, renew 10 s, retry 2 s).
+ 		// Release on cancel is safe only because the command exits immediately after Run returns (ADR-010).
+ 		mopts.LeaderElection = true

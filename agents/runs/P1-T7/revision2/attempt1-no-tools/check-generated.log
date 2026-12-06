@@ -1,0 +1,2 @@
+ERROR: bin/controller-gen is missing; run 'make tools'.
+make: *** [check-generated] Error 1

@@ -1,0 +1,8 @@
+go version go1.27.4 darwin/arm64
+8.30.1
+Python 3.14.7
+Darwin arm64
+controller-runtime v0.25.3
+client-go v0.37.0
+1.35.0-darwin-arm64
+1.37.0-darwin-arm64
