@@ -24,7 +24,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T5 | `phase-1/controller-integration` | MERGED | [PR #22](https://github.com/MenaceHecker/AgentPlane/pull/22) | 2026-12-01 |
 | P1-T6 | `phase-1/drift` | MERGED (owner direction) | [PR #24](https://github.com/MenaceHecker/AgentPlane/pull/24) | 2026-12-03 |
 | P1-T7 | `phase-1/restart-safety` | APPROVED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (draft) | 2026-12-06 |
-| P1-T8 | `phase-1/netpol-enforcement` | PLANNED | — | 2026-12-06 |
+| P1-T8 | `phase-1/netpol-enforcement` | IN_PROGRESS | — | 2026-12-06 |
 
 ## Task evidence and notes
 
@@ -79,7 +79,7 @@ The local unstaged root-prompt deletion remains unrelated owner-managed workspac
 [P1-T1 plan](../agents/plans/P1-T1.md), [run report](../agents/runs/P1-T1.md): merged through [PR #14](https://github.com/MenaceHecker/AgentPlane/pull/14) at merge commit `cf246562456137708bd4577cba87cb3dfa4b91b7`; original scaffold PR #13 merged at `d737fdc95bb88dfeef123a253b2a767303fe2848`. PR #14 final-head CI run `46169573606` passed all eight jobs, including generated checks and envtest on Kubernetes 1.35.0 and 1.37.0; GitGuardian passed. The signed-int32 fix and raw-JSON boundary tests resolve the r1 major. The full Phase 0 batch, secret scans, and clean-clone procedure were not rerun for this narrow fix. R1 minor findings 2–4 remain deferred as documented in r2; PR #14's description records them. No reconciliation, cross-resource webhook (P1-T4), runtime status/events, quota or registry policy, leader election (P1-T7), or Phase 1 completion is claimed. P1-T3 to P1-T7 remain DRAFT and are not started.
 - [Phase 1 draft roadmap](../agents/plans/P1.md): P1-T1 through P1-T7 proposed, execution gated on owner-confirmed Phase 0 exit. Individual approved task plans still required.
 
-**P1-T8 plan approved:** [plan](../agents/plans/P1-T8.md). The owner approved the plan with “I approve the plan,” then separately authorized creation/use and teardown of the exact cluster `agentplane-p1-netpol`. Teardown is authorized only after the run evidence is recorded and fixture cleanup is verified; it does not authorize deleting another cluster. No cluster/Docker/CNI command ran. P1-T7 remains separate, and Phase 1 is not complete.
+**P1-T8 execution in progress:** [plan](../agents/plans/P1-T8.md), [Claude execution prompt](../P1-T8-EXECUTION-CLAUDE-PROMPT.md). The owner approved the plan with “I approve the plan,” then separately authorized creation/use and teardown of the exact cluster `agentplane-p1-netpol`. Teardown is authorized only after the run evidence is recorded and fixture cleanup is verified; it does not authorize deleting another cluster. No cluster/Docker/CNI command has run in this execution yet. P1-T7 remains separate, and Phase 1 is not complete.
 
 **P1-T2 plan approval:** the owner approved the original plan on 2026-11-29, then stated: “I choose recommended Pod-type maxima, and I approve the recommended deletion plan”. This approves revised decision 4 (Pod-type maxima) and revised decision 7 (namespace preflight/finalizer policy). The [revised plan](../agents/plans/P1-T2.md) is authorized for implementation within its scope. The first remaining commit must amend ADR-008 to reflect the selected decisions and cite this approval. This does not authorize merge or P1-T3.
 
