@@ -3,12 +3,18 @@
 
 import argparse
 import hashlib
+import io
+import ipaddress
 import json
 import os
 import re
 import signal
 import sys
+import tarfile
 import time
+import urllib.error
+from urllib.parse import urlparse
+import urllib.request
 from datetime import datetime, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -92,9 +98,23 @@ def verify_private_kubeconfig_view(raw):
     cluster_names = {item.get("name") for item in clusters}
     user_names = {item.get("name") for item in users}
     context_body = contexts[0].get("context") or {}
-    if context_body.get("cluster") not in cluster_names or context_body.get("user") not in user_names:
+    if cluster_names != {CONTEXT} or context_body.get("cluster") != CONTEXT or context_body.get("user") not in user_names:
         raise RunError("private context does not reference its sole cluster and user")
+    server = ((clusters[0].get("cluster") or {}).get("server"))
+    parsed = urlparse(server or "")
+    if parsed.scheme != "https" or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise RunError("private kubeconfig API server is not a loopback HTTPS endpoint")
+    if (clusters[0].get("cluster") or {}).get("proxy-url"):
+        raise RunError("private kubeconfig must not route through a proxy")
+    auth = users[0].get("user") or {}
+    if "exec" in auth or "auth-provider" in auth:
+        raise RunError("private kubeconfig unexpectedly uses external credential execution")
     return {"context": CONTEXT, "contexts": 1, "clusters": 1, "users": 1}
+
+
+def is_local_docker_endpoint(endpoint):
+    parsed = urlparse(endpoint or "")
+    return parsed.scheme == "unix" and not parsed.netloc and parsed.path.startswith("/") and ".." not in parsed.path.split("/")
 
 
 def parse_nodes(raw):
@@ -119,6 +139,11 @@ def parse_nodes(raw):
             if pool not in ("system", "tenant") or pool in pools:
                 raise RunError("unexpected or duplicate worker pool label %r" % pool)
             pools[pool] = metadata.get("name")
+            if pool == "tenant":
+                taints = (node.get("spec") or {}).get("taints") or []
+                if not any(t.get("key") == "agentplane.io/pool" and t.get("value") == "tenant"
+                           and t.get("effect") == "NoSchedule" for t in taints):
+                    raise RunError("tenant worker lacks the approved NoSchedule taint")
         if (node.get("status") or {}).get("conditions") is None:
             raise RunError("node has no Ready condition data")
         ready = next((c.get("status") for c in node["status"]["conditions"] if c.get("type") == "Ready"), None)
@@ -188,8 +213,20 @@ def verify_tenant_policy(obj, tenant_name, tenant_uid):
 
 def child_environment(base=None):
     env = dict(os.environ if base is None else base)
-    for key in ("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "KUBERNETES_SERVICE_PORT_HTTPS"):
+    for key in ("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "KUBERNETES_SERVICE_PORT_HTTPS",
+                "DOCKER_HOST", "DOCKER_CONTEXT"):
         env.pop(key, None)
+    return env
+
+
+def go_build_environment():
+    env = child_environment()
+    env.pop("GOFLAGS", None)
+    env.pop("GOWORK", None)
+    env.pop("GOENV", None)
+    env["GOTOOLCHAIN"] = "local"
+    env["GOWORK"] = "off"
+    env["GOENV"] = "off"
     return env
 
 
@@ -223,6 +260,17 @@ class NetworkPolicyRun:
         self.user_context_after = None
         self.kubeconfig = None
         self.run_id = None
+        self.image = None
+        self.image_id = None
+        self.tenant_records = {}
+        self.pods = {}
+        self.control_namespace = None
+        self.control_namespace_uid = None
+        self.started_ns = time.time_ns()
+        self.matrix_complete = False
+        self.cleanup_complete = False
+        self.cluster_deleted = False
+        self.outcome = "INCOMPLETE"
 
     def say(self, message):
         try:
@@ -243,11 +291,17 @@ class NetworkPolicyRun:
             raise Interrupted()
 
     def argv(self, tool, *args):
-        exe = self.tool_overrides.get(tool, tool)
+        if tool in ("manager", "cleanup") and self.wd is not None:
+            default = self.wd.file_path(tool)
+        else:
+            default = tool
+        exe = self.tool_overrides.get(tool, default)
         return [exe, *args]
 
-    def command_timeout(self, label):
-        return TIMEOUTS[label.split(":", 1)[0]]
+    def command_timeout(self, tool, label):
+        if label.startswith("go-build:"):
+            return TIMEOUTS["go-build"]
+        return TIMEOUTS.get(tool, TIMEOUTS["kubectl"])
 
     def run_command(self, tool, label, args, timeout=None, env=None, stdin_bytes=None, keep_output=True):
         if self.owner is None or self.wd is None:
@@ -283,17 +337,25 @@ class NetworkPolicyRun:
                         os.close(fd)
                     except OSError:
                         pass
-        end = self.mono() + (timeout if timeout is not None else self.command_timeout(label))
+        end = self.mono() + (timeout if timeout is not None else self.command_timeout(tool, label))
         while True:
             self.owner.poll(child)
             if child.done:
                 break
             if self.owner.interrupted is not None and not self.cleaning:
                 self.owner.shutdown(10.0, 5.0, children=[child])
+                self.persist_child_logs(stem, self.read_child_log(child, "stdout"), self.read_child_log(child, "stderr"))
+                self.flush_jsonl("commands.jsonl", {"n": self.command_counter, "label": label,
+                                   "argv": argv, "state": child.state, "exit": child.exit_code,
+                                   "interrupted": True})
                 raise Interrupted()
             if self.mono() >= end:
                 self.owner.shutdown(10.0, 5.0, children=[child])
-                raise RunError("%s timed out after %.1f seconds (state %s)" % (label, timeout or self.command_timeout(label), child.state))
+                self.persist_child_logs(stem, self.read_child_log(child, "stdout"), self.read_child_log(child, "stderr"))
+                self.flush_jsonl("commands.jsonl", {"n": self.command_counter, "label": label,
+                                   "argv": argv, "state": child.state, "exit": child.exit_code,
+                                   "timed_out": True})
+                raise RunError("%s timed out after %.1f seconds (state %s)" % (label, timeout or self.command_timeout(tool, label), child.state))
             self.sleep(0.02)
         elapsed = time.monotonic_ns() - start
         stdout = self.read_child_log(child, "stdout")
@@ -351,6 +413,7 @@ class NetworkPolicyRun:
         kube_fd = self.wd.create_file("kubeconfig")
         os.close(kube_fd)
         self.kubeconfig = self.wd.file_path("kubeconfig")
+        self.image = "agentplane/p1-t8-probe:" + self.run_id
 
     def read_user_context(self):
         """Read only the user's effective current context, preserving ambient KUBECONFIG; store a hash only."""
@@ -366,9 +429,761 @@ class NetworkPolicyRun:
     def explicit_kubectl(self, *args):
         return kubectl_argv(self.kubeconfig, *args)
 
-    def execute(self):
-        raise NotImplementedError("live P1-T8 orchestration is added in commit 5")
+    def command(self, tool, label, args, timeout=None, env=None, stdin_bytes=None,
+                allowed=(0,), keep_output=True):
+        result = self.run_command(tool, label, args, timeout=timeout, env=env,
+                                  stdin_bytes=stdin_bytes, keep_output=keep_output)
+        if result.code not in allowed:
+            raise RunError("%s exited %s; see %s" % (label, result.code, ", ".join(result.log_names)))
+        return result
 
+    def kubectl(self, label, *args, **kwargs):
+        return self.command("kubectl", label, self.explicit_kubectl(*args), **kwargs)
+
+    def helm(self, label, *args, **kwargs):
+        return self.command("helm", label, helm_argv(self.kubeconfig, *args), **kwargs)
+
+    def json_command(self, label, *args, **kwargs):
+        result = self.kubectl(label, *args, **kwargs)
+        try:
+            return json.loads(result.stdout)
+        except ValueError as exc:
+            raise RunError("%s returned invalid JSON: %s" % (label, exc))
+
+    def write_jsonl(self, name, record):
+        self.flush_jsonl(name, record)
+
+    def wait_until(self, label, predicate, timeout=180.0, interval=2.0):
+        end = self.mono() + timeout
+        last = None
+        while self.mono() < end:
+            self.check_interrupt()
+            try:
+                last = predicate()
+                if last:
+                    return last
+            except RunError as exc:
+                last = str(exc)
+            self.sleep(interval)
+        raise RunError("timed out waiting for %s; last observation: %r" % (label, last))
+
+    def save_json(self, name, value):
+        path = os.path.join(self.evidence, name)
+        with open(path, "w", encoding="utf-8") as stream:
+            json.dump(value, stream, sort_keys=True, indent=2)
+            stream.write("\n")
+            stream.flush()
+
+    def preflight(self):
+        self.user_context_before = self.read_user_context()
+        env = child_environment()
+        result = self.command("kind", "cluster-inventory-before", ["get", "clusters"], env=env, keep_output=False)
+        require_cluster_absent(result.stdout)
+        docker_context = self.command("docker", "docker-context-endpoint", ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], env=env, keep_output=False)
+        endpoint = docker_context.stdout.strip()
+        if not is_local_docker_endpoint(endpoint):
+            raise RunError("Docker context endpoint is not a local Unix socket; refusing remote Docker access")
+        docker = self.command("docker", "docker-daemon-preflight", ["info", "--format", "{{.NCPU}} {{.MemTotal}} {{.ServerVersion}}"], env=env)
+        capacity = docker.stdout.strip().split()
+        if len(capacity) != 3 or not capacity[0].isdigit() or not capacity[1].isdigit():
+            raise RunError("Docker did not report numeric CPU and memory capacity")
+        versions = {}
+        for tool, label, args in (("kind", "kind-version", ["version"]),
+                                  ("kubectl", "kubectl-client-version", ["version", "--client", "-o", "json"]),
+                                  ("helm", "helm-version", ["version", "--short"]),
+                                  ("go", "go-version", ["version"])):
+            result = self.command(tool, label, args, env=env)
+            versions[tool] = (result.stdout + result.stderr).strip()
+        self.save_json("tool-versions.json", versions)
+        self.save_json("preflight.json", {"cluster": AUTHORIZED_CLUSTER, "context": CONTEXT,
+                    "user_context_sha256_before": self.user_context_before,
+                    "cluster_absent_before_create": True, "node_image": "kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f",
+                    "docker_endpoint_kind": "local-unix-socket", "docker_endpoint_sha256": hashlib.sha256(endpoint.encode()).hexdigest(),
+                    "docker_cpu_count": int(capacity[0]), "docker_memory_bytes": int(capacity[1]),
+                    "docker_server_version": capacity[2],
+                    "pod_cidr": POD_CIDR, "cilium_chart_version": CHART_VERSION,
+                    "cilium_chart_digest": CHART_DIGEST, "agent_image": AGENT_IMAGE,
+                    "operator_image": OPERATOR_IMAGE})
+        self.cluster_created = True  # conservatively retain kubeconfig/workdir if create partially fails
+        self.command("kind", "create-dedicated-cluster", ["create", "cluster", "--name", AUTHORIZED_CLUSTER,
+                      "--config", os.path.join(REPO, "deploy/kind/netpol-config.yaml"), "--kubeconfig", self.kubeconfig],
+                     env=env, timeout=TIMEOUTS["kind"])
+        self.cluster_presence(True)
+        view = self.command("kubectl", "private-kubeconfig-view", ["config", "view", "--kubeconfig", self.kubeconfig, "-o", "json"], env=env, keep_output=False)
+        private = verify_private_kubeconfig_view(view.stdout)
+        self.save_json("private-kubeconfig.json", private)
+        self.helm("install-pinned-cilium", "install", "cilium", "oci://quay.io/cilium/charts/cilium",
+                  "--version", CHART_VERSION, "--namespace", "kube-system",
+                  "--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false",
+                  "--set", "operator.replicas=1", "--set", "envoy.enabled=false",
+                  "--set", "hubble.enabled=false", "--set", "image.useDigest=true",
+                  "--set", "image.digest=" + AGENT_IMAGE.split("@sha256:", 1)[1],
+                  "--set", "operator.image.useDigest=true", "--set",
+                  "operator.image.genericDigest=" + OPERATOR_IMAGE.split("@sha256:", 1)[1],
+                  "--wait", "--timeout", "5m", timeout=TIMEOUTS["helm"], env=env)
+        self.wait_for_cni()
+        self.verify_kind_node_images()
+        self.command("kubectl", "apply-tenant-crd", ["apply", "--kubeconfig", self.kubeconfig,
+                      "--context", CONTEXT, "-f", os.path.join(REPO, "config/crd/bases/agentplane.io_tenants.yaml")], env=env)
+        self.command("kubectl", "apply-agent-crd", ["apply", "--kubeconfig", self.kubeconfig,
+                      "--context", CONTEXT, "-f", os.path.join(REPO, "config/crd/bases/agentplane.io_agents.yaml")], env=env)
+        self.build_tools_and_image()
+        self.start_manager()
+        self.create_fixtures()
+
+    def wait_for_cni(self):
+        def ready_nodes():
+            doc = self.json_command("verify-three-ready-nodes", "get", "nodes", "-o", "json")
+            pools = parse_nodes(json.dumps(doc))
+            for node in doc["items"]:
+                info = node["status"]["nodeInfo"]
+                if not kernel_at_least_510(info.get("kernelVersion")):
+                    raise RunError("node %s kernel %r is below Cilium minimum 5.10" % (node["metadata"]["name"], info.get("kernelVersion")))
+                cidrs = (node.get("spec") or {}).get("podCIDRs") or ([node["spec"]["podCIDR"]] if (node.get("spec") or {}).get("podCIDR") else [])
+                if not cidrs or any(ipaddress.ip_network(cidr).subnet_of(ipaddress.ip_network(POD_CIDR)) is False for cidr in cidrs):
+                    raise RunError("node %s Pod CIDR is outside approved %s" % (node["metadata"]["name"], POD_CIDR))
+            return {"pools": pools,
+                    "kernels": {node["metadata"]["name"]: node["status"]["nodeInfo"].get("kernelVersion") for node in doc["items"]},
+                    "pod_cidrs": {node["metadata"]["name"]: ((node.get("spec") or {}).get("podCIDRs") or [node["spec"]["podCIDR"]]) for node in doc["items"]}}
+        node_inventory = self.wait_until("three Ready nodes, version/topology/kernel/CIDR", ready_nodes, timeout=240)
+        self.node_pools = node_inventory["pools"]
+        ds = self.wait_until("three Ready Cilium agents", lambda: self.cilium_daemonset(), timeout=300)
+        operator = self.wait_until("one Available Cilium operator", lambda: self.cilium_operator(), timeout=300)
+        config = self.json_command("cilium-config", "get", "configmap", "cilium-config", "-n", "kube-system", "-o", "json")
+        data = config.get("data") or {}
+        if data.get("ipam") != "kubernetes":
+            raise RunError("Cilium ConfigMap does not report Kubernetes IPAM")
+        if data.get("kube-proxy-replacement", "false").lower() not in ("false", "disabled"):
+            raise RunError("Cilium ConfigMap does not preserve kube-proxy")
+        self.save_json("cni.json", {"nodes": node_inventory["pools"], "kernels": node_inventory["kernels"],
+                    "pod_cidrs": node_inventory["pod_cidrs"], "daemonset": ds, "operator": operator,
+                    "chart_version": CHART_VERSION, "chart_digest": CHART_DIGEST,
+                    "agent_image": AGENT_IMAGE, "operator_image": OPERATOR_IMAGE,
+                    "ipam": data.get("ipam"), "kube_proxy_replacement": data.get("kube-proxy-replacement", "false")})
+
+    def cilium_daemonset(self):
+        doc = self.json_command("cilium-agent-state", "get", "daemonset", "cilium", "-n", "kube-system", "-o", "json")
+        status = doc.get("status") or {}
+        if status.get("desiredNumberScheduled") != 3 or status.get("numberReady") != 3:
+            return False
+        pods = self.json_command("cilium-agent-pods", "get", "pods", "-n", "kube-system", "-l", "k8s-app=cilium", "-o", "json")
+        if len(pods.get("items", [])) != 3:
+            return False
+        ids = []
+        expected_digest = AGENT_IMAGE.split("@", 1)[1]
+        observed_nodes = set()
+        expected_nodes = set(self.node_pools.values())
+        for pod in pods["items"]:
+            pod_status = pod.get("status") or {}
+            if pod_status.get("phase") != "Running" or not any(c.get("type") == "Ready" and c.get("status") == "True" for c in pod_status.get("conditions") or []):
+                return False
+            observed_nodes.add((pod.get("spec") or {}).get("nodeName"))
+            containers = (pod.get("spec") or {}).get("containers") or []
+            if not containers or any(c.get("image") != AGENT_IMAGE for c in containers):
+                raise RunError("Cilium agent Pod spec does not use the exact pinned image")
+            states = pod_status.get("containerStatuses") or []
+            if not states or any(expected_digest not in c.get("imageID", "") for c in states):
+                raise RunError("Cilium agent image ID does not match the pinned digest")
+            ids.extend(c.get("imageID") for c in states)
+        if observed_nodes != expected_nodes:
+            return False
+        return {"desired": 3, "ready": 3, "image_ids": ids}
+
+    def cilium_operator(self):
+        doc = self.json_command("cilium-operator-state", "get", "deployment", "cilium-operator", "-n", "kube-system", "-o", "json")
+        status = doc.get("status") or {}
+        if status.get("availableReplicas") != 1 or status.get("readyReplicas") != 1:
+            return False
+        expected_digest = OPERATOR_IMAGE.split("@", 1)[1]
+        ids = []
+        selector = (doc.get("spec") or {}).get("selector", {}).get("matchLabels") or {}
+        if not selector:
+            raise RunError("Cilium operator Deployment has no matchLabels selector")
+        selector_text = ",".join("%s=%s" % (key, value) for key, value in sorted(selector.items()))
+        pods = self.json_command("cilium-operator-pods", "get", "pods", "-n", "kube-system", "-l", selector_text, "-o", "json")
+        if len(pods.get("items", [])) != 1:
+            return False
+        pod = pods["items"][0]
+        pod_status = pod.get("status") or {}
+        if pod_status.get("phase") != "Running" or not any(c.get("type") == "Ready" and c.get("status") == "True" for c in pod_status.get("conditions") or []):
+            return False
+        containers = (pod.get("spec") or {}).get("containers") or []
+        if not containers or any(c.get("image") != OPERATOR_IMAGE for c in containers):
+            raise RunError("Cilium operator Pod spec does not use the exact pinned image")
+        statuses = pod_status.get("containerStatuses") or []
+        if not statuses or any(expected_digest not in c.get("imageID", "") for c in statuses):
+            raise RunError("Cilium operator image ID does not match the pinned digest")
+        ids.extend(c.get("imageID") for c in statuses)
+        return {"available": 1, "image_ids": ids}
+
+    def verify_kind_node_images(self):
+        result = self.command("kind", "authorized-kind-node-list", ["get", "nodes", "--name", AUTHORIZED_CLUSTER], env=child_environment())
+        names = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+        if len(names) != 3:
+            raise RunError("kind returned %d nodes for the authorized cluster, expected three" % len(names))
+        expected = "kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f"
+        inspected = []
+        for name in names:
+            output = self.command("docker", "inspect-authorized-node-" + name,
+                                  ["inspect", "--format", "{{.Config.Image}} {{.Image}}", name], env=child_environment())
+            fields = output.stdout.strip().split()
+            if len(fields) != 2 or fields[0] != expected:
+                raise RunError("authorized kind node %s does not use the exact pinned image" % name)
+            inspected.append({"name": name, "configured_image": fields[0], "image_id": fields[1]})
+        self.save_json("kind-nodes.json", inspected)
+
+    def build_tools_and_image(self):
+        env = go_build_environment()
+        for name, package in (("manager", "./cmd/manager"), ("cleanup", "./cmd/netpol-cleanup")):
+            output = os.path.join(self.wd.path, name)
+            self.command("go", "go-build:" + name, ["-C", REPO, "build", "-trimpath", "-o", output, package], timeout=TIMEOUTS["go-build"], env=env)
+            self.wd.adopt_file(name)
+        probe_bin = os.path.join(self.wd.path, "netpol-probe")
+        self.command("go", "go-build:probe", ["-C", REPO, "build", "-trimpath", "-o", probe_bin, "./cmd/netpol-probe"], timeout=TIMEOUTS["go-build"], env=env)
+        self.wd.adopt_file("netpol-probe")
+        # Send a minimal tar context containing only the pinned Dockerfile and exact probe binary;
+        # never stream the private workdir (which contains kubeconfig and logs) to Docker.
+        context = io.BytesIO()
+        with tarfile.open(fileobj=context, mode="w") as archive:
+            for name, path in (("deploy/kind/netpol/Dockerfile", os.path.join(REPO, "deploy/kind/netpol/Dockerfile")),
+                               ("bin/netpol-probe", probe_bin)):
+                with open(path, "rb") as source:
+                    data = source.read()
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                info.mode = 0o755 if name == "bin/netpol-probe" else 0o644
+                archive.addfile(info, io.BytesIO(data))
+        self.command("docker", "build-probe-image", ["build", "--network=none", "-t", self.image,
+                      "-f", "deploy/kind/netpol/Dockerfile", "-"], timeout=TIMEOUTS["docker"], env=env,
+                     stdin_bytes=context.getvalue())
+        inspect = self.command("docker", "inspect-probe-image", ["image", "inspect", self.image, "--format", "{{.Id}} {{.Architecture}}"], env=env)
+        fields = inspect.stdout.strip().split()
+        if len(fields) != 2 or not fields[0].startswith("sha256:") or fields[1] not in ("arm64", "amd64"):
+            raise RunError("probe image inspection did not return a local ID and supported architecture")
+        self.image_id = fields[0]
+        self.command("kind", "load-probe-image", ["load", "docker-image", self.image, "--name", AUTHORIZED_CLUSTER], env=env, timeout=TIMEOUTS["kind"])
+
+    def start_manager(self):
+        self.manager_sequence = getattr(self, "manager_sequence", 0) + 1
+        self.manager_stdout_name = "manager-%02d.out" % self.manager_sequence
+        self.manager_stderr_name = "manager-%02d.err" % self.manager_sequence
+        self.manager_log = self.wd.create_file(self.manager_stdout_name)
+        stderr_fd = self.wd.create_file(self.manager_stderr_name)
+        argv = [self.argv("manager")[0], "--kubeconfig", self.kubeconfig, "--leader-election-namespace", "default"]
+        try:
+            self.manager = self.owner.spawn(argv, log_fd=self.manager_log, stderr_fd=stderr_fd,
+                                            env=child_environment(), name="tenant-controller-manager")
+        finally:
+            os.close(self.manager_log)
+            os.close(stderr_fd)
+        self.manager_started_ns = time.time_ns()
+        self.flush_jsonl("commands.jsonl", {"label": "manager:start", "argv": argv,
+                           "state": self.manager.state, "kubeconfig": "private", "context": CONTEXT})
+        self.wait_until("manager /readyz", self.manager_ready, timeout=60, interval=0.25)
+
+    def manager_ready(self):
+        self.owner.poll(self.manager)
+        if self.manager.done:
+            raise RunError("manager exited during startup with state %s exit %s" % (self.manager.state, self.manager.exit_code))
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8083/readyz", timeout=0.5) as response:
+                return response.status == 200
+        except (OSError, urllib.error.URLError):
+            return False
+
+    def track_fixture(self, kind, name, namespace, uid, **extra):
+        if not uid:
+            raise RunError("created fixture %s/%s has no UID" % (namespace or "", name))
+        record = {"kind": kind, "name": name, "namespace": namespace or "", "uid": uid,
+                  "run_label": self.run_id, **extra}
+        self.fixtures.append(record)
+        self.save_json("fixtures.json", self.fixtures)
+        return record
+
+    def api_object(self, kind, name, namespace=None, *path):
+        args = ["get", kind, name]
+        if namespace:
+            args.extend(["-n", namespace])
+        args.extend(["-o", "json"])
+        args.extend(path)
+        return self.json_command("read-%s-%s" % (kind, name), *args)
+
+    def create_tenant(self, suffix):
+        name = "p1t8-%s-%s" % (self.run_id, suffix)
+        obj = {"apiVersion": "agentplane.io/v1alpha1", "kind": "Tenant",
+               "metadata": {"name": name, "labels": {RUN_LABEL: self.run_id}},
+               "spec": {"displayName": "P1-T8 " + suffix,
+                        "quota": {"cpu": "2", "memory": "2Gi", "pods": 20},
+                        "budget": {"tokensPerDay": 10000, "requestsPerMinute": 60}, "egress": {}}}
+        data = json.dumps(obj, separators=(",", ":")).encode()
+        # Fixture creation must refuse a name collision instead of applying over an
+        # object that may belong to somebody else.
+        result = self.kubectl("create-tenant-" + suffix, "create", "-f", "-", "-o", "json", stdin_bytes=data)
+        tenant = json.loads(result.stdout)
+        uid = (tenant.get("metadata") or {}).get("uid")
+        if not uid or (tenant.get("metadata") or {}).get("labels", {}).get(RUN_LABEL) != self.run_id:
+            raise RunError("created Tenant lacks its recorded UID or run label")
+        record = {"name": name, "uid": uid, "namespace": name}
+        self.tenant_records[suffix] = record
+        self.track_fixture("Tenant", name, "", uid)
+        self.wait_until("Tenant " + name + " Ready", lambda: self.tenant_ready(name), timeout=180)
+        tenant = self.api_object("tenant", name)
+        namespace = self.api_object("namespace", name)
+        self.track_fixture("Namespace", name, "", namespace["metadata"]["uid"], tenant_name=name,
+                           tenant_uid=uid, tenant_owned=True)
+        policy = self.api_object("networkpolicy", NETWORK_POLICY_NAME, name)
+        policy_info = verify_tenant_policy(policy, name, uid)
+        self.track_fixture("NetworkPolicy", NETWORK_POLICY_NAME, name, policy_info["uid"],
+                           tenant_name=name, tenant_uid=uid)
+        return record
+
+    def tenant_ready(self, name):
+        result = self.command("kubectl", "tenant-readiness-" + name,
+                              self.explicit_kubectl("get", "tenant", name, "-o", "json"), allowed=(0, 1))
+        if result.code != 0:
+            if "NotFound" in (result.stderr + result.stdout):
+                return False
+            raise RunError("Tenant readiness read failed for a reason other than NotFound")
+        try:
+            tenant = json.loads(result.stdout)
+        except ValueError:
+            return False
+        conditions = (tenant.get("status") or {}).get("conditions") or []
+        return any(c.get("type") == "Ready" and c.get("status") == "True" for c in conditions)
+
+    def create_control_namespace(self):
+        name = "p1t8-%s-control" % self.run_id
+        obj = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": name,
+               "labels": {RUN_LABEL: self.run_id, "agentplane.io/p1-t8-control": "true"}}}
+        result = self.kubectl("create-control-namespace", "create", "-f", "-", "-o", "json",
+                              stdin_bytes=json.dumps(obj, separators=(",", ":")).encode())
+        ns = json.loads(result.stdout)
+        self.control_namespace, self.control_namespace_uid = name, ns["metadata"]["uid"]
+        self.track_fixture("Namespace", name, "", self.control_namespace_uid)
+
+    def pod_spec(self, name, namespace, pool, tenant=None):
+        labels = {RUN_LABEL: self.run_id, "app": name, "agentplane.io/p1-t8-probe": "true"}
+        if tenant:
+            labels.update({LABEL_TENANT: tenant["name"], LABEL_TENANT_UID: tenant["uid"]})
+        spec = {"nodeSelector": {"agentplane.io/pool": pool},
+                "containers": [{"name": "probe", "image": self.image, "imagePullPolicy": "Never",
+                                "args": ["listen", "--port", "18080"],
+                                "resources": {"requests": {"cpu": "10m", "memory": "16Mi"},
+                                              "limits": {"cpu": "100m", "memory": "64Mi"}},
+                                "securityContext": {"runAsNonRoot": True, "readOnlyRootFilesystem": True,
+                                                     "allowPrivilegeEscalation": False,
+                                                     "capabilities": {"drop": ["ALL"]},
+                                                     "seccompProfile": {"type": "RuntimeDefault"}}}],
+                "restartPolicy": "Always", "automountServiceAccountToken": False,
+                "securityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}}}
+        if pool == "tenant":
+            spec["tolerations"] = [{"key": "agentplane.io/pool", "operator": "Equal", "value": "tenant", "effect": "NoSchedule"}]
+        return {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": name, "namespace": namespace, "labels": labels}, "spec": spec}
+
+    def create_pod(self, key, namespace, pool, tenant=None):
+        name = "p1t8-%s-%s" % (self.run_id, key)
+        obj = self.pod_spec(name, namespace, pool, tenant)
+        result = self.kubectl("create-pod-" + key, "create", "-f", "-", "-o", "json",
+                              stdin_bytes=json.dumps(obj, separators=(",", ":")).encode())
+        created = json.loads(result.stdout)
+        created_meta = created.get("metadata") or {}
+        self.track_fixture("Pod", name, namespace, created_meta.get("uid"),
+                           tenant_name=tenant["name"] if tenant else None,
+                           tenant_uid=tenant["uid"] if tenant else None)
+        self.wait_until("Pod " + name + " Ready", lambda: self.pod_ready(namespace, name), timeout=180)
+        pod = self.api_object("pod", name, namespace)
+        meta = pod.get("metadata") or {}
+        labels = meta.get("labels") or {}
+        if labels.get(RUN_LABEL) != self.run_id or not meta.get("uid"):
+            raise RunError("Pod %s lacks its recorded UID or run label" % name)
+        self.pods[key] = {"name": name, "namespace": namespace, "uid": meta["uid"],
+                          "ip": (pod.get("status") or {}).get("podIP"),
+                          "node": (pod.get("spec") or {}).get("nodeName"), "tenant": tenant}
+
+    def pod_ready(self, namespace, name):
+        result = self.command("kubectl", "pod-readiness-" + name,
+                              self.explicit_kubectl("get", "pod", name, "-n", namespace, "-o", "json"), allowed=(0, 1))
+        if result.code != 0:
+            if "NotFound" in (result.stderr + result.stdout):
+                return False
+            raise RunError("Pod readiness read failed for a reason other than NotFound")
+        try:
+            pod = json.loads(result.stdout)
+        except ValueError:
+            return False
+        status = pod.get("status") or {}
+        return status.get("phase") == "Running" and any(c.get("type") == "Ready" and c.get("status") == "True" for c in status.get("conditions") or [])
+
+    def create_fixtures(self):
+        tenant_a = self.create_tenant("a")
+        tenant_b = self.create_tenant("b")
+        self.create_control_namespace()
+        self.create_pod("a-system", tenant_a["namespace"], "system", tenant_a)
+        self.create_pod("a-tenant", tenant_a["namespace"], "tenant", tenant_a)
+        self.create_pod("b-tenant", tenant_b["namespace"], "tenant", tenant_b)
+        self.create_pod("control-system", self.control_namespace, "system")
+        self.create_pod("control-tenant", self.control_namespace, "tenant")
+        if self.pods["control-system"]["node"] == self.pods["control-tenant"]["node"]:
+            raise RunError("control probes did not land on distinct workers")
+        if self.pods["a-system"]["node"] == self.pods["a-tenant"]["node"]:
+            raise RunError("same-Tenant probes did not land on distinct workers")
+        self.save_json("fixtures.json", {"objects": self.fixtures, "pods": self.pods,
+                    "tenants": self.tenant_records, "control_namespace": self.control_namespace})
+
+    def exec_probe(self, source_key, mode, target, attempt, allowed=(0, 1)):
+        pod = self.pods[source_key]
+        cmd = ["exec", "-n", pod["namespace"], pod["name"], "--", "/netpol-probe"]
+        if mode == "dial":
+            cmd.extend(["dial", "--address", target, "--port", "18080", "--timeout", "2s"])
+        elif mode == "dns":
+            cmd.extend(["dns", "--address", target, "--timeout", "2s"])
+        else:
+            raise RunError("unsupported probe mode %s" % mode)
+        result = self.kubectl("probe-%s-%s-%d" % (source_key, mode, attempt), *cmd, timeout=3.0, allowed=allowed)
+        return result
+
+    def health_check_listeners(self):
+        health = []
+        for key, pod in self.pods.items():
+            result = self.kubectl("listener-health-" + key, "exec", "-n", pod["namespace"], pod["name"], "--",
+                                  "/netpol-probe", "dial", "--address", "127.0.0.1", "--port", "18080", "--timeout", "2s",
+                                  timeout=5.0)
+            if result.code != 0 or "TCP_OK" not in result.stdout:
+                raise RunError("listener health failed for %s" % key)
+            health.append({"pod": key, "exit": result.code, "healthy": True, "elapsed_ns": result.duration_ns})
+        self.write_jsonl("listener-health.jsonl", health)
+
+    def core_dns_ip(self):
+        svc = self.api_object("service", "kube-dns", "kube-system")
+        ip = ((svc.get("spec") or {}).get("clusterIP"))
+        if not ip or ip == "None":
+            raise RunError("CoreDNS Service has no ClusterIP")
+        return ip
+
+    def positive_controls(self):
+        dns_ip = self.core_dns_ip()
+        cross = self.exec_probe("control-system", "dial", self.pods["control-tenant"]["ip"], 1)
+        dns = self.exec_probe("control-system", "dns", dns_ip + ":53", 1)
+        self.write_jsonl("positive-controls.jsonl", {
+            "cross-worker-tcp": {"exit": cross.code, "stdout": cross.stdout, "stderr": cross.stderr,
+                                 "passed": cross.code == 0 and "TCP_OK" in cross.stdout, "elapsed_ns": cross.duration_ns},
+            "control-to-coredns-tcp": {"exit": dns.code, "stdout": dns.stdout, "stderr": dns.stderr,
+                                        "passed": dns.code == 0 and "DNS_TCP_OK" in dns.stdout, "elapsed_ns": dns.duration_ns}})
+        classify_connectivity(cross.code, cross.stdout, cross.stderr, True, True, True)
+        classify_dns(dns.code, dns.stdout, dns.stderr, True, True)
+        return dns_ip
+
+    def probe_trial(self, name, source, mode, target, expected, listener_healthy=True,
+                    positives_passed=True, phase="acceptance-matrix"):
+        started = time.monotonic_ns()
+        attempts = []
+        deadline = self.mono() + 15.0
+        result_name = None
+        failure = None
+        for attempt in range(1, 6):
+            if self.mono() > deadline:
+                failure = "15-second total attempt window expired"
+                break
+            try:
+                result = self.exec_probe(source, mode, target, attempt)
+            except Exception as exc:
+                attempts.append({"attempt": attempt, "exit": None, "error": "%s: %s" % (type(exc).__name__, exc)})
+                failure = "probe command failed: %s: %s" % (type(exc).__name__, exc)
+                break
+            attempts.append({"attempt": attempt, "exit": result.code,
+                             "stdout": result.stdout[-1024:], "stderr": result.stderr[-1024:]})
+            try:
+                if mode == "dns":
+                    decision = classify_dns(result.code, result.stdout, result.stderr, expected == "allow", positives_passed)
+                else:
+                    decision = classify_connectivity(result.code, result.stdout, result.stderr, expected == "allow",
+                                                     listener_healthy, positives_passed)
+            except RunError as exc:
+                failure = str(exc)
+                break
+            if decision == ("PASS_ALLOW" if expected == "allow" else "PASS_DENY"):
+                result_name = decision
+                break
+            if expected == "deny" and result.code == 0:
+                break
+            self.sleep(min(1.0, max(0.0, deadline - self.mono())))
+        record = {"phase": phase, "name": name, "source": source, "destination": target, "protocol": "TCP",
+                  "expected": expected, "result": result_name or "FAIL", "failure": failure,
+                  "elapsed_ns": time.monotonic_ns() - started,
+                  "attempts": attempts}
+        self.trials.append(record)
+        self.write_jsonl("trials.jsonl", record)
+        if result_name is None or (expected == "deny" and attempts[-1]["exit"] == 0):
+            raise RunError("trial %s failed (%s); evidence retained" % (name, failure or "expected deny was reachable"))
+        return record
+
+    def run_policy_absent_control(self, dns_ip):
+        policy = next((f for f in self.fixtures if f["kind"] == "NetworkPolicy" and f["namespace"] == self.tenant_records["a"]["name"]), None)
+        if policy is None:
+            raise RunError("Tenant A controller policy UID was not recorded")
+        self.stop_manager()
+        args = ["--kubeconfig", self.kubeconfig, "--context", CONTEXT, "--kind", "NetworkPolicy",
+                "--namespace", policy["namespace"], "--name", policy["name"], "--uid", policy["uid"],
+                "--run-id", self.run_id, "--tenant-name", policy["tenant_name"], "--tenant-uid", policy["tenant_uid"]]
+        self.command("cleanup", "sensitivity-delete-policy", args, env=child_environment())
+        self.wait_until("Tenant A policy absent", lambda: self.object_absent("networkpolicy", NETWORK_POLICY_NAME, policy["namespace"]))
+        off_a = self.exec_probe("control-system", "dial", self.pods["a-system"]["ip"], 1)
+        off_b = self.exec_probe("a-system", "dial", self.pods["control-system"]["ip"], 1)
+        control = {"label": "enforcement-off", "policy_uid": policy["uid"],
+                   "paths": [{"name": "control-to-tenant", "exit": off_a.code,
+                              "stdout": off_a.stdout, "stderr": off_a.stderr, "elapsed_ns": off_a.duration_ns},
+                             {"name": "tenant-to-control", "exit": off_b.code,
+                              "stdout": off_b.stdout, "stderr": off_b.stderr, "elapsed_ns": off_b.duration_ns}],
+                   "counted_as_acceptance": False}
+        self.save_json("sensitivity.json", control)
+        for label, result in (("control-to-tenant", off_a), ("tenant-to-control", off_b)):
+            if result.code != 0 or "TCP_OK" not in result.stdout:
+                raise RunError("enforcement-off sensitivity path %s did not become reachable" % label)
+        self.start_manager()
+        restored = self.wait_until("controller restores Tenant A policy", lambda: self.policy_present(policy), timeout=180)
+        if restored["uid"] == policy["uid"]:
+            raise RunError("deleted NetworkPolicy was not recreated with a new API identity")
+        self.save_json("policy-restored.json", {"old_uid": policy["uid"], "new_uid": restored["uid"],
+                                                  "verified_controller_policy": True})
+        self.health_check_listeners()
+        self.positive_controls()
+        self.probe_trial("restored-control-to-tenant-deny", "control-system", "dial", self.pods["a-system"]["ip"], "deny", phase="sensitivity-restored")
+        self.probe_trial("restored-tenant-to-control-deny", "a-system", "dial", self.pods["control-system"]["ip"], "deny", phase="sensitivity-restored")
+
+    def policy_present(self, recorded):
+        result = self.command("kubectl", "policy-restoration-read", self.explicit_kubectl("get", "networkpolicy", NETWORK_POLICY_NAME, "-n", recorded["namespace"], "-o", "json"), allowed=(0, 1))
+        if result.code != 0:
+            if "NotFound" in (result.stderr + result.stdout):
+                return False
+            raise RunError("NetworkPolicy restoration read failed for a reason other than NotFound")
+        obj = json.loads(result.stdout)
+        now = verify_tenant_policy(obj, recorded["namespace"], recorded["tenant_uid"])
+        if not now["uid"]:
+            raise RunError("restored policy has no UID")
+        return now
+
+    def object_absent(self, kind, name, namespace=None):
+        args = ["get", kind, name]
+        if namespace:
+            args.extend(["-n", namespace])
+        result = self.command("kubectl", "absence-check-" + kind + "-" + name,
+                              self.explicit_kubectl(*args), allowed=(0, 1))
+        if result.code == 0:
+            return False
+        if "NotFound" not in (result.stderr + result.stdout) and "not found" not in (result.stderr + result.stdout).lower():
+            raise RunError("absence check for %s/%s failed for a reason other than NotFound" % (namespace or "", name))
+        return True
+
+    def cleanup_fixtures(self):
+        if self.cleanup_refused:
+            raise RunError("fixture cleanup was previously refused")
+        env = child_environment()
+        for fixture in list(self.fixtures):
+            if fixture["kind"] not in ("Pod", "Tenant"):
+                continue
+            args = ["--kubeconfig", self.kubeconfig, "--context", CONTEXT, "--kind", fixture["kind"],
+                    "--name", fixture["name"], "--uid", fixture["uid"], "--run-id", self.run_id]
+            if fixture["namespace"]:
+                args.extend(["--namespace", fixture["namespace"]])
+            if fixture.get("tenant_name"):
+                args.extend(["--tenant-name", fixture["tenant_name"], "--tenant-uid", fixture["tenant_uid"]])
+            try:
+                self.command("cleanup", "cleanup-%s-%s" % (fixture["kind"], fixture["name"]), args, env=env)
+            except RunError:
+                self.cleanup_refused = True
+                raise
+        for tenant in self.tenant_records.values():
+            if not self.wait_until("Tenant namespace cleanup " + tenant["name"],
+                                   lambda n=tenant["name"]: self.object_absent("namespace", n), timeout=180):
+                raise RunError("Tenant namespace remains after finalization")
+            if not self.object_absent("tenant", tenant["name"]):
+                self.wait_until("Tenant deletion " + tenant["name"], lambda n=tenant["name"]: self.object_absent("tenant", n), timeout=180)
+        # Delete control Pods and namespace only after identity-checked UID deletes.
+        for fixture in list(self.fixtures):
+            if fixture["kind"] == "Pod" and not fixture.get("tenant_name"):
+                args = ["--kubeconfig", self.kubeconfig, "--context", CONTEXT, "--kind", "Pod",
+                        "--namespace", fixture["namespace"], "--name", fixture["name"], "--uid", fixture["uid"], "--run-id", self.run_id]
+                self.command("cleanup", "cleanup-control-pod-" + fixture["name"], args, env=env)
+                self.wait_until("control Pod absent " + fixture["name"],
+                                lambda f=fixture: self.object_absent("pod", f["name"], f["namespace"]), timeout=120)
+        if self.control_namespace:
+            ns = next(f for f in self.fixtures if f["kind"] == "Namespace" and f["name"] == self.control_namespace)
+            args = ["--kubeconfig", self.kubeconfig, "--context", CONTEXT, "--kind", "Namespace",
+                    "--name", ns["name"], "--uid", ns["uid"], "--run-id", self.run_id]
+            self.command("cleanup", "cleanup-control-namespace", args, env=env)
+            self.wait_until("control namespace absent", lambda: self.object_absent("namespace", self.control_namespace), timeout=120)
+        self.save_json("cleanup.json", {"complete": True, "fixtures_verified_absent": True,
+                    "objects": self.fixtures, "refused": False})
+
+    def run_matrix(self, dns_ip):
+        self.health_check_listeners()
+        self.positive_controls()
+        rows = [
+            ("same-tenant-pod-to-pod", "a-system", "dial", self.pods["a-tenant"]["ip"], "deny"),
+            ("cross-tenant-pod-to-pod", "a-system", "dial", self.pods["b-tenant"]["ip"], "deny"),
+            ("control-to-tenant", "control-system", "dial", self.pods["a-system"]["ip"], "deny"),
+            ("tenant-to-control", "a-system", "dial", self.pods["control-system"]["ip"], "deny"),
+            ("tenant-to-coredns-tcp", "a-system", "dns", dns_ip + ":53", "deny"),
+            ("control-to-coredns-tcp", "control-system", "dns", dns_ip + ":53", "allow"),
+            ("control-cross-worker-tcp", "control-system", "dial", self.pods["control-tenant"]["ip"], "allow"),
+        ]
+        for name, source, mode, target, expected in rows:
+            self.probe_trial(name, source, mode, target, expected)
+
+    def stop_manager(self):
+        if self.manager is None or self.manager.done:
+            if self.manager is not None:
+                self.owner.poll(self.manager)
+                self.save_manager_logs()
+            if self.manager is not None and (self.manager.state != op.State.REAPED or self.manager.exit_code != 0):
+                raise RunError("manager did not exit successfully and REAPED: state=%s exit=%s" % (self.manager.state, self.manager.exit_code))
+            return
+        report = self.owner.shutdown(10.0, 5.0, children=[self.manager])
+        self.save_manager_logs()
+        if not report.ok or self.manager.state != op.State.REAPED or self.manager.exit_code != 0 or self.manager.escalated:
+            raise RunError("manager shutdown was not a graceful REAPED exit: %r" % report.failures)
+        self.flush_jsonl("commands.jsonl", {"label": "manager:stop", "state": self.manager.state,
+                           "exit": self.manager.exit_code, "escalated": self.manager.escalated})
+
+    def cluster_presence(self, expected):
+        result = self.command("kind", "cluster-inventory-" + expected,
+                              ["get", "clusters"], env=child_environment(), keep_output=False)
+        present = AUTHORIZED_CLUSTER in parse_kind_clusters(result.stdout)
+        self.write_jsonl("cluster-checks.jsonl", {"cluster": AUTHORIZED_CLUSTER,
+                                                   "expected_present": expected,
+                                                   "observed_present": present,
+                                                   "passed": present == expected})
+        if present != expected:
+            raise RunError("authorized cluster presence was %s, expected %s" % (present, expected))
+
+    def report(self, status, error=None):
+        self.outcome = status
+        body = {"task": "P1-T8", "status": status, "cluster": AUTHORIZED_CLUSTER,
+                "context": CONTEXT, "run_id": self.run_id, "started_utc_ns": self.started_ns,
+                "user_context_sha256_before": self.user_context_before,
+                "user_context_sha256_after": self.user_context_after,
+                "user_context_unchanged": (self.user_context_before == self.user_context_after
+                                            if self.user_context_before and self.user_context_after else None),
+                "fixtures": self.fixtures, "trial_count": len(self.trials),
+                "matrix_complete": self.matrix_complete, "cleanup_complete": self.cleanup_complete,
+                "cluster_deleted": self.cluster_deleted, "manager_state": self.manager.state if self.manager else None,
+                "manager_exit": self.manager.exit_code if self.manager else None,
+                "probe_image": self.image, "probe_image_id": self.image_id,
+                "commands_jsonl": "commands.jsonl", "trials_jsonl": "trials.jsonl",
+                "failure": error, "limitations": [
+                    "local kind with Cilium v1.20.5 only", "enumerated TCP and TCP DNS paths only",
+                    "no AKS/production or universal-isolation claim", "no ICMP or gateway-egress claim"]}
+        self.save_json("report.json", body)
+
+    def remove_workdir(self):
+        if self.wd is None:
+            return True
+        try:
+            if self.owner is not None:
+                unfinished = [child.name + ":" + child.state for child in self.owner.children if child.state != op.State.REAPED]
+                if unfinished:
+                    self.warn("private workdir retained until every owned child is REAPED: %s" % ", ".join(unfinished))
+                    return False
+                self.owner.close()
+                self.owner.restore_signal_handlers()
+            result = self.wd.cleanup()
+            if not result.ok:
+                self.warn("private workdir retained: %r" % result.failures)
+                return False
+            return True
+        except Exception as exc:
+            self.warn("private workdir retained after cleanup failure: %s" % exc)
+            return False
+
+    def execute(self):
+        error = None
+        exit_code = 1
+        try:
+            self.preflight()
+            dns_ip = self.core_dns_ip()
+            self.health_check_listeners()
+            self.positive_controls()
+            self.run_policy_absent_control(dns_ip)
+            self.run_matrix(dns_ip)
+            self.matrix_complete = True
+            self.cleanup_fixtures()
+            self.cleanup_complete = True
+            self.stop_manager()
+            # Persist the complete matrix, cleanup and identity evidence before the authorized teardown.
+            self.report("PASS", None)
+            self.cluster_presence(True)
+            self.command("kind", "delete-authorized-cluster", ["delete", "cluster", "--name", AUTHORIZED_CLUSTER],
+                         env=child_environment(), timeout=TIMEOUTS["kind"])
+            self.cluster_presence(False)
+            self.cluster_deleted = True
+            self.user_context_after = self.read_user_context()
+            if self.user_context_before != self.user_context_after:
+                raise RunError("the user's current kubectl context changed during the run")
+            self.report("PASS", None)
+            exit_code = 0
+        except Interrupted:
+            error = "interrupted by signal %s" % (self.owner.interrupted if self.owner else "unknown")
+            self.warn(error)
+            exit_code = self.owner.interrupt_exit_code if self.owner and self.owner.interrupt_exit_code else 1
+        except Exception as exc:
+            error = "%s: %s" % (type(exc).__name__, exc)
+            self.warn(error)
+            exit_code = 1
+        finally:
+            self.cleaning = True
+            # A failed matrix still gets identity-checked fixture cleanup where safe. The dedicated
+            # cluster is retained on every incomplete/failed run.
+            if self.cluster_created and self.fixtures and not self.cleanup_complete and not self.cleanup_refused:
+                try:
+                    if self.tenant_records and (self.manager is None or self.manager.done):
+                        self.start_manager()
+                    self.cleanup_fixtures()
+                    self.cleanup_complete = True
+                except Exception as exc:
+                    self.cleanup_refused = True
+                    error = (error + "; " if error else "") + "fixture cleanup refused/failed: " + str(exc)
+                    self.warn(error)
+            if self.manager is not None:
+                try:
+                    self.stop_manager()
+                except Exception as exc:
+                    error = (error + "; " if error else "") + "manager cleanup failed: " + str(exc)
+                    self.warn(error)
+                    exit_code = 1
+            if self.user_context_before is not None and self.user_context_after is None:
+                try:
+                    self.user_context_after = self.read_user_context()
+                except Exception as exc:
+                    error = (error + "; " if error else "") + "could not verify current context after run: " + str(exc)
+                    exit_code = 1
+            status = "PASS" if exit_code == 0 and self.cluster_deleted and self.cleanup_complete and self.matrix_complete else (
+                "FAILED" if error or self.cleanup_refused else "INCOMPLETE")
+            self.report(status, error)
+            # Never delete a cluster after a partial/failed matrix or an ownership refusal.
+            if self.cluster_deleted or not self.cluster_created:
+                if not self.remove_workdir():
+                    error = (error + "; " if error else "") + "private workdir cleanup failed"
+                    exit_code = 1
+                    self.report("FAILED", error)
+            if self.output_failed:
+                exit_code = 1
+                error = (error + "; " if error else "") + "terminal output failed"
+                self.report("FAILED", error)
+        return exit_code
+
+    def save_manager_logs(self):
+        for stream, name in (("stdout", self.manager_stdout_name), ("stderr", self.manager_stderr_name)):
+            chunks, offset = [], 0
+            while True:
+                data = self.owner.log_read(self.manager, offset, 65536, stream=stream)
+                if not data:
+                    break
+                chunks.append(data); offset += len(data)
+                if offset > MAX_CAPTURE:
+                    raise RunError("manager %s exceeded the %d-byte log limit" % (stream, MAX_CAPTURE))
+            path = os.path.join(self.evidence, name)
+            with open(path, "wb") as output:
+                output.write(b"".join(chunks))
 
 def build_parser():
     parser = argparse.ArgumentParser(description="Prove the Tenant default-deny policy on the authorized dedicated kind cluster")

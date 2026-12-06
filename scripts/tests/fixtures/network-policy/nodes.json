@@ -2,6 +2,6 @@
   "items": [
     {"metadata":{"name":"cp","labels":{"node-role.kubernetes.io/control-plane":""}},"status":{"nodeInfo":{"kubeletVersion":"v1.35.0","kernelVersion":"6.12.1-linuxkit"},"conditions":[{"type":"Ready","status":"True"}]}},
     {"metadata":{"name":"sys","labels":{"agentplane.io/pool":"system"}},"status":{"nodeInfo":{"kubeletVersion":"v1.35.0","kernelVersion":"6.12.1-linuxkit"},"conditions":[{"type":"Ready","status":"True"}]}},
-    {"metadata":{"name":"ten","labels":{"agentplane.io/pool":"tenant"}},"status":{"nodeInfo":{"kubeletVersion":"v1.35.0","kernelVersion":"6.12.1-linuxkit"},"conditions":[{"type":"Ready","status":"True"}]}}
+    {"metadata":{"name":"ten","labels":{"agentplane.io/pool":"tenant"}},"spec":{"taints":[{"key":"agentplane.io/pool","value":"tenant","effect":"NoSchedule"}]},"status":{"nodeInfo":{"kubeletVersion":"v1.35.0","kernelVersion":"6.12.1-linuxkit"},"conditions":[{"type":"Ready","status":"True"}]}}
   ]
 }
