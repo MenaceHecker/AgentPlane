@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,6 +27,44 @@ func TestDialProbeConfirmsHealthyListener(t *testing.T) {
 	}()
 	if err := dialProbe(context.Background(), listener.Addr().String(), time.Second); err != nil {
 		t.Fatalf("dial healthy listener: %v", err)
+	}
+}
+
+func TestDialProbeClassifiesConnectRefusalSeparately(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err = dialProbe(context.Background(), address, time.Second)
+	if err == nil || !strings.Contains(err.Error(), "DIAL_CONNECT_FAILED:") {
+		t.Fatalf("expected connect failure marker, got %v", err)
+	}
+}
+
+func TestDialProbeClassifiesUnhealthyListenerResponse(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		_, _ = io.WriteString(conn, "wrong response\n")
+	}()
+	err = dialProbe(context.Background(), listener.Addr().String(), time.Second)
+	if err == nil || !strings.Contains(err.Error(), "DIAL_RESPONSE_FAILED:") {
+		t.Fatalf("expected response failure marker, got %v", err)
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("unexpected timeout while listener was unhealthy: %v", err)
 	}
 }
 

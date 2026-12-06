@@ -119,7 +119,7 @@ func dialProbe(ctx context.Context, address string, timeout time.Duration) error
 	dialer := net.Dialer{}
 	conn, err := dialer.DialContext(ctx, "tcp", address)
 	if err != nil {
-		return err
+		return fmt.Errorf("DIAL_CONNECT_FAILED: %w", err)
 	}
 	defer conn.Close()
 	if deadline, ok := ctx.Deadline(); ok {
@@ -128,14 +128,14 @@ func dialProbe(ctx context.Context, address string, timeout time.Duration) error
 		}
 	}
 	if _, err := io.WriteString(conn, "probe\n"); err != nil {
-		return err
+		return fmt.Errorf("DIAL_RESPONSE_FAILED: write: %w", err)
 	}
 	line, err := bufio.NewReader(io.LimitReader(conn, 128)).ReadString('\n')
 	if err != nil {
-		return err
+		return fmt.Errorf("DIAL_RESPONSE_FAILED: read: %w", err)
 	}
 	if line != probeReply {
-		return fmt.Errorf("unexpected listener response %q", strings.TrimSpace(line))
+		return fmt.Errorf("DIAL_RESPONSE_FAILED: unexpected listener response %q", strings.TrimSpace(line))
 	}
 	fmt.Println("TCP_OK", address)
 	return nil
@@ -163,7 +163,7 @@ func tcpDNS(ctx context.Context, address string, timeout time.Duration) error {
 	defer cancel()
 	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err != nil {
-		return err
+		return fmt.Errorf("DNS_CONNECT_FAILED: %w", err)
 	}
 	defer conn.Close()
 	deadline, _ := ctx.Deadline()
@@ -175,26 +175,26 @@ func tcpDNS(ctx context.Context, address string, timeout time.Duration) error {
 	binary.BigEndian.PutUint16(framed[:2], uint16(len(query)))
 	copy(framed[2:], query)
 	if _, err := conn.Write(framed); err != nil {
-		return err
+		return fmt.Errorf("DNS_RESPONSE_FAILED: write: %w", err)
 	}
 	var size [2]byte
 	if _, err := io.ReadFull(conn, size[:]); err != nil {
-		return err
+		return fmt.Errorf("DNS_RESPONSE_FAILED: length: %w", err)
 	}
 	length := binary.BigEndian.Uint16(size[:])
 	if length < 12 || length > 4096 {
-		return fmt.Errorf("invalid DNS response length %d", length)
+		return fmt.Errorf("DNS_RESPONSE_FAILED: invalid DNS response length %d", length)
 	}
 	response := make([]byte, int(length))
 	if _, err := io.ReadFull(conn, response); err != nil {
-		return err
+		return fmt.Errorf("DNS_RESPONSE_FAILED: body: %w", err)
 	}
 	if len(response) < 12 || binary.BigEndian.Uint16(response[:2]) != 0xA17E {
-		return errors.New("DNS response has invalid transaction ID")
+		return errors.New("DNS_RESPONSE_FAILED: invalid transaction ID")
 	}
 	flags := binary.BigEndian.Uint16(response[2:4])
 	if flags&0x8000 == 0 || flags&0x000f != 0 {
-		return fmt.Errorf("DNS response is not a successful response (flags 0x%04x)", flags)
+		return fmt.Errorf("DNS_RESPONSE_FAILED: response is not successful (flags 0x%04x)", flags)
 	}
 	fmt.Println("DNS_TCP_OK", address)
 	return nil
