@@ -1,0 +1,28 @@
+# Dedicated kind topology for P1-T8. It preserves the placement-test topology
+# in config.yaml but disables kindnet so the pinned Cilium CNI can own networking.
+# This config is for the explicitly authorized agentplane-p1-netpol cluster only.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+networking:
+  disableDefaultCNI: true
+  podSubnet: 10.244.0.0/16
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+  - role: worker
+    image: kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+    labels:
+      agentplane.io/pool: system
+  - role: worker
+    image: kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f
+    labels:
+      agentplane.io/pool: tenant
+    kubeadmConfigPatches:
+      - |
+        kind: JoinConfiguration
+        apiVersion: kubeadm.k8s.io/v1beta3
+        nodeRegistration:
+          taints:
+            - key: agentplane.io/pool
+              value: tenant
+              effect: NoSchedule
