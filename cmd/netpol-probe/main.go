@@ -75,7 +75,7 @@ func runListen(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	fmt.Printf("LISTENING %s\n", listener.Addr())
 	for {
 		conn, err := listener.Accept()
@@ -83,7 +83,7 @@ func runListen(args []string) error {
 			return err
 		}
 		go func() {
-			defer conn.Close()
+			defer func() { _ = conn.Close() }()
 			if _, err := bufio.NewReader(io.LimitReader(conn, 128)).ReadString('\n'); err == nil {
 				_, _ = io.WriteString(conn, probeReply)
 			}
@@ -121,7 +121,7 @@ func dialProbe(ctx context.Context, address string, timeout time.Duration) error
 	if err != nil {
 		return fmt.Errorf("DIAL_CONNECT_FAILED: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	if deadline, ok := ctx.Deadline(); ok {
 		if err := conn.SetDeadline(deadline); err != nil {
 			return err
@@ -165,7 +165,7 @@ func tcpDNS(ctx context.Context, address string, timeout time.Duration) error {
 	if err != nil {
 		return fmt.Errorf("DNS_CONNECT_FAILED: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	deadline, _ := ctx.Deadline()
 	if err := conn.SetDeadline(deadline); err != nil {
 		return err

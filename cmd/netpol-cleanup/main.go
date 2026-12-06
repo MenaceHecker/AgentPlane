@@ -109,7 +109,7 @@ func (t target) validate() error {
 		return fmt.Errorf("unsupported kind %q; allowed: Tenant, Namespace, Pod, NetworkPolicy", t.kind)
 	}
 	if t.kind == "Tenant" && t.tenantName != "" {
-		return errors.New("Tenant cleanup uses only the Tenant run label and recorded UID")
+		return errors.New("tenant cleanup uses only the Tenant run label and recorded UID")
 	}
 	if t.kind == "NetworkPolicy" && (t.tenantName == "" || t.name != controller.NetworkPolicyName) {
 		return errors.New("NetworkPolicy cleanup requires the Tenant markers and exact controller policy name")
@@ -122,7 +122,7 @@ func (t target) validate() error {
 		return nil
 	}
 	if t.kind == "Namespace" && t.name != t.tenantName {
-		return errors.New("Tenant namespace name must equal the recorded Tenant name")
+		return errors.New("tenant namespace name must equal the recorded Tenant name")
 	}
 	return nil
 }

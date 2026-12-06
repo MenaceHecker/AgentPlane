@@ -16,13 +16,13 @@ func TestDialProbeConfirmsHealthyListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		_, _ = conn.Write([]byte(probeReply))
 	}()
 	if err := dialProbe(context.Background(), listener.Addr().String(), time.Second); err != nil {
@@ -50,13 +50,13 @@ func TestDialProbeClassifiesUnhealthyListenerResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		_, _ = io.WriteString(conn, "wrong response\n")
 	}()
 	err = dialProbe(context.Background(), listener.Addr().String(), time.Second)
@@ -83,13 +83,13 @@ func TestTCPDNSExchangesAResponse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		var size [2]byte
 		if _, err := io.ReadFull(conn, size[:]); err != nil {
 			return
