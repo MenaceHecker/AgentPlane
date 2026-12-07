@@ -1,0 +1,28 @@
+cmd/netpol-probe/main.go:78:22: Error return value of `listener.Close` is not checked (errcheck)
+	defer listener.Close()
+	                    ^
+cmd/netpol-probe/main.go:86:20: Error return value of `conn.Close` is not checked (errcheck)
+			defer conn.Close()
+			                ^
+cmd/netpol-probe/main.go:124:18: Error return value of `conn.Close` is not checked (errcheck)
+	defer conn.Close()
+	                ^
+cmd/netpol-probe/main.go:168:18: Error return value of `conn.Close` is not checked (errcheck)
+	defer conn.Close()
+	                ^
+cmd/netpol-probe/main_test.go:19:22: Error return value of `listener.Close` is not checked (errcheck)
+	defer listener.Close()
+	                    ^
+cmd/netpol-probe/main_test.go:53:22: Error return value of `listener.Close` is not checked (errcheck)
+	defer listener.Close()
+	                    ^
+cmd/netpol-cleanup/main.go:112:10: ST1005: error strings should not be capitalized (staticcheck)
+		return errors.New("Tenant cleanup uses only the Tenant run label and recorded UID")
+		       ^
+cmd/netpol-cleanup/main.go:125:10: ST1005: error strings should not be capitalized (staticcheck)
+		return errors.New("Tenant namespace name must equal the recorded Tenant name")
+		       ^
+8 issues:
+* errcheck: 6
+* staticcheck: 2
+make: *** [lint] Error 1

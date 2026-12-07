@@ -1,0 +1,34 @@
+test_accepts_the_two_exact_pinned_images_and_one_operator (test_network_policy.CiliumChartValidationTests.test_accepts_the_two_exact_pinned_images_and_one_operator) ... ok
+test_rejects_an_unpinned_or_unapproved_image (test_network_policy.CiliumChartValidationTests.test_rejects_an_unpinned_or_unapproved_image) ... ok
+test_rejects_empty_or_image_free_render (test_network_policy.CiliumChartValidationTests.test_rejects_empty_or_image_free_render) ... ok
+test_rejects_missing_required_image (test_network_policy.CiliumChartValidationTests.test_rejects_missing_required_image) ... ok
+test_rejects_multiple_operator_replicas (test_network_policy.CiliumChartValidationTests.test_rejects_multiple_operator_replicas) ... ok
+test_rejects_standalone_hubble_or_envoy_resources (test_network_policy.CiliumChartValidationTests.test_rejects_standalone_hubble_or_envoy_resources) ... ok
+test_absent_gate_refuses_only_a_present_authorized_name (test_network_policy.HarnessBoundaryTests.test_absent_gate_refuses_only_a_present_authorized_name) ... ok
+test_child_environment_drops_ambient_cluster_credentials (test_network_policy.HarnessBoundaryTests.test_child_environment_drops_ambient_cluster_credentials) ... ok
+test_cilium_readiness_requires_exact_agent_and_operator_image_ids (test_network_policy.HarnessBoundaryTests.test_cilium_readiness_requires_exact_agent_and_operator_image_ids) ... ok
+test_cleanup_refusal_stops_before_deleting_tenant_or_namespace (test_network_policy.HarnessBoundaryTests.test_cleanup_refusal_stops_before_deleting_tenant_or_namespace) ... ok
+test_cli_accepts_only_the_dedicated_cluster (test_network_policy.HarnessBoundaryTests.test_cli_accepts_only_the_dedicated_cluster) ... usage: python3.14 -m unittest [-h] --cluster {agentplane-p1-netpol}
+python3.14 -m unittest: error: the following arguments are required: --cluster
+usage: python3.14 -m unittest [-h] --cluster {agentplane-p1-netpol}
+python3.14 -m unittest: error: argument --cluster: invalid choice: 'agentplane-p1' (choose from 'agentplane-p1-netpol')
+usage: python3.14 -m unittest [-h] --cluster {agentplane-p1-netpol}
+python3.14 -m unittest: error: argument --cluster: invalid choice: 'agentplane-p1-exit' (choose from 'agentplane-p1-netpol')
+ok
+test_denial_classification_requires_healthy_listener_and_positive_controls (test_network_policy.HarnessBoundaryTests.test_denial_classification_requires_healthy_listener_and_positive_controls) ... ok
+test_dns_classification_does_not_accept_arbitrary_failures (test_network_policy.HarnessBoundaryTests.test_dns_classification_does_not_accept_arbitrary_failures) ... ok
+test_docker_endpoint_must_be_local_unix_socket (test_network_policy.HarnessBoundaryTests.test_docker_endpoint_must_be_local_unix_socket) ... ok
+test_every_cluster_command_gets_private_kubeconfig_and_context (test_network_policy.HarnessBoundaryTests.test_every_cluster_command_gets_private_kubeconfig_and_context) ... ok
+test_fixture_creation_uses_create_and_refuses_name_collisions (test_network_policy.HarnessBoundaryTests.test_fixture_creation_uses_create_and_refuses_name_collisions) ... ok
+test_go_build_environment_disables_workspace_and_user_go_flags (test_network_policy.HarnessBoundaryTests.test_go_build_environment_disables_workspace_and_user_go_flags) ... ok
+test_manager_workdir_is_retained_until_stub_manager_is_reaped (test_network_policy.HarnessBoundaryTests.test_manager_workdir_is_retained_until_stub_manager_is_reaped) ... ok
+test_node_gate_checks_version_readiness_pool_labels_and_count (test_network_policy.HarnessBoundaryTests.test_node_gate_checks_version_readiness_pool_labels_and_count) ... ok
+test_owned_stub_command_is_reaped_and_cannot_inherit_ambient_cluster_or_docker_target (test_network_policy.HarnessBoundaryTests.test_owned_stub_command_is_reaped_and_cannot_inherit_ambient_cluster_or_docker_target) ... ok
+test_policy_gate_requires_controller_ownership_and_empty_default_deny (test_network_policy.HarnessBoundaryTests.test_policy_gate_requires_controller_ownership_and_empty_default_deny) ... ok
+test_private_kubeconfig_must_be_single_context_and_expected_name (test_network_policy.HarnessBoundaryTests.test_private_kubeconfig_must_be_single_context_and_expected_name) ... ok
+test_tool_override_is_in_process_and_allowlisted (test_network_policy.HarnessBoundaryTests.test_tool_override_is_in_process_and_allowlisted) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.392s
+
+OK

@@ -1,0 +1,15 @@
+cmd/netpol-probe/main_test.go:25:19: Error return value of `conn.Close` is not checked (errcheck)
+		defer conn.Close()
+		                ^
+cmd/netpol-probe/main_test.go:59:19: Error return value of `conn.Close` is not checked (errcheck)
+		defer conn.Close()
+		                ^
+cmd/netpol-probe/main_test.go:86:22: Error return value of `listener.Close` is not checked (errcheck)
+	defer listener.Close()
+	                    ^
+cmd/netpol-probe/main_test.go:92:19: Error return value of `conn.Close` is not checked (errcheck)
+		defer conn.Close()
+		                ^
+4 issues:
+* errcheck: 4
+make: *** [lint] Error 1
