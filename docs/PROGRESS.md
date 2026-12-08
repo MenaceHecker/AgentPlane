@@ -24,7 +24,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T5 | `phase-1/controller-integration` | MERGED | [PR #22](https://github.com/MenaceHecker/AgentPlane/pull/22) | 2026-12-01 |
 | P1-T6 | `phase-1/drift` | MERGED (owner direction) | [PR #24](https://github.com/MenaceHecker/AgentPlane/pull/24) | 2026-12-03 |
 | P1-T7 | `phase-1/restart-safety` | APPROVED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (draft) | 2026-12-06 |
-| P1-T8 | `phase-1/netpol-enforcement` | IN_PROGRESS | — | 2026-12-06 |
+| P1-T8 | `phase-1/netpol-enforcement` | IN_PROGRESS (blocked before live run) | — | 2026-12-07 |
 
 ## Task evidence and notes
 
@@ -80,6 +80,8 @@ The local unstaged root-prompt deletion remains unrelated owner-managed workspac
 - [Phase 1 draft roadmap](../agents/plans/P1.md): P1-T1 through P1-T7 proposed, execution gated on owner-confirmed Phase 0 exit. Individual approved task plans still required.
 
 **P1-T8 execution resumed after owner-approved plan revision 1:** [plan](../agents/plans/P1-T8.md), [run report](../agents/runs/P1-T8.md), [Claude execution prompt](../P1-T8-EXECUTION-CLAUDE-PROMPT.md). The owner approved requiring each Cilium Pod's exact digest-pinned image reference and Ready/running status while recording runtime-reported `imageID` separately, without equating it to the multi-architecture OCI index digest. Claude must implement and test this correction offline before any live command. The existing authorization remains limited to creating/using, then post-evidence teardown of only `agentplane-p1-netpol`; no live command ran in the prior attempt. P1-T7 remains separate, and Phase 1 is not complete.
+
+**P1-T8 image-identity fix done; live run not started (2026-12-07):** commit `14bc481` makes the Cilium preflight check the pinned Pod spec image, a running container and a non-empty runtime `imageID` (recorded separately). Offline acceptance on that commit passed except `make test-envtest ENVTEST_K8S_VERSION=1.35.0`, which failed once in the P1-T7 test `TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader` (a diagnostic rerun passed). Per instructions no live command ran and the dedicated cluster was not created. See [run report](../agents/runs/P1-T8.md). Owner decision needed; Phase 1 is not complete.
 
 **P1-T2 plan approval:** the owner approved the original plan on 2026-11-29, then stated: “I choose recommended Pod-type maxima, and I approve the recommended deletion plan”. This approves revised decision 4 (Pod-type maxima) and revised decision 7 (namespace preflight/finalizer policy). The [revised plan](../agents/plans/P1-T2.md) is authorized for implementation within its scope. The first remaining commit must amend ADR-008 to reflect the selected decisions and cite this approval. This does not authorize merge or P1-T3.
 
