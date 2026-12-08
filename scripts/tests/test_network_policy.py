@@ -122,22 +122,25 @@ class HarnessBoundaryTests(unittest.TestCase):
         self.assertTrue(runner.kernel_at_least_510("5.10.0"))
         self.assertFalse(runner.kernel_at_least_510("5.9.99"))
 
-    def test_cilium_readiness_requires_exact_agent_and_operator_image_ids(self):
-        digest = runner.AGENT_IMAGE.split("@", 1)[1]
-        operator_digest = runner.OPERATOR_IMAGE.split("@", 1)[1]
+    def test_cilium_readiness_requires_pinned_spec_running_container_and_runtime_image_id(self):
+        # Runtime IDs are distinct from the pinned OCI index digests, as containerd reports them.
+        digest = "sha256:" + "a" * 64
+        operator_digest = "sha256:" + "b" * 64
+        self.assertNotIn(digest, runner.AGENT_IMAGE)
+        self.assertNotIn(operator_digest, runner.OPERATOR_IMAGE)
         nodes = ["cp", "system", "tenant"]
         daemonset = {"status": {"desiredNumberScheduled": 3, "numberReady": 3}}
         agent_pods = {"items": [{"metadata": {"name": "cilium-" + node},
                                  "spec": {"nodeName": node, "containers": [{"image": runner.AGENT_IMAGE}]},
                                  "status": {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}],
-                                            "containerStatuses": [{"imageID": "containerd://" + digest}]}}
+                                            "containerStatuses": [{"imageID": "containerd://" + digest, "state": {"running": {}}}]}}
                                 for node in nodes]}
         operator = {"status": {"availableReplicas": 1, "readyReplicas": 1},
                     "spec": {"selector": {"matchLabels": {"app": "cilium-operator"}}}}
         operator_pods = {"items": [{"metadata": {"name": "cilium-operator-0"},
                                     "spec": {"containers": [{"image": runner.OPERATOR_IMAGE}]},
                                     "status": {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}],
-                                               "containerStatuses": [{"imageID": "containerd://" + operator_digest}]}}]}
+                                               "containerStatuses": [{"imageID": "containerd://" + operator_digest, "state": {"running": {}}}]}}]}
 
         class CNIState(runner.NetworkPolicyRun):
             def __init__(self):
@@ -154,11 +157,48 @@ class HarnessBoundaryTests(unittest.TestCase):
                                                      "image_ids": ["containerd://" + digest] * 3})
         self.assertEqual(state.cilium_operator(), {"available": 1,
                                                     "image_ids": ["containerd://" + operator_digest]})
-        agent_pods["items"][0]["status"]["containerStatuses"][0]["imageID"] = "containerd://sha256:wrong"
+
+        def agent_with(change):
+            doc = json.loads(json.dumps(agent_pods))
+            change(doc["items"][0])
+            state = CNIState()
+            state.responses = [daemonset, doc]
+            return state
+
+        def operator_with(change):
+            doc = json.loads(json.dumps(operator_pods))
+            change(doc["items"][0])
+            state = CNIState()
+            state.responses = [operator, doc]
+            return state
+
+        def wrong_spec(pod):
+            pod["spec"]["containers"][0]["image"] = "quay.io/cilium/cilium:v1.20.5"
+
+        def no_id(pod):
+            del pod["status"]["containerStatuses"][0]["imageID"]
+
+        def empty_id(pod):
+            pod["status"]["containerStatuses"][0]["imageID"] = " "
+
+        def not_running(pod):
+            pod["status"]["containerStatuses"][0]["state"] = {"waiting": {}}
+
+        for change, message in ((wrong_spec, "exact pinned image"), (no_id, "no runtime-reported imageID"),
+                                (empty_id, "no runtime-reported imageID"), (not_running, "not running")):
+            with self.assertRaisesRegex(runner.RunError, message):
+                agent_with(change).cilium_daemonset()
+            if change is not wrong_spec:
+                with self.assertRaisesRegex(runner.RunError, message):
+                    operator_with(change).cilium_operator()
+        with self.assertRaisesRegex(runner.RunError, "exact pinned image"):
+            operator_with(lambda pod: pod["spec"]["containers"][0].update(image="quay.io/cilium/operator-generic:v1.20.5")).cilium_operator()
+        # A runtime ID that equals the pinned index digest is not required and not special.
+        pinned = runner.AGENT_IMAGE.split("@", 1)[1]
+        agent_pods["items"][0]["status"]["containerStatuses"][0]["imageID"] = "containerd://" + pinned
         state = CNIState()
         state.responses = [daemonset, agent_pods]
-        with self.assertRaisesRegex(runner.RunError, "image ID does not match"):
-            state.cilium_daemonset()
+        self.assertEqual(state.cilium_daemonset()["image_ids"][0], "containerd://" + pinned)
 
     def test_cleanup_refusal_stops_before_deleting_tenant_or_namespace(self):
         args = runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER])

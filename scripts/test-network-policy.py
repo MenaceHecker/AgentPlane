@@ -211,6 +211,30 @@ def verify_tenant_policy(obj, tenant_name, tenant_uid):
     return {"uid": meta.get("uid"), "name": meta["name"], "namespace": meta["namespace"]}
 
 
+def runtime_image_ids(pod, pinned_image, what):
+    """Verify a Cilium Pod against its exact digest-pinned image reference.
+
+    The Pod spec reference is the requested identity. Each container must be running
+    and report a non-empty runtime `imageID`. That value is runtime-specific diagnostic
+    evidence (for containerd it is not the OCI index digest) and is never compared to the pin.
+    """
+    containers = (pod.get("spec") or {}).get("containers") or []
+    if not containers or any(c.get("image") != pinned_image for c in containers):
+        raise RunError("%s Pod spec does not use the exact pinned image" % what)
+    states = (pod.get("status") or {}).get("containerStatuses") or []
+    if len(states) != len(containers):
+        raise RunError("%s Pod does not report a status for every container" % what)
+    ids = []
+    for state in states:
+        if "running" not in (state.get("state") or {}):
+            raise RunError("%s container is not running" % what)
+        image_id = state.get("imageID")
+        if not isinstance(image_id, str) or not image_id.strip():
+            raise RunError("%s container has no runtime-reported imageID" % what)
+        ids.append(image_id)
+    return ids
+
+
 def child_environment(base=None):
     env = dict(os.environ if base is None else base)
     for key in ("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "KUBERNETES_SERVICE_PORT_HTTPS",
@@ -570,7 +594,6 @@ class NetworkPolicyRun:
         if len(pods.get("items", [])) != 3:
             return False
         ids = []
-        expected_digest = AGENT_IMAGE.split("@", 1)[1]
         observed_nodes = set()
         expected_nodes = set(self.node_pools.values())
         for pod in pods["items"]:
@@ -578,13 +601,7 @@ class NetworkPolicyRun:
             if pod_status.get("phase") != "Running" or not any(c.get("type") == "Ready" and c.get("status") == "True" for c in pod_status.get("conditions") or []):
                 return False
             observed_nodes.add((pod.get("spec") or {}).get("nodeName"))
-            containers = (pod.get("spec") or {}).get("containers") or []
-            if not containers or any(c.get("image") != AGENT_IMAGE for c in containers):
-                raise RunError("Cilium agent Pod spec does not use the exact pinned image")
-            states = pod_status.get("containerStatuses") or []
-            if not states or any(expected_digest not in c.get("imageID", "") for c in states):
-                raise RunError("Cilium agent image ID does not match the pinned digest")
-            ids.extend(c.get("imageID") for c in states)
+            ids.extend(runtime_image_ids(pod, AGENT_IMAGE, "Cilium agent"))
         if observed_nodes != expected_nodes:
             return False
         return {"desired": 3, "ready": 3, "image_ids": ids}
@@ -594,7 +611,6 @@ class NetworkPolicyRun:
         status = doc.get("status") or {}
         if status.get("availableReplicas") != 1 or status.get("readyReplicas") != 1:
             return False
-        expected_digest = OPERATOR_IMAGE.split("@", 1)[1]
         ids = []
         selector = (doc.get("spec") or {}).get("selector", {}).get("matchLabels") or {}
         if not selector:
@@ -607,13 +623,7 @@ class NetworkPolicyRun:
         pod_status = pod.get("status") or {}
         if pod_status.get("phase") != "Running" or not any(c.get("type") == "Ready" and c.get("status") == "True" for c in pod_status.get("conditions") or []):
             return False
-        containers = (pod.get("spec") or {}).get("containers") or []
-        if not containers or any(c.get("image") != OPERATOR_IMAGE for c in containers):
-            raise RunError("Cilium operator Pod spec does not use the exact pinned image")
-        statuses = pod_status.get("containerStatuses") or []
-        if not statuses or any(expected_digest not in c.get("imageID", "") for c in statuses):
-            raise RunError("Cilium operator image ID does not match the pinned digest")
-        ids.extend(c.get("imageID") for c in statuses)
+        ids.extend(runtime_image_ids(pod, OPERATOR_IMAGE, "Cilium operator"))
         return {"available": 1, "image_ids": ids}
 
     def verify_kind_node_images(self):
