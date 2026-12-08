@@ -1,0 +1,5 @@
+$ env AGENTPLANE_ENVTEST=1 ENVTEST_K8S_VERSION=1.35.0 KUBEBUILDER_ASSETS=bin/envtest-assets/k8s/1.35.0-darwin-arm64 go test -count=3 ./internal/apitest -run ^TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader$ -v
+FAIL: starting the envtest API server: unable to start control plane itself: failed to start the controlplane. retried 5 times: fork/exec bin/envtest-assets/k8s/1.35.0-darwin-arm64/etcd: no such file or directory
+FAIL	github.com/MenaceHecker/AgentPlane/internal/apitest	0.695s
+FAIL
+exit=1

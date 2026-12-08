@@ -16,11 +16,15 @@ import (
 	"testing"
 	"time"
 
+	appsv1 "k8s.io/api/apps/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
+	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/utils/ptr"
@@ -840,53 +844,67 @@ func TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader(t *testing.T) {
 	a.stop(t)
 
 	// No manager is running. Remove part of the owned set, as an interrupted or failed pass would leave it.
+	// Each object's UID is recorded first: recovery means the object exists again under a NEW UID.
 	ctx := context.Background()
-	for _, o := range []client.Object{
-		&corev1.ResourceQuota{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: controller.QuotaName}},
-	} {
-		if err := c.Delete(ctx, o); err != nil {
-			t.Fatalf("removing %T: %v", o, err)
-		}
+	type removed struct {
+		what   string
+		obj    client.Object
+		oldUID types.UID
 	}
-	for _, del := range []func() error{
-		func() error { return deleteNamed(ctx, c, mustNetworkPolicy(t, c, name)) },
-		func() error { return deleteNamed(ctx, c, mustRole(t, c, name)) },
-		func() error { return deleteNamed(ctx, c, mustRoleBinding(t, c, name)) },
-		func() error { return deleteNamed(ctx, c, mustDeployment(t, c, name, agent)) },
-		func() error { return deleteNamed(ctx, c, mustService(t, c, name, agent)) },
-	} {
-		if err := del(); err != nil {
-			t.Fatal(err)
+	removals := []removed{
+		{"ResourceQuota", &corev1.ResourceQuota{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: controller.QuotaName}}, mustQuota(t, c, name).UID},
+		{"NetworkPolicy", &networkingv1.NetworkPolicy{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: controller.NetworkPolicyName}}, mustNetworkPolicy(t, c, name).UID},
+		{"Role", &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: controller.ReadRoleName}}, mustRole(t, c, name).UID},
+		{"RoleBinding", &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: controller.ReadRoleName}}, mustRoleBinding(t, c, name).UID},
+		{"Deployment", &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: agent}}, mustDeployment(t, c, name, agent).UID},
+		{"Service", &corev1.Service{ObjectMeta: metav1.ObjectMeta{Namespace: name, Name: agent}}, mustService(t, c, name, agent).UID},
+	}
+	for _, r := range removals {
+		if r.oldUID == "" {
+			t.Fatalf("the %s has no UID before deletion", r.what)
+		}
+		if err := c.Delete(ctx, r.obj); err != nil {
+			t.Fatalf("removing the %s: %v", r.what, err)
 		}
 	}
 
 	b := s.startRunner(t, "B", electionOptions(t, ns))
 	b.ready(t)
 	awaitExpiryTakeover(t, c, ns, a, b, holderA)
-	eventually(t, "the next leader to complete the Tenant's owned set", func() bool {
-		if _, err := getQuota(c, name); err != nil {
-			return false
+	// The old leader's Tenant Ready condition is still True, so neither it nor one recreated object proves
+	// recovery. Wait for ALL six deleted objects to exist again under fresh UIDs.
+	var missing string
+	t.Cleanup(func() {
+		if t.Failed() && missing != "" {
+			t.Logf("last recovery gap observed: %s", missing)
+		}
+	})
+	eventually(t, "the next leader to recreate all six deleted owned objects with new UIDs", func() bool {
+		for _, r := range removals {
+			got := r.obj.DeepCopyObject().(client.Object)
+			if err := c.Get(ctx, client.ObjectKeyFromObject(r.obj), got); err != nil {
+				missing = fmt.Sprintf("%s: %v", r.what, err)
+				return false
+			}
+			if got.GetUID() == r.oldUID {
+				missing = fmt.Sprintf("%s still has its pre-delete UID", r.what)
+				return false
+			}
 		}
 		got := s.getTenant(t, c, name)
 		rc := tenantReadyCondition(got)
-		return rc != nil && rc.Status == metav1.ConditionTrue && got.Status.ObservedGeneration == got.Generation
+		if rc == nil || rc.Status != metav1.ConditionTrue || got.Status.ObservedGeneration != got.Generation {
+			missing = "the Tenant is not Ready at its current generation"
+			return false
+		}
+		return true
 	})
 	mustLimitRange(t, c, name)
-	mustNetworkPolicy(t, c, name)
-	mustRole(t, c, name)
-	mustRoleBinding(t, c, name)
 	eventually(t, "the next leader to complete the Agent's children", func() bool { return s.agentReconciled(t, c, name, agent) })
 	requireAgentOwned(t, mustSA(t, c, name, agent), tn, ag)
 	requireAgentOwned(t, mustDeployment(t, c, name, agent), tn, ag)
 	requireAgentOwned(t, mustService(t, c, name, agent), tn, ag)
 	t.Logf("RESULT a new leader recreated the deleted ResourceQuota, NetworkPolicy, Role, RoleBinding, Deployment and Service of %s", name)
-}
-
-func deleteNamed(ctx context.Context, c client.Client, o client.Object) error {
-	if err := c.Delete(ctx, o); err != nil && !apierrors.IsNotFound(err) {
-		return fmt.Errorf("deleting %T %s: %w", o, o.GetName(), err)
-	}
-	return nil
 }
 
 func TestATenantDeletionAlreadyPendingIsCompletedByTheNextLeader(t *testing.T) {
