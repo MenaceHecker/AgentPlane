@@ -1,0 +1,9 @@
+envtest-1.35.0 exit=0
+envtest-1.37.0 exit=0
+focused-count3-1.35.0 exit=1
+fmt-check exit=0
+lint exit=0
+test exit=0
+controller-coverage exit=0
+git-diff-check exit=0
+DONE

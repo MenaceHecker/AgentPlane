@@ -1,0 +1,16 @@
+$ env AGENTPLANE_ENVTEST=1 ENVTEST_K8S_VERSION=1.35.0 KUBEBUILDER_ASSETS=/private/tmp/agentplane-p1t7-f1/bin/envtest-assets/k8s/1.35.0-darwin-arm64 go test -count=3 ./internal/apitest -run '^TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader$' -v  (absolute assets path; the plan's relative path failed, see focused-count3-1.35.0.log)
+=== RUN   TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader
+    manager_leader_election_test.go:873: MEASURED expiry takeover: 16.456s of waiting after the check began; the standby stamped its acquisition 17.835s after the old leader's last successful renewTime (lease duration 15s, allowance 2µs, bound asserted 27s)
+    manager_leader_election_test.go:907: RESULT a new leader recreated the deleted ResourceQuota, NetworkPolicy, Role, RoleBinding, Deployment and Service of el-partial-2
+--- PASS: TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader (18.12s)
+=== RUN   TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader
+    manager_leader_election_test.go:873: MEASURED expiry takeover: 17.545s of waiting after the check began; the standby stamped its acquisition 18.058s after the old leader's last successful renewTime (lease duration 15s, allowance 2µs, bound asserted 27s)
+    manager_leader_election_test.go:907: RESULT a new leader recreated the deleted ResourceQuota, NetworkPolicy, Role, RoleBinding, Deployment and Service of el-partial-5
+--- PASS: TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader (18.41s)
+=== RUN   TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader
+    manager_leader_election_test.go:873: MEASURED expiry takeover: 19.036s of waiting after the check began; the standby stamped its acquisition 19.529s after the old leader's last successful renewTime (lease duration 15s, allowance 2µs, bound asserted 27s)
+    manager_leader_election_test.go:907: RESULT a new leader recreated the deleted ResourceQuota, NetworkPolicy, Role, RoleBinding, Deployment and Service of el-partial-8
+--- PASS: TestPartiallyReconciledOwnedStateIsCompletedByTheNextLeader (19.80s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	60.783s
+exit=0

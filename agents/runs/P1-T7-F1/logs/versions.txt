@@ -1,0 +1,3 @@
+go version go1.27.4 darwin/arm64
+f85b469d68fd060a37eaa16f5cc0efb265225f6b
+?? agents/runs/P1-T7-F1/
