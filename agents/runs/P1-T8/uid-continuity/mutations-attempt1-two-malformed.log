@@ -1,0 +1,15 @@
+# mutation: pod_ready identity check removed
+ERROR: test_cleanup_after_a_replacement_still_carries_the_original_uid (test_network_policy.CreatedIdentityTests.test_cleanup_after_a_replacement_still_carries_the_original_uid)
+ERROR: test_pod_replacement_is_refused_before_its_ip_is_read_or_stored (test_network_policy.CreatedIdentityTests.test_pod_replacement_is_refused_before_its_ip_is_read_or_stored)
+ERROR: test_replacement_appearing_after_readiness_is_refused_by_the_reread (test_network_policy.CreatedIdentityTests.test_replacement_appearing_after_readiness_is_refused_by_the_reread)
+ERROR: test_unchanged_objects_are_accepted_and_the_created_uid_is_stored (test_network_policy.CreatedIdentityTests.test_unchanged_objects_are_accepted_and_the_created_uid_is_stored)
+Ran 38 tests in 0.433s
+FAILED (errors=4)
+# mutation: tenant_ready identity check removed
+ERROR: test_network_policy (unittest.loader._FailedTest.test_network_policy)
+Ran 1 test in 0.000s
+FAILED (errors=1)
+# mutation: tenant post-read identity check removed
+FAIL: test_replacement_appearing_after_readiness_is_refused_by_the_reread (test_network_policy.CreatedIdentityTests.test_replacement_appearing_after_readiness_is_refused_by_the_reread)
+Ran 38 tests in 0.460s
+FAILED (failures=1)

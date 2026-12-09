@@ -1,0 +1,42 @@
+go-netpol exit=0
+python-network-policy exit=0
+make-netpol-harness-test exit=0
+netpol-chart-check exit=0
+kind-config-test exit=0
+kindshape-test exit=0
+fmt-check exit=0
+lint exit=0
+test exit=0
+contracts-check exit=0
+check-generated exit=0
+build exit=0
+envtest-1.35.0 exit=0
+envtest-1.37.0 exit=0
+controller-coverage exit=0
+drift-harness-test exit=0
+supervisor-test exit=0
+smoke-cleanup-test exit=0
+make-args-test exit=0
+mock-smoke exit=0
+secrets exit=0
+secrets-history exit=0
+secrets-selftest exit=0
+git-diff-check exit=0
+status:
+ D CLAUDE_CODE_PROMPT.md
+ D P1-T2-CLAUDE-PROMPT.md
+ D P1-T4-CLAUDE-PROMPT.md
+ D P1-T5-CLAUDE-PROMPT.md
+ D P1-T6-CLAUDE-PROMPT.md
+ D P1-T6-FINAL-ACCEPTANCE-CLAUDE-PROMPT.md
+ D P1-T7-CLAUDE-PROMPT.md
+ D P1-T7-R1-CLAUDE-PROMPT.md
+ D P1-T7-R2-FIX-CLAUDE-PROMPT.md
+ D P1-T7-REV2-CLAUDE-PROMPT.md
+ D P1-T8-EXECUTION-CLAUDE-PROMPT.md
+ D P1-T8-RESUME-CLAUDE-PROMPT.md
+?? AgentPlane_Requirements_and_Phased_Plan.docx
+?? agents/runs/P1-T8/r3-fix/
+?? agents/runs/P1-T8/uid-continuity/
+c9dd9c61b1ce3ff610a9fd079076aa9847470dbe
+DONE

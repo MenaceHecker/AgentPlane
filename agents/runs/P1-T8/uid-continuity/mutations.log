@@ -1,0 +1,16 @@
+# mutation: pod_ready identity check neutralized
+FAIL: test_pod_replacement_is_refused_before_its_ip_is_read_or_stored (test_network_policy.CreatedIdentityTests.test_pod_replacement_is_refused_before_its_ip_is_read_or_stored)
+Ran 38 tests in 0.384s
+FAILED (failures=1)
+# mutation: tenant_ready identity check neutralized
+FAIL: test_tenant_replacement_ready_condition_is_not_accepted (test_network_policy.CreatedIdentityTests.test_tenant_replacement_ready_condition_is_not_accepted)
+Ran 38 tests in 0.386s
+FAILED (failures=1)
+# mutation: tenant post-read identity check neutralized
+FAIL: test_replacement_appearing_after_readiness_is_refused_by_the_reread (test_network_policy.CreatedIdentityTests.test_replacement_appearing_after_readiness_is_refused_by_the_reread)
+Ran 38 tests in 0.456s
+FAILED (failures=1)
+# mutation: pod post-read identity check neutralized
+FAIL: test_replacement_appearing_after_readiness_is_refused_by_the_reread (test_network_policy.CreatedIdentityTests.test_replacement_appearing_after_readiness_is_refused_by_the_reread)
+Ran 38 tests in 0.442s
+FAILED (failures=1)
