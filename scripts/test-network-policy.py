@@ -208,6 +208,25 @@ def require_created_identity(obj, kind, name, created_uid, run_id):
         raise IdentityMismatch("%s %s does not carry this run's label" % (kind, name))
 
 
+def require_namespace_identity(obj, name, expected_uid, run_id=None, tenant=None):
+    """Require a Namespace to be the recorded one: same UID and, as applicable, this run's label or the exact Tenant markers."""
+    meta = (obj or {}).get("metadata") or {}
+    labels = meta.get("labels") or {}
+    if not meta.get("uid"):
+        raise IdentityMismatch("Namespace %s has no UID" % name)
+    if expected_uid is not None and meta.get("uid") != expected_uid:
+        raise IdentityMismatch("Namespace %s is not the recorded namespace: UID %r differs from %r"
+                               % (name, meta.get("uid"), expected_uid))
+    if meta.get("name") not in (None, name):
+        raise IdentityMismatch("Namespace read returned a different name than %s" % name)
+    if run_id is not None and labels.get(RUN_LABEL) != run_id:
+        raise IdentityMismatch("Namespace %s does not carry this run's label" % name)
+    if tenant is not None:
+        if labels.get(LABEL_TENANT) != tenant["name"] or labels.get(LABEL_TENANT_UID) != tenant["uid"]:
+            raise IdentityMismatch("Namespace %s lacks the exact ownership markers of Tenant %s (%s)"
+                                   % (name, tenant["name"], tenant["uid"]))
+
+
 def verify_tenant_policy(obj, tenant_name, tenant_uid):
     meta = obj.get("metadata") or {}
     labels = meta.get("labels") or {}
@@ -301,6 +320,7 @@ class NetworkPolicyRun:
         self.image = None
         self.image_id = None
         self.tenant_records = {}
+        self.namespaces = {}
         self.pods = {}
         self.control_namespace = None
         self.control_namespace_uid = None
@@ -756,7 +776,12 @@ class NetworkPolicyRun:
         tenant = self.api_object("tenant", name)
         require_created_identity(tenant, "Tenant", name, uid, self.run_id)
         namespace = self.api_object("namespace", name)
-        self.track_fixture("Namespace", name, "", namespace["metadata"]["uid"], tenant_name=name,
+        owner = {"name": name, "uid": uid}
+        require_namespace_identity(namespace, name, None, tenant=owner)
+        namespace_uid = namespace["metadata"]["uid"]
+        self.namespaces[name] = {"uid": namespace_uid, "tenant": owner, "run_id": None}
+        record["namespace_uid"] = namespace_uid
+        self.track_fixture("Namespace", name, "", namespace_uid, tenant_name=name,
                            tenant_uid=uid, tenant_owned=True)
         policy = self.api_object("networkpolicy", NETWORK_POLICY_NAME, name)
         policy_info = verify_tenant_policy(policy, name, uid)
@@ -786,7 +811,9 @@ class NetworkPolicyRun:
         result = self.kubectl("create-control-namespace", "create", "-f", "-", "-o", "json",
                               stdin_bytes=json.dumps(obj, separators=(",", ":")).encode())
         ns = json.loads(result.stdout)
+        require_namespace_identity(ns, name, None, run_id=self.run_id)
         self.control_namespace, self.control_namespace_uid = name, ns["metadata"]["uid"]
+        self.namespaces[name] = {"uid": self.control_namespace_uid, "tenant": None, "run_id": self.run_id}
         self.track_fixture("Namespace", name, "", self.control_namespace_uid)
 
     def pod_spec(self, name, namespace, pool, tenant=None):
@@ -808,7 +835,25 @@ class NetworkPolicyRun:
             spec["tolerations"] = [{"key": "agentplane.io/pool", "operator": "Equal", "value": "tenant", "effect": "NoSchedule"}]
         return {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": name, "namespace": namespace, "labels": labels}, "spec": spec}
 
+    def require_namespace(self, name):
+        """Re-read a recorded namespace and fail closed unless it is still the one this run verified."""
+        record = self.namespaces.get(name)
+        if record is None:
+            raise IdentityMismatch("Namespace %s was never verified by this run" % name)
+        current = self.api_object("namespace", name)
+        require_namespace_identity(current, name, record["uid"], run_id=record["run_id"], tenant=record["tenant"])
+
+    def require_pod_identity(self, key):
+        """Re-read a recorded Pod (and its namespace) immediately before it is used; never trust a replacement."""
+        recorded = self.pods[key]
+        self.require_namespace(recorded["namespace"])
+        current = self.api_object("pod", recorded["name"], recorded["namespace"])
+        require_created_identity(current, "Pod", recorded["name"], recorded["uid"], self.run_id)
+        if (current.get("status") or {}).get("podIP") != recorded["ip"]:
+            raise IdentityMismatch("Pod %s no longer has its recorded IP" % recorded["name"])
+
     def create_pod(self, key, namespace, pool, tenant=None):
+        self.require_namespace(namespace)
         name = "p1t8-%s-%s" % (self.run_id, key)
         obj = self.pod_spec(name, namespace, pool, tenant)
         result = self.kubectl("create-pod-" + key, "create", "-f", "-", "-o", "json",
@@ -861,6 +906,10 @@ class NetworkPolicyRun:
                     "tenants": self.tenant_records, "control_namespace": self.control_namespace})
 
     def exec_probe(self, source_key, mode, target, attempt, allowed=(0, 1)):
+        # The source, and any recorded Pod whose IP is the target, must still be the Pods this run created.
+        host = target.rsplit(":", 1)[0] if mode == "dns" else target
+        for key in [source_key] + [k for k, p in self.pods.items() if k != source_key and p.get("ip") == host]:
+            self.require_pod_identity(key)
         pod = self.pods[source_key]
         cmd = ["exec", "-n", pod["namespace"], pod["name"], "--", "/netpol-probe"]
         if mode == "dial":
@@ -875,6 +924,7 @@ class NetworkPolicyRun:
     def health_check_listeners(self):
         health = []
         for key, pod in self.pods.items():
+            self.require_pod_identity(key)
             result = self.kubectl("listener-health-" + key, "exec", "-n", pod["namespace"], pod["name"], "--",
                                   "/netpol-probe", "dial", "--address", "127.0.0.1", "--port", "18080", "--timeout", "2s",
                                   timeout=5.0)
@@ -951,6 +1001,7 @@ class NetworkPolicyRun:
         policy = next((f for f in self.fixtures if f["kind"] == "NetworkPolicy" and f["namespace"] == self.tenant_records["a"]["name"]), None)
         if policy is None:
             raise RunError("Tenant A controller policy UID was not recorded")
+        self.require_namespace(policy["namespace"])
         self.stop_manager()
         args = ["--kubeconfig", self.kubeconfig, "--context", CONTEXT, "--kind", "NetworkPolicy",
                 "--namespace", policy["namespace"], "--name", policy["name"], "--uid", policy["uid"],
@@ -973,6 +1024,7 @@ class NetworkPolicyRun:
         restored = self.wait_until("controller restores Tenant A policy", lambda: self.policy_present(policy), timeout=180)
         if restored["uid"] == policy["uid"]:
             raise RunError("deleted NetworkPolicy was not recreated with a new API identity")
+        self.require_namespace(policy["namespace"])
         self.save_json("policy-restored.json", {"old_uid": policy["uid"], "new_uid": restored["uid"],
                                                   "verified_controller_policy": True})
         self.health_check_listeners()

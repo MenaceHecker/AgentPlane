@@ -287,7 +287,10 @@ class HarnessBoundaryTests(unittest.TestCase):
                 if kind == "tenant":
                     return {"metadata": {"name": name, "uid": "tenant-uid", "labels": {runner.RUN_LABEL: self.run_id}}}
                 if kind == "namespace":
-                    return {"metadata": {"name": name, "uid": "namespace-uid"}}
+                    if name.endswith("-control"):
+                        return {"metadata": {"name": name, "uid": "control-uid", "labels": {runner.RUN_LABEL: self.run_id}}}
+                    return {"metadata": {"name": name, "uid": "namespace-uid",
+                                         "labels": {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "tenant-uid"}}}
                 if kind == "networkpolicy":
                     return {"metadata": {"name": runner.NETWORK_POLICY_NAME, "namespace": namespace,
                                          "uid": "policy-uid", "labels": {runner.LABEL_TENANT: namespace,
@@ -614,6 +617,8 @@ class CreatedIdentityTests(unittest.TestCase):
                 self.control_namespace = None
                 self.evidence = tempfile.mkdtemp(prefix="p1t8-identity-test-")
                 self.calls, self.reads, self.t = [], [], 0.0
+                self.namespaces = {"tenant-ns": {"uid": "ns-uid", "tenant": None, "run_id": None},
+                                   "control-ns": {"uid": "ns-uid", "tenant": None, "run_id": None}}
 
             def clock(self):
                 self.t += 1.0
@@ -639,6 +644,8 @@ class CreatedIdentityTests(unittest.TestCase):
                 return runner.CommandResult(label, list(argv), 0, "", "", 1, ())
 
             def api_object(self, kind_, name, namespace=None, *path):
+                if kind_ == "namespace" and name in ("tenant-ns", "control-ns"):
+                    return {"metadata": {"name": name, "uid": "ns-uid", "labels": {}}}
                 self.reads.append(kind_)
                 if kind_ == "tenant":
                     return {"metadata": {"name": name, "uid": self.uid_on_read(), "labels": {runner.RUN_LABEL: self.run_id}}}
@@ -713,6 +720,253 @@ class CreatedIdentityTests(unittest.TestCase):
         self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
         with self.assertRaises(runner.IdentityMismatch):
             run.wait_until("x", lambda: runner.require_created_identity(good, "Pod", "p", "other", "r"), timeout=60)
+
+
+class IdentityStoreRun(runner.NetworkPolicyRun):
+    """In-memory API for the Namespace/Pod identity gates: every read comes from `store`, every exec is recorded."""
+
+    TENANT = {"name": "p1t8-abcd1234-a", "uid": "tenant-uid"}
+
+    def __init__(self):
+        super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]),
+                         io.StringIO(), io.StringIO(), sleep=lambda _s: None)
+        self.run_id = "abcd1234"
+        self.kubeconfig = "/private/kubeconfig"
+        self.evidence = tempfile.mkdtemp(prefix="p1t8-ident-store-")
+        self.store, self.reads, self.kubectl_calls, self.commands, self.hooks = {}, [], [], [], []
+        tenant_ns = self.TENANT["name"]
+        control_ns = "p1t8-abcd1234-control"
+        self.control_namespace = control_ns
+        self.tenant_records = {"a": {"name": tenant_ns, "uid": "tenant-uid", "namespace": tenant_ns}}
+        self.namespaces = {tenant_ns: {"uid": "ns-a", "tenant": dict(self.TENANT), "run_id": None},
+                           control_ns: {"uid": "ns-c", "tenant": None, "run_id": self.run_id}}
+        self.store[("namespace", tenant_ns)] = self.ns_obj(tenant_ns, "ns-a", tenant=self.TENANT)
+        self.store[("namespace", control_ns)] = self.ns_obj(control_ns, "ns-c", run=True)
+        self.pods = {}
+        for key, namespace, ip in (("a-system", tenant_ns, "10.0.0.1"), ("a-tenant", tenant_ns, "10.0.0.2"),
+                                   ("control-system", control_ns, "10.0.1.1"), ("control-tenant", control_ns, "10.0.1.2")):
+            name = "p1t8-abcd1234-" + key
+            self.pods[key] = {"name": name, "namespace": namespace, "uid": "uid-" + key, "ip": ip, "node": "n", "tenant": None}
+            self.store[("pod", namespace, name)] = self.pod_obj(name, "uid-" + key, ip)
+        self.fixtures = [{"kind": "NetworkPolicy", "name": runner.NETWORK_POLICY_NAME, "namespace": tenant_ns, "uid": "policy-uid",
+                          "tenant_name": tenant_ns, "tenant_uid": "tenant-uid", "run_label": self.run_id}]
+
+    def ns_obj(self, name, uid, tenant=None, run=False):
+        labels = {}
+        if tenant:
+            labels.update({runner.LABEL_TENANT: tenant["name"], runner.LABEL_TENANT_UID: tenant["uid"]})
+        if run:
+            labels[runner.RUN_LABEL] = self.run_id
+        return {"metadata": {"name": name, "uid": uid, "labels": labels}}
+
+    def pod_obj(self, name, uid, ip):
+        return {"metadata": {"name": name, "uid": uid, "labels": {runner.RUN_LABEL: self.run_id}}, "status": {"podIP": ip}}
+
+    def replace_namespace(self, name, uid="ns-replacement"):
+        obj = dict(self.store[("namespace", name)])
+        obj["metadata"] = dict(obj["metadata"], uid=uid)
+        self.store[("namespace", name)] = obj
+
+    def replace_pod(self, key, uid="uid-replacement"):
+        pod = self.pods[key]
+        self.store[("pod", pod["namespace"], pod["name"])] = self.pod_obj(pod["name"], uid, "10.9.9.9")
+
+    def api_object(self, kind, name, namespace=None, *path):
+        self.reads.append((kind, name, namespace))
+        key = (kind, name) if kind == "namespace" else (kind, namespace, name)
+        if key not in self.store:
+            raise runner.RunError("%s %s not found" % (kind, name))
+        return json.loads(json.dumps(self.store[key]))
+
+    def kubectl(self, label, *argv, **kwargs):
+        self.kubectl_calls.append((label, argv))
+        if argv and argv[0] == "exec":
+            for hook in list(self.hooks):
+                hook(self)
+        return runner.CommandResult(label, list(argv), 0, "TCP_OK DNS_TCP_OK", "", 1, ())
+
+    def execs(self):
+        return [c for c in self.kubectl_calls if c[1] and c[1][0] == "exec"]
+
+    def creates(self):
+        return [c for c in self.kubectl_calls if c[1] and c[1][0] == "create"]
+
+
+class NamespaceAndExecIdentityTests(unittest.TestCase):
+    def run_obj(self):
+        run = IdentityStoreRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    # -- Tenant namespace --------------------------------------------------------------------
+    def tenant_run(self, namespace_obj):
+        """A run whose Tenant create/ready/read flow succeeds up to the controller-created Namespace read."""
+        run = self.run_obj()
+        name = "p1t8-abcd1234-a"
+        run.namespaces, run.tenant_records, run.fixtures, run.pods = {}, {}, [], {}
+        tenant = {"metadata": {"name": name, "uid": "tenant-uid", "labels": {runner.RUN_LABEL: run.run_id}}}
+        run.store = {("tenant", None, name): tenant, ("namespace", name): namespace_obj,
+                     ("networkpolicy", name, runner.NETWORK_POLICY_NAME): {
+                         "metadata": {"name": runner.NETWORK_POLICY_NAME, "namespace": name, "uid": "policy-uid",
+                                      "labels": {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "tenant-uid"}},
+                         "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}}}
+
+        def kubectl(label, *argv, **kwargs):
+            run.kubectl_calls.append((label, argv))
+            return runner.CommandResult(label, list(argv), 0, json.dumps(tenant), "", 1, ())
+        run.kubectl = kubectl
+        run.wait_until = lambda *a, **k: True
+        return run, name
+
+    def test_tenant_namespace_without_exact_ownership_markers_is_refused(self):
+        name = "p1t8-abcd1234-a"
+        good = {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "tenant-uid"}
+        cases = {"missing tenant label": {runner.LABEL_TENANT_UID: "tenant-uid"},
+                 "missing tenant-uid label": {runner.LABEL_TENANT: name},
+                 "wrong tenant-uid label": {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "other-uid"},
+                 "wrong tenant label": {runner.LABEL_TENANT: "someone-else", runner.LABEL_TENANT_UID: "tenant-uid"}}
+        for label, labels in cases.items():
+            run, _ = self.tenant_run({"metadata": {"name": name, "uid": "ns-1", "labels": labels}})
+            with self.assertRaises(runner.IdentityMismatch, msg=label):
+                run.create_tenant("a")
+            self.assertEqual(run.namespaces, {}, label)
+            self.assertFalse([f for f in run.fixtures if f["kind"] in ("Namespace", "NetworkPolicy")], label)
+            self.assertNotIn(("networkpolicy", runner.NETWORK_POLICY_NAME, name), run.reads, label)
+        run, _ = self.tenant_run({"metadata": {"name": name, "uid": "", "labels": good}})
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_tenant("a")
+        self.assertEqual(run.namespaces, {})
+        run, _ = self.tenant_run({"metadata": {"name": name, "uid": "ns-1", "labels": good}})
+        record = run.create_tenant("a")
+        self.assertEqual(run.namespaces[name]["uid"], "ns-1")
+        self.assertEqual(record["namespace_uid"], "ns-1")
+
+    def test_tenant_namespace_replacement_stops_fixture_creation_and_policy_logic(self):
+        run = self.run_obj()
+        name = run.TENANT["name"]
+        run.replace_namespace(name)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_pod("a-extra", name, "system", dict(run.TENANT))
+        self.assertEqual(run.creates(), [])
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(run.kubectl_calls, [])
+        self.assertEqual(run.commands, [])
+        self.assertEqual(run.namespaces[name]["uid"], "ns-a")  # the original UID is retained, never adopted
+
+    # -- control Namespace -------------------------------------------------------------------
+    def test_control_namespace_create_response_must_carry_uid_and_run_label(self):
+        for label, obj in (("missing run label", {"metadata": {"uid": "ns-c", "labels": {}}}),
+                           ("wrong run label", {"metadata": {"uid": "ns-c", "labels": {runner.RUN_LABEL: "other"}}}),
+                           ("empty uid", {"metadata": {"uid": "", "labels": {runner.RUN_LABEL: "abcd1234"}}})):
+            run = self.run_obj()
+            run.namespaces, run.fixtures, run.control_namespace = {}, [], None
+            run.kubectl = lambda lbl, *argv, _o=obj, **kw: runner.CommandResult(lbl, list(argv), 0, json.dumps(_o), "", 1, ())
+            with self.assertRaises(runner.IdentityMismatch, msg=label):
+                run.create_control_namespace()
+            self.assertEqual(run.namespaces, {}, label)
+            self.assertEqual(run.fixtures, [], label)
+            self.assertIsNone(run.control_namespace, label)
+
+    def test_control_namespace_replacement_blocks_pod_creation_and_probes(self):
+        run = self.run_obj()
+        run.replace_namespace(run.control_namespace)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_pod("control-extra", run.control_namespace, "system")
+        self.assertEqual(run.creates(), [])
+        with self.assertRaises(runner.IdentityMismatch):
+            run.exec_probe("control-system", "dial", run.pods["a-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+        self.assertEqual(run.namespaces[run.control_namespace]["uid"], "ns-c")
+
+    # -- Pod identity before every exec -------------------------------------------------------
+    def test_unchanged_pods_are_probed_and_the_exec_is_issued_after_the_identity_reads(self):
+        run = self.run_obj()
+        run.health_check_listeners()
+        self.assertEqual(len(run.execs()), 4)
+        run.exec_probe("control-system", "dial", run.pods["a-system"]["ip"], 1)
+        self.assertEqual(len(run.execs()), 5)
+
+    def test_pod_replaced_before_listener_health_is_never_exec_d(self):
+        run = self.run_obj()
+        run.replace_pod("a-tenant")
+        with self.assertRaises(runner.IdentityMismatch):
+            run.health_check_listeners()
+        replaced = run.pods["a-tenant"]["name"]
+        self.assertFalse([c for c in run.execs() if replaced in c[1]])
+        self.assertEqual(run.pods["a-tenant"]["uid"], "uid-a-tenant")
+        self.assertEqual(run.pods["a-tenant"]["ip"], "10.0.0.2")
+
+    def test_source_or_target_pod_replaced_before_a_normal_probe_is_never_exec_d(self):
+        run = self.run_obj()
+        run.replace_pod("a-system")
+        with self.assertRaises(runner.IdentityMismatch):
+            run.exec_probe("a-system", "dial", run.pods["control-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+        run = self.run_obj()
+        run.replace_pod("a-system")  # destination of this dial: its recorded IP belongs to the original Pod
+        with self.assertRaises(runner.IdentityMismatch):
+            run.exec_probe("control-system", "dial", run.pods["a-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+
+    def test_pod_whose_address_changed_is_not_probed_even_with_the_same_uid(self):
+        run = self.run_obj()
+        pod = run.pods["a-system"]
+        run.store[("pod", pod["namespace"], pod["name"])] = run.pod_obj(pod["name"], pod["uid"], "10.9.9.9")
+        with self.assertRaisesRegex(runner.IdentityMismatch, "recorded IP"):
+            run.exec_probe("a-system", "dial", run.pods["control-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+
+    def test_probe_trial_records_failure_and_never_counts_a_replaced_pod(self):
+        run = self.run_obj()
+        run.replace_pod("a-system")
+        with self.assertRaises(runner.RunError):
+            run.probe_trial("t", "control-system", "dial", run.pods["a-system"]["ip"], "deny")
+        self.assertEqual(run.execs(), [])
+        self.assertEqual(run.trials[-1]["result"], "FAIL")
+        self.assertIn("IdentityMismatch", run.trials[-1]["attempts"][0]["error"])
+
+    # -- policy-absent control path ------------------------------------------------------------
+    def sensitivity_run(self):
+        run = self.run_obj()
+        run.stop_manager = lambda: run.commands.append("stop-manager")
+        run.start_manager = lambda: run.commands.append("start-manager")
+        run.command = lambda tool, label, args, **kw: (run.commands.append(label),
+                                                       runner.CommandResult(label, list(args), 0, "", "", 1, ()))[1]
+        run.wait_until = lambda label, predicate, **kw: predicate() or True
+        run.object_absent = lambda *a, **k: True
+        run.policy_present = lambda recorded: {"uid": "new-policy-uid", "name": recorded["name"], "namespace": recorded["namespace"]}
+        run.health_check_listeners = lambda: run.commands.append("listener-health")
+        run.positive_controls = lambda: run.commands.append("positive-controls")
+        run.probe_trial = lambda *a, **k: run.commands.append("trial:" + a[0])
+        return run
+
+    def test_sensitivity_control_runs_to_completion_when_identities_hold(self):
+        run = self.sensitivity_run()
+        run.run_policy_absent_control("10.96.0.10")
+        self.assertIn("sensitivity-delete-policy", run.commands)
+        self.assertEqual(len(run.execs()), 2)
+        self.assertTrue(os.path.isfile(os.path.join(run.evidence, "policy-restored.json")))
+
+    def test_pod_replaced_during_the_sensitivity_control_stops_it_before_the_next_exec(self):
+        run = self.sensitivity_run()
+        run.hooks.append(lambda r: r.replace_pod("a-system") if len(r.execs()) == 1 else None)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(len(run.execs()), 1)  # the second path (from the replaced Pod) was never exec'd
+        self.assertNotIn("start-manager", run.commands)
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "policy-restored.json")))
+
+    def test_namespace_replaced_after_restore_stops_before_any_restored_policy_probe(self):
+        run = self.sensitivity_run()
+        original = run.policy_present
+        run.policy_present = lambda recorded: (run.replace_namespace(recorded["namespace"]), original(recorded))[1]
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertNotIn("listener-health", run.commands)
+        self.assertNotIn("positive-controls", run.commands)
+        self.assertFalse([c for c in run.commands if c.startswith("trial:")])
+        self.assertEqual(run.namespaces[run.TENANT["name"]]["uid"], "ns-a")
 
 
 if __name__ == "__main__":
