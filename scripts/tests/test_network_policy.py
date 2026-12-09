@@ -969,5 +969,249 @@ class NamespaceAndExecIdentityTests(unittest.TestCase):
         self.assertEqual(run.namespaces[run.TENANT["name"]]["uid"], "ns-a")
 
 
+class PolicyReadSiteRun(IdentityStoreRun):
+    """Real policy_present()/policy_absent()/object_absent() over a fake `kubectl get` and cleanup seam."""
+
+    def __init__(self):
+        super().__init__()
+        self.issued = []           # (label, argv) of every command that reached the fake seam
+        self.policy_polls = 0
+        self.after_delete = []     # callbacks run when the sensitivity delete command is seen
+        self.after_poll = []       # callbacks run after each restoration poll (poll number passed)
+        self.policy_uids = ["policy-uid"]  # uid served by successive restoration polls; None = NotFound
+        self.stop_manager = lambda: self.issued.append(("stop-manager", []))
+        self.start_manager = lambda: self.issued.append(("start-manager", []))
+
+    def policy_json(self, uid):
+        ns = self.TENANT["name"]
+        return json.dumps({"metadata": {"name": runner.NETWORK_POLICY_NAME, "namespace": ns, "uid": uid,
+                                        "labels": {runner.LABEL_TENANT: ns, runner.LABEL_TENANT_UID: "tenant-uid"}},
+                           "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}})
+
+    def command(self, tool, label, args, **kwargs):
+        self.issued.append((label, list(args)))
+        if label == "sensitivity-delete-policy":
+            for callback in self.after_delete:
+                callback(self)
+            return runner.CommandResult(label, list(args), 0, "", "", 1, ())
+        if label == "policy-restoration-read":
+            index = min(self.policy_polls, len(self.policy_uids) - 1)
+            self.policy_polls += 1
+            uid = self.policy_uids[index]
+            result = (runner.CommandResult(label, list(args), 1, "", "NotFound", 1, ()) if uid is None
+                      else runner.CommandResult(label, list(args), 0, self.policy_json(uid), "", 1, ()))
+            for callback in self.after_poll:
+                callback(self, self.policy_polls)
+            return result
+        if label.startswith("absence-check-"):
+            return runner.CommandResult(label, list(args), 1, "", "NotFound", 1, ())
+        return runner.CommandResult(label, list(args), 0, "", "", 1, ())
+
+    def labels(self):
+        return [label for label, _ in self.issued]
+
+
+class PolicyReadSiteTests(unittest.TestCase):
+    def make(self):
+        run = PolicyReadSiteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.health_check_listeners = lambda: run.issued.append(("listener-health", []))
+        run.positive_controls = lambda: run.issued.append(("positive-controls", []))
+        run.probe_trial = lambda *a, **k: run.issued.append(("trial:" + a[0], []))
+        return run
+
+    def test_a_clean_restoration_is_accepted_after_verifying_the_namespace_on_every_poll(self):
+        run = self.make()
+        run.policy_uids = [None, None, "new-policy-uid"]
+        run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(run.policy_polls, 3)
+        ns_reads = [r for r in run.reads if r[0] == "namespace" and r[1] == run.TENANT["name"]]
+        self.assertGreaterEqual(len(ns_reads), 1 + 3 + 1)  # before delete, each poll, after restore (plus absence reads)
+        self.assertTrue(os.path.isfile(os.path.join(run.evidence, "policy-restored.json")))
+
+    def test_namespace_replaced_between_restoration_polls_is_never_accepted(self):
+        run = self.make()
+        run.policy_uids = [None, "new-policy-uid", "new-policy-uid"]
+        run.after_poll.append(lambda r, n: r.replace_namespace(r.TENANT["name"]) if n == 1 else None)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(run.policy_polls, 1)  # the second poll's GET was never issued
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "policy-restored.json")))
+        labels = run.labels()
+        self.assertEqual(labels.count("policy-restoration-read"), 1)
+        for later in ("listener-health", "positive-controls"):
+            self.assertNotIn(later, labels)
+        self.assertFalse([l for l in labels if l.startswith("trial:")])
+        self.assertEqual(run.namespaces[run.TENANT["name"]]["uid"], "ns-a")
+
+    def test_namespace_replaced_before_the_policy_absence_read_stops_the_control(self):
+        run = self.make()
+        run.after_delete.append(lambda r: r.replace_namespace(r.TENANT["name"]))
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        labels = run.labels()
+        self.assertEqual(labels[-1], "sensitivity-delete-policy")  # nothing was issued after the mismatch
+        self.assertFalse([l for l in labels if l.startswith("absence-check-")])
+        self.assertEqual(run.execs(), [])
+        self.assertNotIn("start-manager", labels)
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "sensitivity.json")))
+
+    def test_the_restored_policy_must_have_a_new_uid(self):
+        run = self.make()
+        run.policy_uids = ["policy-uid"]  # the recorded original UID comes back: not a recreation
+        with self.assertRaisesRegex(runner.RunError, "not recreated"):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "policy-restored.json")))
+        self.assertNotIn("listener-health", run.labels())
+
+
+class FailureCleanupRun(IdentityStoreRun):
+    """execute() with real health/identity code and real cleanup_fixtures(), over a fake UID-preconditioned helper."""
+
+    def __init__(self, live_overrides=None):
+        super().__init__()
+        self.issued, self.kind_calls = [], []
+        self.cluster_listing = []
+        t = self.TENANT["name"]
+        self.fixtures = [
+            {"kind": "Tenant", "name": t, "namespace": "", "uid": "tenant-uid", "run_label": self.run_id},
+            {"kind": "Namespace", "name": t, "namespace": "", "uid": "ns-a", "run_label": self.run_id,
+             "tenant_name": t, "tenant_uid": "tenant-uid", "tenant_owned": True},
+            {"kind": "Pod", "name": self.pods["a-system"]["name"], "namespace": t, "uid": "uid-a-system",
+             "run_label": self.run_id, "tenant_name": t, "tenant_uid": "tenant-uid"},
+            {"kind": "Pod", "name": self.pods["a-tenant"]["name"], "namespace": t, "uid": "uid-a-tenant",
+             "run_label": self.run_id, "tenant_name": t, "tenant_uid": "tenant-uid"},
+            {"kind": "Namespace", "name": self.control_namespace, "namespace": "", "uid": "ns-c", "run_label": self.run_id},
+            {"kind": "Pod", "name": self.pods["control-system"]["name"], "namespace": self.control_namespace,
+             "uid": "uid-control-system", "run_label": self.run_id},
+            {"kind": "Pod", "name": self.pods["control-tenant"]["name"], "namespace": self.control_namespace,
+             "uid": "uid-control-tenant", "run_label": self.run_id}]
+        # What really exists in the fake API (kind, namespace, name) -> UID, as the helper's precondition sees it.
+        self.live = {("Tenant", "", t): "tenant-uid", ("Namespace", "", t): "ns-a",
+                     ("Namespace", "", self.control_namespace): "ns-c"}
+        for pod in self.pods.values():
+            self.live[("Pod", pod["namespace"], pod["name"])] = pod["uid"]
+        self.live.update(live_overrides or {})
+        self.cleanup_requests = []
+        self.workdir_removed = False
+        self.kubeconfig = "/private/kubeconfig"
+
+    def preflight(self):
+        self.cluster_created = True
+        self.user_context_before = "ctx-hash"
+
+    def read_user_context(self):
+        return "ctx-hash"
+
+    def core_dns_ip(self):
+        return "10.96.0.10"
+
+    def start_manager(self):
+        self.manager = FakeManager(runner.op.State.REAPED)
+
+    def stop_manager(self):
+        self.issued.append("stop-manager")
+
+    def wait_until(self, label, predicate, **kwargs):
+        return True
+
+    def object_absent(self, *args, **kwargs):
+        return True
+
+    def remove_workdir(self):
+        self.workdir_removed = True
+        return True
+
+    def command(self, tool, label, args, **kwargs):
+        self.issued.append(label)
+        args = list(args)
+        if tool == "cleanup":
+            def value(flag):
+                return args[args.index(flag) + 1] if flag in args else ""
+            request = {"kind": value("--kind"), "name": value("--name"), "namespace": value("--namespace"),
+                       "uid": value("--uid"), "run_id": value("--run-id"), "argv": args}
+            self.cleanup_requests.append(request)
+            key = (request["kind"], request["namespace"], request["name"])
+            if key in self.live and self.live[key] != request["uid"]:
+                raise runner.RunError("refused: live UID %s does not match recorded UID %s" % (self.live[key], request["uid"]))
+            self.live.pop(key, None)
+            return runner.CommandResult(label, args, 0, "", "", 1, ())
+        if tool == "kind":
+            self.kind_calls.append(args)
+        return runner.CommandResult(label, args, 0, "", "", 1, ())
+
+    def report_json(self):
+        with open(os.path.join(self.evidence, "report.json"), encoding="utf-8") as stream:
+            return json.load(stream)
+
+
+class FailureCleanupTests(unittest.TestCase):
+    def run_failure(self, mutate, live_overrides=None):
+        run = FailureCleanupRun(live_overrides)
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        mutate(run)
+        return run, run.execute()
+
+    def assert_no_forced_cleanup(self, run):
+        for label in run.issued:
+            self.assertNotIn("finalizer", label)
+            self.assertNotIn("patch", label)
+        for request in run.cleanup_requests:
+            self.assertEqual(request["run_id"], run.run_id)
+            self.assertNotIn("--force", request["argv"])
+            self.assertFalse([a for a in request["argv"] if "finalizer" in a])
+        self.assertEqual(run.kind_calls, [])  # no `kind get`, no `kind delete`: the cluster was retained
+
+    def test_pod_replaced_mid_run_refuses_cleanup_of_the_replacement_and_retains_everything(self):
+        name = "p1t8-abcd1234-a-system"
+        tenant = IdentityStoreRun.TENANT["name"]
+        run, code = self.run_failure(lambda r: r.replace_pod("a-system"),
+                                     live_overrides={("Pod", tenant, name): "uid-replacement"})
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.execs(), [])  # the identity gate fired before any exec
+        replaced = [q for q in run.cleanup_requests if q["name"] == name]
+        self.assertEqual([q["uid"] for q in replaced], ["uid-a-system"])  # only the recorded UID, never the replacement's
+        self.assertEqual(run.live[("Pod", tenant, name)], "uid-replacement")  # the replacement was not deleted
+        for request in run.cleanup_requests:
+            self.assertNotIn("uid-replacement", request["argv"])
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertTrue(run.cleanup_refused)
+        self.assertFalse(run.workdir_removed)
+        self.assertIn("fixture cleanup refused/failed", report["failure"])
+        self.assert_no_forced_cleanup(run)
+
+    def test_control_namespace_replaced_refuses_the_namespace_delete_and_keeps_the_cluster(self):
+        run, code = self.run_failure(lambda r: r.replace_namespace(r.control_namespace),
+                                     live_overrides={("Namespace", "", "p1t8-abcd1234-control"): "ns-replacement"})
+        self.assertNotEqual(code, 0)
+        namespace_requests = [q for q in run.cleanup_requests if q["kind"] == "Namespace"]
+        self.assertEqual([q["uid"] for q in namespace_requests], ["ns-c"])
+        self.assertEqual(run.live[("Namespace", "", "p1t8-abcd1234-control")], "ns-replacement")
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertFalse(run.workdir_removed)
+        self.assert_no_forced_cleanup(run)
+
+    def test_successful_cleanup_removes_only_the_recorded_originals_and_never_passes_the_failed_run(self):
+        # The replacement was only visible to the identity read (a stale or racing view); every original is still
+        # safely removable, so cleanup may complete -- but the run that tripped the gate must still not pass.
+        run, code = self.run_failure(lambda r: r.replace_pod("a-system"))
+        self.assertNotEqual(code, 0)
+        removed = sorted((q["kind"], q["name"], q["uid"]) for q in run.cleanup_requests)
+        recorded = sorted((f["kind"], f["name"], f["uid"]) for f in run.fixtures if f["kind"] in ("Pod", "Tenant", "Namespace"))
+        self.assertTrue(set(removed) <= set(recorded))
+        self.assertFalse(any(q["uid"] == "uid-replacement" for q in run.cleanup_requests))
+        report = run.report_json()
+        self.assertNotEqual(report["status"], "PASS")
+        self.assertFalse(report["matrix_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assert_no_forced_cleanup(run)
+
+
 if __name__ == "__main__":
     unittest.main()

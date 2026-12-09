@@ -1007,7 +1007,7 @@ class NetworkPolicyRun:
                 "--namespace", policy["namespace"], "--name", policy["name"], "--uid", policy["uid"],
                 "--run-id", self.run_id, "--tenant-name", policy["tenant_name"], "--tenant-uid", policy["tenant_uid"]]
         self.command("cleanup", "sensitivity-delete-policy", args, env=child_environment())
-        self.wait_until("Tenant A policy absent", lambda: self.object_absent("networkpolicy", NETWORK_POLICY_NAME, policy["namespace"]))
+        self.wait_until("Tenant A policy absent", lambda: self.policy_absent(policy["namespace"]))
         off_a = self.exec_probe("control-system", "dial", self.pods["a-system"]["ip"], 1)
         off_b = self.exec_probe("a-system", "dial", self.pods["control-system"]["ip"], 1)
         control = {"label": "enforcement-off", "policy_uid": policy["uid"],
@@ -1032,7 +1032,13 @@ class NetworkPolicyRun:
         self.probe_trial("restored-control-to-tenant-deny", "control-system", "dial", self.pods["a-system"]["ip"], "deny", phase="sensitivity-restored")
         self.probe_trial("restored-tenant-to-control-deny", "a-system", "dial", self.pods["control-system"]["ip"], "deny", phase="sensitivity-restored")
 
+    def policy_absent(self, namespace):
+        """Namespaced absence read for the sensitivity control: verify the recorded Namespace first."""
+        self.require_namespace(namespace)
+        return self.object_absent("networkpolicy", NETWORK_POLICY_NAME, namespace)
+
     def policy_present(self, recorded):
+        self.require_namespace(recorded["namespace"])
         result = self.command("kubectl", "policy-restoration-read", self.explicit_kubectl("get", "networkpolicy", NETWORK_POLICY_NAME, "-n", recorded["namespace"], "-o", "json"), allowed=(0, 1))
         if result.code != 0:
             if "NotFound" in (result.stderr + result.stdout):
