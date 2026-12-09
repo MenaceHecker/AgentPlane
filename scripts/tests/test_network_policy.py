@@ -398,5 +398,179 @@ class HarnessBoundaryTests(unittest.TestCase):
             self.assertTrue(run.remove_workdir())
 
 
+class FakeManager:
+    def __init__(self, state, exit_code=0):
+        self.state, self.exit_code, self.done, self.escalated = state, exit_code, True, False
+
+
+class LifecycleRun(runner.NetworkPolicyRun):
+    """Drives the real execute()/report()/teardown ordering with every live step replaced by a stub."""
+
+    def __init__(self, cluster_listing, matrix_error=None, cleanup_error=None, manager_state=None):
+        super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]),
+                         io.StringIO(), io.StringIO())
+        self.evidence = tempfile.mkdtemp(prefix="p1t8-lifecycle-test-")
+        self.run_id = "abcd1234"
+        self.cluster_listing = cluster_listing  # list of stdout values for successive `kind get clusters`
+        self.matrix_error, self.cleanup_error = matrix_error, cleanup_error
+        self.manager_state = manager_state or runner.op.State.REAPED
+        self.calls = []
+        self.workdir_removed = False
+
+    def preflight(self):
+        self.cluster_created = True
+        self.user_context_before = "ctx-hash"
+        self.fixtures = [{"kind": "Tenant", "name": "p1t8-abcd1234-a", "namespace": "", "uid": "tenant-uid"}]
+
+    def read_user_context(self):
+        return "ctx-hash"
+
+    def core_dns_ip(self):
+        return "10.96.0.10"
+
+    def health_check_listeners(self):
+        pass
+
+    def positive_controls(self):
+        pass
+
+    def run_policy_absent_control(self, dns_ip):
+        pass
+
+    def run_matrix(self, dns_ip):
+        if self.matrix_error:
+            raise runner.RunError(self.matrix_error)
+
+    def cleanup_fixtures(self):
+        if self.cleanup_error:
+            self.cleanup_refused = True
+            raise runner.RunError(self.cleanup_error)
+
+    def stop_manager(self):
+        self.manager = FakeManager(self.manager_state)
+
+    def remove_workdir(self):
+        self.workdir_removed = True
+        return True
+
+    def command(self, tool, label, args, **kwargs):
+        self.calls.append((tool, label, list(args)))
+        stdout = self.cluster_listing.pop(0) if (tool, args[:2]) == ("kind", ["get", "clusters"]) else ""
+        return runner.CommandResult(label, [tool] + list(args), 0, stdout, "", 1, ())
+
+    def deleted(self):
+        return [call for call in self.calls if call[0] == "kind" and call[2][:1] == ["delete"]]
+
+    def report_json(self):
+        with open(os.path.join(self.evidence, "report.json"), encoding="utf-8") as stream:
+            return json.load(stream)
+
+
+class LifecycleTests(unittest.TestCase):
+    PRESENT = runner.AUTHORIZED_CLUSTER + "\nagentplane-p1\n"
+    ABSENT = "agentplane-p1\n"
+
+    def run_lifecycle(self, **kwargs):
+        run = LifecycleRun(**kwargs)
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run, run.execute()
+
+    def test_cluster_presence_labels_both_branches_without_type_errors(self):
+        for expected, listing, label in ((True, self.PRESENT, "cluster-inventory-present"),
+                                         (False, self.ABSENT, "cluster-inventory-absent")):
+            run = LifecycleRun([listing])
+            run.cluster_presence(expected)
+            self.assertEqual(run.calls, [("kind", label, ["get", "clusters"])])
+            with open(os.path.join(run.evidence, "cluster-checks.jsonl"), encoding="utf-8") as stream:
+                record = json.loads(stream.read())
+            self.assertEqual(record, {"cluster": runner.AUTHORIZED_CLUSTER, "expected_present": expected,
+                                      "observed_present": expected, "passed": True})
+            self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+
+    def test_cluster_presence_mismatch_and_bad_expectation_raise(self):
+        for expected, listing in ((True, self.ABSENT), (False, self.PRESENT)):
+            run = LifecycleRun([listing])
+            self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+            with self.assertRaisesRegex(runner.RunError, "presence was"):
+                run.cluster_presence(expected)
+        run = LifecycleRun([self.PRESENT])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        with self.assertRaisesRegex(runner.RunError, "must be a bool"):
+            run.cluster_presence("present")
+        # Only the exact authorized name counts; a longer or foreign name is not a match.
+        run = LifecycleRun([runner.AUTHORIZED_CLUSTER + "-exit\nagentplane-p1\n"])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.cluster_presence(False)
+
+    def test_old_boolean_concatenation_would_have_failed_both_branches(self):
+        old_label = lambda expected: "cluster-inventory-" + expected  # noqa: E731  (the defective expression)
+        for expected in (True, False):
+            with self.assertRaises(TypeError):
+                old_label(expected)
+
+    def test_complete_run_reports_before_teardown_and_deletes_only_the_exact_cluster(self):
+        run, code = self.run_lifecycle(cluster_listing=[self.PRESENT, self.ABSENT])
+        self.assertEqual(code, 0)
+        labels = [call[1] for call in run.calls]
+        self.assertEqual(labels, ["cluster-inventory-present", "delete-authorized-cluster", "cluster-inventory-absent"])
+        self.assertEqual(run.deleted(), [("kind", "delete-authorized-cluster",
+                                          ["delete", "cluster", "--name", runner.AUTHORIZED_CLUSTER])])
+        report = run.report_json()
+        self.assertEqual((report["status"], report["matrix_complete"], report["cleanup_complete"], report["cluster_deleted"]),
+                         ("PASS", True, True, True))
+        self.assertTrue(run.workdir_removed)
+
+    def test_failed_matrix_retains_cluster_and_evidence_and_reports_failed(self):
+        run, code = self.run_lifecycle(cluster_listing=[], matrix_error="matrix path failed")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.deleted(), [])
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["matrix_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertIn("matrix path failed", report["failure"])
+        self.assertFalse(run.workdir_removed)
+
+    def test_cleanup_refusal_never_deletes_the_cluster(self):
+        run, code = self.run_lifecycle(cluster_listing=[], cleanup_error="UID mismatch")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.deleted(), [])
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertFalse(run.workdir_removed)
+
+    def test_unreaped_manager_blocks_teardown_report_and_deletion(self):
+        run, code = self.run_lifecycle(cluster_listing=[], manager_state=runner.op.State.OWNED)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.deleted(), [])
+        self.assertEqual(run.calls, [])
+        report = run.report_json()
+        self.assertNotEqual(report["status"], "PASS")
+        self.assertIn("manager is not REAPED", report["failure"])
+        self.assertFalse(run.workdir_removed)
+
+    def test_teardown_guard_names_each_missing_condition(self):
+        run = LifecycleRun([])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        with self.assertRaisesRegex(runner.RunError, "not created.*matrix.*cleanup.*manager"):
+            run.require_teardown_ready()
+        run.cluster_created, run.matrix_complete, run.cleanup_complete = True, True, True
+        run.manager = FakeManager(runner.op.State.REAPED)
+        run.require_teardown_ready()
+        for change in (lambda r: setattr(r, "matrix_complete", False), lambda r: setattr(r, "cleanup_complete", False),
+                       lambda r: setattr(r, "cleanup_refused", True), lambda r: setattr(r, "cluster_created", False),
+                       lambda r: setattr(r, "manager", FakeManager(runner.op.State.LOST)),
+                       lambda r: setattr(r, "manager", FakeManager(runner.op.State.REAPED, 1))):
+            other = LifecycleRun([])
+            self.addCleanup(__import__("shutil").rmtree, other.evidence, True)
+            other.cluster_created, other.matrix_complete, other.cleanup_complete = True, True, True
+            other.manager = FakeManager(runner.op.State.REAPED)
+            change(other)
+            with self.assertRaisesRegex(runner.RunError, "refusing teardown"):
+                other.require_teardown_ready()
+
+
 if __name__ == "__main__":
     unittest.main()

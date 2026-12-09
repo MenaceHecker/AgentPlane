@@ -1056,8 +1056,10 @@ class NetworkPolicyRun:
                            "exit": self.manager.exit_code, "escalated": self.manager.escalated})
 
     def cluster_presence(self, expected):
-        result = self.command("kind", "cluster-inventory-" + expected,
-                              ["get", "clusters"], env=child_environment(), keep_output=False)
+        if not isinstance(expected, bool):
+            raise RunError("cluster presence expectation must be a bool")
+        label = "cluster-inventory-" + ("present" if expected else "absent")
+        result = self.command("kind", label, ["get", "clusters"], env=child_environment(), keep_output=False)
         present = AUTHORIZED_CLUSTER in parse_kind_clusters(result.stdout)
         self.write_jsonl("cluster-checks.jsonl", {"cluster": AUTHORIZED_CLUSTER,
                                                    "expected_present": expected,
@@ -1065,6 +1067,20 @@ class NetworkPolicyRun:
                                                    "passed": present == expected})
         if present != expected:
             raise RunError("authorized cluster presence was %s, expected %s" % (present, expected))
+
+    def require_teardown_ready(self):
+        """Refuse the evidence-before-teardown report and the cluster deletion unless the run is complete."""
+        problems = []
+        if not self.cluster_created:
+            problems.append("the authorized cluster was not created by this run")
+        if not self.matrix_complete:
+            problems.append("the connectivity matrix is not complete")
+        if not self.cleanup_complete or self.cleanup_refused:
+            problems.append("fixture cleanup is not verified complete")
+        if self.manager is None or self.manager.state != op.State.REAPED or self.manager.exit_code != 0:
+            problems.append("the manager is not REAPED after a successful exit")
+        if problems:
+            raise RunError("refusing teardown: " + "; ".join(problems))
 
     def report(self, status, error=None):
         self.outcome = status
@@ -1119,6 +1135,7 @@ class NetworkPolicyRun:
             self.cleanup_fixtures()
             self.cleanup_complete = True
             self.stop_manager()
+            self.require_teardown_ready()
             # Persist the complete matrix, cleanup and identity evidence before the authorized teardown.
             self.report("PASS", None)
             self.cluster_presence(True)
