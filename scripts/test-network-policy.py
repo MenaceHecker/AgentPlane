@@ -43,6 +43,10 @@ class RunError(Exception):
     pass
 
 
+class IdentityMismatch(RunError):
+    """A re-read fixture is not the object this run created (different UID or run label); fail closed at once."""
+
+
 class Interrupted(Exception):
     pass
 
@@ -192,6 +196,16 @@ def classify_dns(code, stdout, stderr, expected_allow, positives_passed):
     if "DNS_RESPONSE_FAILED:" in output:
         raise RunError("DNS TCP connected but response failed; this is not a policy deny")
     raise RunError("DNS denial is unclassified; refusing to count an arbitrary command failure")
+
+
+def require_created_identity(obj, kind, name, created_uid, run_id):
+    """Require a re-read object to be the exact object CREATE returned, owned by this run."""
+    meta = (obj or {}).get("metadata") or {}
+    if meta.get("uid") != created_uid:
+        raise IdentityMismatch("%s %s is not the object this run created: UID %r differs from the created UID %r"
+                               % (kind, name, meta.get("uid"), created_uid))
+    if (meta.get("labels") or {}).get(RUN_LABEL) != run_id:
+        raise IdentityMismatch("%s %s does not carry this run's label" % (kind, name))
 
 
 def verify_tenant_policy(obj, tenant_name, tenant_uid):
@@ -486,6 +500,8 @@ class NetworkPolicyRun:
                 last = predicate()
                 if last:
                     return last
+            except IdentityMismatch:
+                raise
             except RunError as exc:
                 last = str(exc)
             self.sleep(interval)
@@ -736,8 +752,9 @@ class NetworkPolicyRun:
         record = {"name": name, "uid": uid, "namespace": name}
         self.tenant_records[suffix] = record
         self.track_fixture("Tenant", name, "", uid)
-        self.wait_until("Tenant " + name + " Ready", lambda: self.tenant_ready(name), timeout=180)
+        self.wait_until("Tenant " + name + " Ready", lambda: self.tenant_ready(name, uid), timeout=180)
         tenant = self.api_object("tenant", name)
+        require_created_identity(tenant, "Tenant", name, uid, self.run_id)
         namespace = self.api_object("namespace", name)
         self.track_fixture("Namespace", name, "", namespace["metadata"]["uid"], tenant_name=name,
                            tenant_uid=uid, tenant_owned=True)
@@ -747,7 +764,7 @@ class NetworkPolicyRun:
                            tenant_name=name, tenant_uid=uid)
         return record
 
-    def tenant_ready(self, name):
+    def tenant_ready(self, name, created_uid):
         result = self.command("kubectl", "tenant-readiness-" + name,
                               self.explicit_kubectl("get", "tenant", name, "-o", "json"), allowed=(0, 1))
         if result.code != 0:
@@ -758,6 +775,7 @@ class NetworkPolicyRun:
             tenant = json.loads(result.stdout)
         except ValueError:
             return False
+        require_created_identity(tenant, "Tenant", name, created_uid, self.run_id)
         conditions = (tenant.get("status") or {}).get("conditions") or []
         return any(c.get("type") == "Ready" and c.get("status") == "True" for c in conditions)
 
@@ -797,20 +815,21 @@ class NetworkPolicyRun:
                               stdin_bytes=json.dumps(obj, separators=(",", ":")).encode())
         created = json.loads(result.stdout)
         created_meta = created.get("metadata") or {}
-        self.track_fixture("Pod", name, namespace, created_meta.get("uid"),
+        created_uid = created_meta.get("uid")
+        if not created_uid or (created_meta.get("labels") or {}).get(RUN_LABEL) != self.run_id:
+            raise RunError("created Pod %s lacks its recorded UID or run label" % name)
+        self.track_fixture("Pod", name, namespace, created_uid,
                            tenant_name=tenant["name"] if tenant else None,
                            tenant_uid=tenant["uid"] if tenant else None)
-        self.wait_until("Pod " + name + " Ready", lambda: self.pod_ready(namespace, name), timeout=180)
+        self.wait_until("Pod " + name + " Ready", lambda: self.pod_ready(namespace, name, created_uid), timeout=180)
         pod = self.api_object("pod", name, namespace)
-        meta = pod.get("metadata") or {}
-        labels = meta.get("labels") or {}
-        if labels.get(RUN_LABEL) != self.run_id or not meta.get("uid"):
-            raise RunError("Pod %s lacks its recorded UID or run label" % name)
-        self.pods[key] = {"name": name, "namespace": namespace, "uid": meta["uid"],
+        # Nothing from the re-read (IP, node) is read or stored until it is the object CREATE returned.
+        require_created_identity(pod, "Pod", name, created_uid, self.run_id)
+        self.pods[key] = {"name": name, "namespace": namespace, "uid": created_uid,
                           "ip": (pod.get("status") or {}).get("podIP"),
                           "node": (pod.get("spec") or {}).get("nodeName"), "tenant": tenant}
 
-    def pod_ready(self, namespace, name):
+    def pod_ready(self, namespace, name, created_uid):
         result = self.command("kubectl", "pod-readiness-" + name,
                               self.explicit_kubectl("get", "pod", name, "-n", namespace, "-o", "json"), allowed=(0, 1))
         if result.code != 0:
@@ -821,6 +840,7 @@ class NetworkPolicyRun:
             pod = json.loads(result.stdout)
         except ValueError:
             return False
+        require_created_identity(pod, "Pod", name, created_uid, self.run_id)
         status = pod.get("status") or {}
         return status.get("phase") == "Running" and any(c.get("type") == "Ready" and c.get("status") == "True" for c in status.get("conditions") or [])
 

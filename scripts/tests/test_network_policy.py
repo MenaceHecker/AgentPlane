@@ -509,16 +509,42 @@ class LifecycleTests(unittest.TestCase):
                 old_label(expected)
 
     def test_complete_run_reports_before_teardown_and_deletes_only_the_exact_cluster(self):
-        run, code = self.run_lifecycle(cluster_listing=[self.PRESENT, self.ABSENT])
+        seen_at_delete = []
+
+        class Inspecting(LifecycleRun):
+            def command(self, tool, label, args, **kwargs):
+                if tool == "kind" and args[:1] == ["delete"]:
+                    # The evidence report must already exist, complete, when the delete is issued.
+                    seen_at_delete.append(self.report_json())
+                return super().command(tool, label, args, **kwargs)
+
+        run = Inspecting([self.PRESENT, self.ABSENT])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        code = run.execute()
         self.assertEqual(code, 0)
         labels = [call[1] for call in run.calls]
         self.assertEqual(labels, ["cluster-inventory-present", "delete-authorized-cluster", "cluster-inventory-absent"])
         self.assertEqual(run.deleted(), [("kind", "delete-authorized-cluster",
                                           ["delete", "cluster", "--name", runner.AUTHORIZED_CLUSTER])])
-        report = run.report_json()
-        self.assertEqual((report["status"], report["matrix_complete"], report["cleanup_complete"], report["cluster_deleted"]),
+        self.assertEqual(len(seen_at_delete), 1)
+        before = seen_at_delete[0]
+        self.assertTrue(before["matrix_complete"])
+        self.assertTrue(before["cleanup_complete"])
+        self.assertFalse(before["cluster_deleted"])
+        self.assertEqual(before["manager_state"], runner.op.State.REAPED)
+        self.assertEqual(before["manager_exit"], 0)
+        final = run.report_json()
+        self.assertEqual((final["status"], final["matrix_complete"], final["cleanup_complete"], final["cluster_deleted"]),
                          ("PASS", True, True, True))
         self.assertTrue(run.workdir_removed)
+
+    def test_post_delete_presence_failure_never_reports_overall_pass(self):
+        run, code = self.run_lifecycle(cluster_listing=[self.PRESENT, self.PRESENT])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(run.deleted()), 1)
+        final = run.report_json()
+        self.assertNotEqual(final["status"], "PASS")
+        self.assertFalse(final["cluster_deleted"])
 
     def test_failed_matrix_retains_cluster_and_evidence_and_reports_failed(self):
         run, code = self.run_lifecycle(cluster_listing=[], matrix_error="matrix path failed")
@@ -570,6 +596,123 @@ class LifecycleTests(unittest.TestCase):
             change(other)
             with self.assertRaisesRegex(runner.RunError, "refusing teardown"):
                 other.require_teardown_ready()
+
+
+class CreatedIdentityTests(unittest.TestCase):
+    """A same-name replacement between CREATE and the later GET must never be adopted, probed or deleted."""
+
+    def make(self, kind, replace_on_read=True, replace_after_ready=False):
+        test = self
+
+        class Run(runner.NetworkPolicyRun):
+            def __init__(self):
+                super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]),
+                                 io.StringIO(), io.StringIO(), mono=self.clock, sleep=lambda _s: None)
+                self.run_id = "abcd1234"
+                self.kubeconfig = "/private/kubeconfig"
+                self.fixtures, self.pods, self.tenant_records = [], {}, {}
+                self.control_namespace = None
+                self.evidence = tempfile.mkdtemp(prefix="p1t8-identity-test-")
+                self.calls, self.reads, self.t = [], [], 0.0
+
+            def clock(self):
+                self.t += 1.0
+                return self.t
+
+            def uid_on_read(self):
+                return "replacement-uid" if replace_on_read else "created-uid"
+
+            def kubectl(self, label, *argv, **kwargs):
+                payload = json.loads(kwargs["stdin_bytes"])
+                payload["metadata"]["uid"] = "created-uid"
+                return runner.CommandResult(label, list(argv), 0, json.dumps(payload), "", 1, ())
+
+            def command(self, tool, label, argv, **kwargs):
+                self.calls.append((tool, label, list(argv)))
+                if label.startswith("tenant-readiness-") or label.startswith("pod-readiness-"):
+                    name = label.split("-", 2)[2]
+                    ready_uid = "created-uid" if replace_after_ready else self.uid_on_read()
+                    doc = {"metadata": {"name": name, "uid": ready_uid, "labels": {runner.RUN_LABEL: self.run_id}},
+                           "status": {"phase": "Running", "podIP": "10.9.9.9",
+                                      "conditions": [{"type": "Ready", "status": "True"}]}}
+                    return runner.CommandResult(label, list(argv), 0, json.dumps(doc), "", 1, ())
+                return runner.CommandResult(label, list(argv), 0, "", "", 1, ())
+
+            def api_object(self, kind_, name, namespace=None, *path):
+                self.reads.append(kind_)
+                if kind_ == "tenant":
+                    return {"metadata": {"name": name, "uid": self.uid_on_read(), "labels": {runner.RUN_LABEL: self.run_id}}}
+                if kind_ == "pod":
+                    return {"metadata": {"name": name, "uid": self.uid_on_read(), "labels": {runner.RUN_LABEL: self.run_id}},
+                            "spec": {"nodeName": "replacement-node"}, "status": {"podIP": "10.9.9.9"}}
+                raise AssertionError("unexpected read after an identity mismatch: %s" % kind_)
+
+        run = Run()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_pod_replacement_is_refused_before_its_ip_is_read_or_stored(self):
+        run = self.make("pod")
+        with self.assertRaisesRegex(runner.IdentityMismatch, "not the object this run created"):
+            run.create_pod("a-system", "tenant-ns", "system")
+        self.assertEqual(run.pods, {})
+        self.assertNotIn("pod", run.reads)  # the replacement's IP/node were never read
+        self.assertEqual([f["uid"] for f in run.fixtures], ["created-uid"])
+        self.assertNotIn("replacement-uid", json.dumps(run.fixtures))
+
+    def test_replacement_appearing_after_readiness_is_refused_by_the_reread(self):
+        for kind, call in (("pod", lambda r: r.create_pod("a-system", "tenant-ns", "system")),
+                           ("tenant", lambda r: r.create_tenant("a"))):
+            run = self.make(kind, replace_after_ready=True)
+            with self.assertRaisesRegex(runner.IdentityMismatch, "not the object this run created"):
+                call(run)
+            self.assertEqual(run.pods, {})
+            self.assertIn(kind, run.reads)  # the re-read happened and was what refused the replacement
+
+    def test_tenant_replacement_ready_condition_is_not_accepted(self):
+        run = self.make("tenant")
+        with self.assertRaisesRegex(runner.IdentityMismatch, "not the object this run created"):
+            run.create_tenant("a")
+        self.assertEqual(run.tenant_records["a"]["uid"], "created-uid")
+        self.assertEqual([(f["kind"], f["uid"]) for f in run.fixtures], [("Tenant", "created-uid")])
+        self.assertEqual(run.reads, [])  # no namespace/policy was read or recorded from a replacement
+
+    def test_cleanup_after_a_replacement_still_carries_the_original_uid(self):
+        run = self.make("pod")
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_pod("control-system", "control-ns", "system")
+        run.fixtures = [dict(f, kind="Pod") for f in run.fixtures]
+        run.cleanup_refused = False
+        run.wait_until = lambda *a, **k: True
+        run.object_absent = lambda *a, **k: True
+        run.cleanup_fixtures()
+        cleanup_calls = [c for c in run.calls if c[0] == "cleanup"]
+        self.assertTrue(cleanup_calls)
+        for _, _, argv in cleanup_calls:
+            self.assertEqual(argv[argv.index("--uid") + 1], "created-uid")
+            self.assertNotIn("replacement-uid", argv)
+
+    def test_unchanged_objects_are_accepted_and_the_created_uid_is_stored(self):
+        run = self.make("pod", replace_on_read=False)
+        run.create_pod("a-system", "tenant-ns", "system")
+        self.assertEqual(run.pods["a-system"]["uid"], "created-uid")
+        self.assertEqual(run.pods["a-system"]["ip"], "10.9.9.9")
+        self.assertEqual(run.fixtures[0]["uid"], "created-uid")
+
+    def test_identity_helper_checks_uid_and_run_label(self):
+        good = {"metadata": {"uid": "u", "labels": {runner.RUN_LABEL: "r"}}}
+        runner.require_created_identity(good, "Pod", "p", "u", "r")
+        with self.assertRaises(runner.IdentityMismatch):
+            runner.require_created_identity(good, "Pod", "p", "other", "r")
+        with self.assertRaises(runner.IdentityMismatch):
+            runner.require_created_identity(good, "Pod", "p", "u", "other-run")
+        with self.assertRaises(runner.IdentityMismatch):
+            runner.require_created_identity({"metadata": {"uid": "u"}}, "Pod", "p", "u", "r")
+        # A mismatch must not be retried as an ordinary wait observation.
+        run = LifecycleRun([])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.wait_until("x", lambda: runner.require_created_identity(good, "Pod", "p", "other", "r"), timeout=60)
 
 
 if __name__ == "__main__":
