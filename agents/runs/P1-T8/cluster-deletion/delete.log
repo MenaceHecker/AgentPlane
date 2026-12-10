@@ -1,0 +1,9 @@
+$ kind delete cluster --name agentplane-p1-netpol
+Deleting cluster "agentplane-p1-netpol" ...
+Deleted nodes: ["agentplane-p1-netpol-worker" "agentplane-p1-netpol-worker2" "agentplane-p1-netpol-control-plane"]
+exit=0
+$ kind get clusters
+agentplane-p1
+agentplane-p1-exit
+exit=0
+user-context-sha256-after: c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c

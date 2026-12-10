@@ -1,0 +1,7 @@
+# 2026-12-10T00:11:16Z owner authorized deleting the retained failed-attempt cluster agentplane-p1-netpol (exact name)
+user-context-sha256-before: c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c
+$ kind get clusters
+agentplane-p1
+agentplane-p1-exit
+agentplane-p1-netpol
+exit=0
