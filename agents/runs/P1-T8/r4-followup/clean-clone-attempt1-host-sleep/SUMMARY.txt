@@ -1,0 +1,8 @@
+go-netpol exit=0 wall=7s
+python-network-policy exit=0 wall=0s
+make-netpol-harness-test exit=0 wall=1s
+netpol-chart-check exit=2 wall=0s
+kind-config-test exit=0 wall=7505s
+kindshape-test exit=0 wall=2s
+fmt-check exit=0 wall=0s
+lint exit=0 wall=4s

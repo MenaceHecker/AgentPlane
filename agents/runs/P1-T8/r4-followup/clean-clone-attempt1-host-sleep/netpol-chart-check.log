@@ -1,0 +1,7 @@
+$ make netpol-chart-check
+Error: failed to perform "FetchReference" on source: Get "https://quay.io/v2/cilium/charts/cilium/manifests/1.20.5": dial tcp: lookup quay.io: no such host
+ERROR: rendered chart contains no image references
+ERROR: required pinned image references are missing: quay.io/cilium/cilium:v1.20.5@sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526, quay.io/cilium/operator-generic:v1.20.5@sha256:c6e7de6665aa9701db86c4fe46828a75a0d167afe084a9ffb5bce34b2c4fa8c4
+ERROR: expected exactly one cilium-operator Deployment, got 0
+make: *** [netpol-chart-check] Error 1
+exit=2
