@@ -1,0 +1,5 @@
+$ kind get clusters
+agentplane-p1
+agentplane-p1-exit
+agentplane-p1-netpol
+exit=0
