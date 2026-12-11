@@ -1,0 +1,134 @@
+{
+  "cleanup_complete": true,
+  "cluster": "agentplane-p1-netpol",
+  "cluster_deleted": true,
+  "commands_jsonl": "commands.jsonl",
+  "context": "kind-agentplane-p1-netpol",
+  "failure": null,
+  "fixtures": [
+    {
+      "kind": "Tenant",
+      "name": "p1t8-3e31e288-a",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-3e31e288-a",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_owned": true,
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "e7c5f5cd-ced4-4745-b773-87106a45819a"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-3e31e288-a",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "343e3987-f6b4-4d85-aa2a-2ce54e20aaad"
+    },
+    {
+      "kind": "Tenant",
+      "name": "p1t8-3e31e288-b",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "uid": "ab645342-3801-4aac-b752-7e269652ef1f"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-3e31e288-b",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-b",
+      "tenant_owned": true,
+      "tenant_uid": "ab645342-3801-4aac-b752-7e269652ef1f",
+      "uid": "df1fb746-42bc-42bb-a584-bf6d19963231"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-3e31e288-b",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-b",
+      "tenant_uid": "ab645342-3801-4aac-b752-7e269652ef1f",
+      "uid": "ddbb0003-79f1-4e85-b240-83081460b4f5"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-3e31e288-control",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "uid": "6194c64d-3b16-4f90-8252-af2330545010"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-a-system",
+      "namespace": "p1t8-3e31e288-a",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "6029690a-eaa8-4a67-b3c9-4253ad168857"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-a-tenant",
+      "namespace": "p1t8-3e31e288-a",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "7f1a27bf-1135-48f2-a6e7-81f2bcea47de"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-b-tenant",
+      "namespace": "p1t8-3e31e288-b",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-b",
+      "tenant_uid": "ab645342-3801-4aac-b752-7e269652ef1f",
+      "uid": "1be60336-0617-4c9d-b78f-96cfeef3e052"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-control-system",
+      "namespace": "p1t8-3e31e288-control",
+      "run_label": "3e31e288",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "5abbf880-d140-4b26-adcd-7fa7b5251f78"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-control-tenant",
+      "namespace": "p1t8-3e31e288-control",
+      "run_label": "3e31e288",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "c8536889-fbde-4568-8d08-7e47d76ee11b"
+    }
+  ],
+  "limitations": [
+    "local kind with Cilium v1.20.5 only",
+    "enumerated TCP and TCP DNS paths only",
+    "no AKS/production or universal-isolation claim",
+    "no ICMP or gateway-egress claim"
+  ],
+  "manager_exit": 0,
+  "manager_state": "REAPED",
+  "matrix_complete": true,
+  "probe_image": "agentplane/p1-t8-probe:3e31e288",
+  "probe_image_id": "sha256:2359f01ece83ada83b1863d97b1547c0a5c42846f844fd452e78071ae33f8a54",
+  "run_id": "3e31e288",
+  "started_utc_ns": 1797027985700724000,
+  "status": "PASS",
+  "task": "P1-T8",
+  "trial_count": 9,
+  "trials_jsonl": "trials.jsonl",
+  "user_context_sha256_after": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_sha256_before": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_unchanged": true
+}

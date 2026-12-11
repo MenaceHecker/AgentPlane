@@ -25,7 +25,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T6 | `phase-1/drift` | MERGED (owner direction) | [PR #24](https://github.com/MenaceHecker/AgentPlane/pull/24) | 2026-12-03 |
 | P1-T7 | `phase-1/restart-safety` | APPROVED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (draft) | 2026-12-06 |
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
-| P1-T8 | `phase-1/netpol-enforcement` | IN_PROGRESS (blocked before live run) | — | 2026-12-10 |
+| P1-T8 | `phase-1/netpol-enforcement` | READY_FOR_REVIEW (live matrix PASS; Codex review of live paths pending) | — | 2026-12-11 |
 
 ## Task evidence and notes
 
@@ -207,3 +207,5 @@ The local unstaged root-prompt deletion remains unrelated owner-managed workspac
 P1-T8 live attempt 2 (2026-12-11, run `4b2381ec`, tested SHA `5eb9dee`): cluster created, pinned Cilium Helm install timed out after 5 minutes (agents 0/3, operator 0/1). No Tenant, fixture or matrix result exists. Cluster `agentplane-p1-netpol` retained untouched. Status remains IN_PROGRESS (blocked); owner decision needed on diagnostics, deletion and a new run. Evidence: `agents/runs/P1-T8/live-20261211T014743Z-4b2381ec/`.
 
 P1-T8 live attempt 3 (2026-12-11, run `35e974b6`): Cilium and both Tenant policies verified, then the fixture probe Pod crash-looped (exit 255) because the probe was built as a macOS binary; fixed in `288b441` with offline acceptance rerun (24/24 in working tree and clean clone). Cluster `agentplane-p1-netpol` retained; no matrix or enforcement result yet. Status IN_PROGRESS (blocked): owner must authorize cluster deletion and a new run. Evidence: `agents/runs/P1-T8/live-20261211T032745Z-35e974b6/`.
+
+P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. Sensitivity control showed both formerly denied paths reachable with the policy absent; after restore the baseline denials held; the complete TCP/DNS matrix passed (7 deny, 2 allow, one attempt each); fixtures verified absent; cluster `agentplane-p1-netpol` torn down under the plan's authorization. Scope: enumerated TCP/DNS paths on local kind/Cilium only. P1-T8 is READY_FOR_REVIEW (Codex review of the live paths pending); not APPROVED, not MERGED, Phase 1 not complete. Evidence: `agents/runs/P1-T8/live-20261211T222625Z-3e31e288/`.

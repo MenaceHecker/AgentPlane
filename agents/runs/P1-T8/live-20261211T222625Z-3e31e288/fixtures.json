@@ -1,0 +1,180 @@
+{
+  "control_namespace": "p1t8-3e31e288-control",
+  "objects": [
+    {
+      "kind": "Tenant",
+      "name": "p1t8-3e31e288-a",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-3e31e288-a",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_owned": true,
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "e7c5f5cd-ced4-4745-b773-87106a45819a"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-3e31e288-a",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "343e3987-f6b4-4d85-aa2a-2ce54e20aaad"
+    },
+    {
+      "kind": "Tenant",
+      "name": "p1t8-3e31e288-b",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "uid": "ab645342-3801-4aac-b752-7e269652ef1f"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-3e31e288-b",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-b",
+      "tenant_owned": true,
+      "tenant_uid": "ab645342-3801-4aac-b752-7e269652ef1f",
+      "uid": "df1fb746-42bc-42bb-a584-bf6d19963231"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-3e31e288-b",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-b",
+      "tenant_uid": "ab645342-3801-4aac-b752-7e269652ef1f",
+      "uid": "ddbb0003-79f1-4e85-b240-83081460b4f5"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-3e31e288-control",
+      "namespace": "",
+      "run_label": "3e31e288",
+      "uid": "6194c64d-3b16-4f90-8252-af2330545010"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-a-system",
+      "namespace": "p1t8-3e31e288-a",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "6029690a-eaa8-4a67-b3c9-4253ad168857"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-a-tenant",
+      "namespace": "p1t8-3e31e288-a",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-a",
+      "tenant_uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b",
+      "uid": "7f1a27bf-1135-48f2-a6e7-81f2bcea47de"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-b-tenant",
+      "namespace": "p1t8-3e31e288-b",
+      "run_label": "3e31e288",
+      "tenant_name": "p1t8-3e31e288-b",
+      "tenant_uid": "ab645342-3801-4aac-b752-7e269652ef1f",
+      "uid": "1be60336-0617-4c9d-b78f-96cfeef3e052"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-control-system",
+      "namespace": "p1t8-3e31e288-control",
+      "run_label": "3e31e288",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "5abbf880-d140-4b26-adcd-7fa7b5251f78"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-3e31e288-control-tenant",
+      "namespace": "p1t8-3e31e288-control",
+      "run_label": "3e31e288",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "c8536889-fbde-4568-8d08-7e47d76ee11b"
+    }
+  ],
+  "pods": {
+    "a-system": {
+      "ip": "10.244.3.21",
+      "name": "p1t8-3e31e288-a-system",
+      "namespace": "p1t8-3e31e288-a",
+      "node": "agentplane-p1-netpol-worker",
+      "tenant": {
+        "name": "p1t8-3e31e288-a",
+        "namespace": "p1t8-3e31e288-a",
+        "namespace_uid": "e7c5f5cd-ced4-4745-b773-87106a45819a",
+        "uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b"
+      },
+      "uid": "6029690a-eaa8-4a67-b3c9-4253ad168857"
+    },
+    "a-tenant": {
+      "ip": "10.244.1.128",
+      "name": "p1t8-3e31e288-a-tenant",
+      "namespace": "p1t8-3e31e288-a",
+      "node": "agentplane-p1-netpol-worker2",
+      "tenant": {
+        "name": "p1t8-3e31e288-a",
+        "namespace": "p1t8-3e31e288-a",
+        "namespace_uid": "e7c5f5cd-ced4-4745-b773-87106a45819a",
+        "uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b"
+      },
+      "uid": "7f1a27bf-1135-48f2-a6e7-81f2bcea47de"
+    },
+    "b-tenant": {
+      "ip": "10.244.1.176",
+      "name": "p1t8-3e31e288-b-tenant",
+      "namespace": "p1t8-3e31e288-b",
+      "node": "agentplane-p1-netpol-worker2",
+      "tenant": {
+        "name": "p1t8-3e31e288-b",
+        "namespace": "p1t8-3e31e288-b",
+        "namespace_uid": "df1fb746-42bc-42bb-a584-bf6d19963231",
+        "uid": "ab645342-3801-4aac-b752-7e269652ef1f"
+      },
+      "uid": "1be60336-0617-4c9d-b78f-96cfeef3e052"
+    },
+    "control-system": {
+      "ip": "10.244.3.195",
+      "name": "p1t8-3e31e288-control-system",
+      "namespace": "p1t8-3e31e288-control",
+      "node": "agentplane-p1-netpol-worker",
+      "tenant": null,
+      "uid": "5abbf880-d140-4b26-adcd-7fa7b5251f78"
+    },
+    "control-tenant": {
+      "ip": "10.244.1.27",
+      "name": "p1t8-3e31e288-control-tenant",
+      "namespace": "p1t8-3e31e288-control",
+      "node": "agentplane-p1-netpol-worker2",
+      "tenant": null,
+      "uid": "c8536889-fbde-4568-8d08-7e47d76ee11b"
+    }
+  },
+  "tenants": {
+    "a": {
+      "name": "p1t8-3e31e288-a",
+      "namespace": "p1t8-3e31e288-a",
+      "namespace_uid": "e7c5f5cd-ced4-4745-b773-87106a45819a",
+      "uid": "d8bb4e1b-849f-4e68-a80e-1903aafe146b"
+    },
+    "b": {
+      "name": "p1t8-3e31e288-b",
+      "namespace": "p1t8-3e31e288-b",
+      "namespace_uid": "df1fb746-42bc-42bb-a584-bf6d19963231",
+      "uid": "ab645342-3801-4aac-b752-7e269652ef1f"
+    }
+  }
+}

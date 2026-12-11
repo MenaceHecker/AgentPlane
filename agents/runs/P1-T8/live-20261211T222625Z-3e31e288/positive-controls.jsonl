@@ -1,0 +1,3 @@
+{"control-to-coredns-tcp":{"elapsed_ns":91176500,"exit":0,"passed":true,"stderr":"","stdout":"DNS_TCP_OK 10.96.0.10:53\n"},"cross-worker-tcp":{"elapsed_ns":104494208,"exit":0,"passed":true,"stderr":"","stdout":"TCP_OK 10.244.1.27:18080\n"}}
+{"control-to-coredns-tcp":{"elapsed_ns":89664709,"exit":0,"passed":true,"stderr":"","stdout":"DNS_TCP_OK 10.96.0.10:53\n"},"cross-worker-tcp":{"elapsed_ns":103182833,"exit":0,"passed":true,"stderr":"","stdout":"TCP_OK 10.244.1.27:18080\n"}}
+{"control-to-coredns-tcp":{"elapsed_ns":88150292,"exit":0,"passed":true,"stderr":"","stdout":"DNS_TCP_OK 10.96.0.10:53\n"},"cross-worker-tcp":{"elapsed_ns":87168375,"exit":0,"passed":true,"stderr":"","stdout":"TCP_OK 10.244.1.27:18080\n"}}
