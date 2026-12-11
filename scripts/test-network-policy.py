@@ -358,6 +358,8 @@ class NetworkPolicyRun:
         self.matrix_complete = False
         self.cleanup_complete = False
         self.cluster_deleted = False
+        self.sensitivity_mutated = False   # set before the sensitivity policy DELETE is issued
+        self.restoration_verified = False  # set only after the controller policy is back, new UID, ownership verified
         self.outcome = "INCOMPLETE"
 
     def say(self, message):
@@ -1032,6 +1034,8 @@ class NetworkPolicyRun:
         args = ["--kubeconfig", self.kubeconfig, "--context", CONTEXT, "--kind", "NetworkPolicy",
                 "--namespace", policy["namespace"], "--name", policy["name"], "--uid", policy["uid"],
                 "--run-id", self.run_id, "--tenant-name", policy["tenant_name"], "--tenant-uid", policy["tenant_uid"]]
+        # Conservative: a failed or ambiguous delete is also "unproved" until the restoration is verified.
+        self.sensitivity_mutated = True
         self.command("cleanup", "sensitivity-delete-policy", args, env=child_environment())
         self.wait_until("Tenant A policy absent", lambda: self.policy_absent(policy["namespace"]))
         off_a = self.exec_probe("control-system", "dial", self.pods["a-system"]["ip"], 1)
@@ -1051,6 +1055,7 @@ class NetworkPolicyRun:
         if restored["uid"] == policy["uid"]:
             raise RunError("deleted NetworkPolicy was not recreated with a new API identity")
         self.require_namespace(policy["namespace"])
+        self.restoration_verified = True
         self.save_json("policy-restored.json", {"old_uid": policy["uid"], "new_uid": restored["uid"],
                                                   "verified_controller_policy": True})
         self.health_check_listeners()
@@ -1172,6 +1177,11 @@ class NetworkPolicyRun:
         if present != expected:
             raise RunError("authorized cluster presence was %s, expected %s" % (present, expected))
 
+    @property
+    def restoration_unproved(self):
+        """True once the sensitivity control may have removed the policy and a safe restoration is not yet verified."""
+        return self.sensitivity_mutated and not self.restoration_verified
+
     def require_teardown_ready(self):
         """Refuse the evidence-before-teardown report and the cluster deletion unless the run is complete."""
         problems = []
@@ -1179,6 +1189,8 @@ class NetworkPolicyRun:
             problems.append("the authorized cluster was not created by this run")
         if not self.matrix_complete:
             problems.append("the connectivity matrix is not complete")
+        if self.restoration_unproved:
+            problems.append("the sensitivity-control policy restoration is not verified")
         if not self.cleanup_complete or self.cleanup_refused:
             problems.append("fixture cleanup is not verified complete")
         if self.manager is None or self.manager.state != op.State.REAPED or self.manager.exit_code != 0:
@@ -1196,6 +1208,8 @@ class NetworkPolicyRun:
                                             if self.user_context_before and self.user_context_after else None),
                 "fixtures": self.fixtures, "trial_count": len(self.trials),
                 "matrix_complete": self.matrix_complete, "cleanup_complete": self.cleanup_complete,
+                "sensitivity_policy_deleted": self.sensitivity_mutated,
+                "restoration_verified": self.restoration_verified,
                 "cluster_deleted": self.cluster_deleted, "manager_state": self.manager.state if self.manager else None,
                 "manager_exit": self.manager.exit_code if self.manager else None,
                 "probe_image": self.image, "probe_image_id": self.image_id,
@@ -1264,7 +1278,13 @@ class NetworkPolicyRun:
             self.cleaning = True
             # A failed matrix still gets identity-checked fixture cleanup where safe. The dedicated
             # cluster is retained on every incomplete/failed run.
-            if self.cluster_created and self.fixtures and not self.cleanup_complete and not self.cleanup_refused:
+            if self.restoration_unproved and self.cluster_created and self.fixtures and not self.cleanup_complete:
+                # Plan: if the policy cannot be safely restored, stop, retain evidence, do not clean up.
+                error = (error + "; " if error else "") + (
+                    "fixture cleanup suppressed: the sensitivity-control policy restoration is unproved; "
+                    "fixtures, evidence and the private workdir are retained")
+                self.warn(error)
+            elif self.cluster_created and self.fixtures and not self.cleanup_complete and not self.cleanup_refused:
                 try:
                     if self.tenant_records and (self.manager is None or self.manager.done):
                         self.start_manager()
