@@ -268,6 +268,17 @@ def runtime_image_ids(pod, pinned_image, what):
     return ids
 
 
+def cilium_install_set_args():
+    """The plan's pinned Cilium --set arguments. The chart renders image@<digest>, so the digest values
+    must keep their "sha256:" prefix (a bare hex digest renders an invalid image reference)."""
+    return ["--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false",
+            "--set", "operator.replicas=1", "--set", "envoy.enabled=false",
+            "--set", "hubble.enabled=false", "--set", "image.useDigest=true",
+            "--set", "image.digest=" + AGENT_IMAGE.split("@", 1)[1],
+            "--set", "operator.image.useDigest=true",
+            "--set", "operator.image.genericDigest=" + OPERATOR_IMAGE.split("@", 1)[1]]
+
+
 def child_environment(base=None):
     env = dict(os.environ if base is None else base)
     for key in ("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "KUBERNETES_SERVICE_PORT_HTTPS",
@@ -574,12 +585,7 @@ class NetworkPolicyRun:
         self.save_json("private-kubeconfig.json", private)
         self.helm("install-pinned-cilium", "install", "cilium", "oci://quay.io/cilium/charts/cilium",
                   "--version", CHART_VERSION, "--namespace", "kube-system",
-                  "--set", "ipam.mode=kubernetes", "--set", "kubeProxyReplacement=false",
-                  "--set", "operator.replicas=1", "--set", "envoy.enabled=false",
-                  "--set", "hubble.enabled=false", "--set", "image.useDigest=true",
-                  "--set", "image.digest=" + AGENT_IMAGE.split("@sha256:", 1)[1],
-                  "--set", "operator.image.useDigest=true", "--set",
-                  "operator.image.genericDigest=" + OPERATOR_IMAGE.split("@sha256:", 1)[1],
+                  *cilium_install_set_args(),
                   "--wait", "--timeout", "5m", timeout=TIMEOUTS["helm"], env=env)
         self.wait_for_cni()
         self.verify_kind_node_images()

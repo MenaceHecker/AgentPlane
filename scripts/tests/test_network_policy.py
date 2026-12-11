@@ -323,6 +323,20 @@ class HarnessBoundaryTests(unittest.TestCase):
         self.assertIn("--kube-context", args)
         self.assertIn(runner.CONTEXT, args)
 
+    def test_cilium_install_digests_keep_sha256_prefix_and_match_values_file(self):
+        # Live attempt 2 failed because bare-hex digests rendered image@<hex>, an invalid reference.
+        import re
+        args = runner.cilium_install_set_args()
+        sets = dict(a.split("=", 1) for a in args if "=" in a)
+        values = open(os.path.join(REPO, "deploy/kind/netpol/cilium-values.yaml"), encoding="utf-8").read()
+        for key, value_name in (("image.digest", "digest"), ("operator.image.genericDigest", "genericDigest")):
+            self.assertRegex(sets[key], r"^sha256:[0-9a-f]{64}$", key)
+            self.assertIn("%s: %s" % (value_name, sets[key]), values, key)
+        self.assertEqual("image@" + sets["image.digest"], "image@" + runner.AGENT_IMAGE.split("@", 1)[1])
+        self.assertEqual(sets["operator.image.genericDigest"], runner.OPERATOR_IMAGE.split("@", 1)[1])
+        self.assertEqual(sets["image.useDigest"], "true")
+        self.assertEqual(sets["operator.image.useDigest"], "true")
+
     def test_child_environment_drops_ambient_cluster_credentials(self):
         clean = runner.child_environment({"PATH": "/stub", "KUBECONFIG": "/foreign", "KUBERNETES_SERVICE_HOST": "x", "DOCKER_HOST": "tcp://remote", "DOCKER_CONTEXT": "remote", "HOME": "/h"})
         self.assertEqual(clean, {"PATH": "/stub", "HOME": "/h"})
