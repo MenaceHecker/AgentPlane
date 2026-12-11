@@ -7,6 +7,7 @@ import io
 import ipaddress
 import json
 import os
+import platform
 import re
 import signal
 import sys
@@ -284,6 +285,24 @@ def child_environment(base=None):
     for key in ("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "KUBERNETES_SERVICE_PORT_HTTPS",
                 "DOCKER_HOST", "DOCKER_CONTEXT"):
         env.pop(key, None)
+    return env
+
+
+def probe_goarch(machine=None):
+    """Linux GOARCH for the probe image: Docker Desktop runs a Linux VM of the host's architecture."""
+    machine = (machine or platform.machine()).lower()
+    mapping = {"arm64": "arm64", "aarch64": "arm64", "x86_64": "amd64", "amd64": "amd64"}
+    if machine not in mapping:
+        raise RunError("unsupported host architecture for the probe image: %r" % machine)
+    return mapping[machine]
+
+
+def probe_build_environment(machine=None):
+    """The probe runs in a Linux scratch image, so it must be a static linux binary, not a host (Mach-O) build."""
+    env = go_build_environment()
+    env["GOOS"] = "linux"
+    env["GOARCH"] = probe_goarch(machine)
+    env["CGO_ENABLED"] = "0"
     return env
 
 
@@ -691,7 +710,8 @@ class NetworkPolicyRun:
             self.command("go", "go-build:" + name, ["-C", REPO, "build", "-trimpath", "-o", output, package], timeout=TIMEOUTS["go-build"], env=env)
             self.wd.adopt_file(name)
         probe_bin = os.path.join(self.wd.path, "netpol-probe")
-        self.command("go", "go-build:probe", ["-C", REPO, "build", "-trimpath", "-o", probe_bin, "./cmd/netpol-probe"], timeout=TIMEOUTS["go-build"], env=env)
+        probe_env = probe_build_environment()
+        self.command("go", "go-build:probe", ["-C", REPO, "build", "-trimpath", "-o", probe_bin, "./cmd/netpol-probe"], timeout=TIMEOUTS["go-build"], env=probe_env)
         self.wd.adopt_file("netpol-probe")
         # Send a minimal tar context containing only the pinned Dockerfile and exact probe binary;
         # never stream the private workdir (which contains kubeconfig and logs) to Docker.
@@ -710,8 +730,8 @@ class NetworkPolicyRun:
                      stdin_bytes=context.getvalue())
         inspect = self.command("docker", "inspect-probe-image", ["image", "inspect", self.image, "--format", "{{.Id}} {{.Architecture}}"], env=env)
         fields = inspect.stdout.strip().split()
-        if len(fields) != 2 or not fields[0].startswith("sha256:") or fields[1] not in ("arm64", "amd64"):
-            raise RunError("probe image inspection did not return a local ID and supported architecture")
+        if len(fields) != 2 or not fields[0].startswith("sha256:") or fields[1] != probe_env["GOARCH"]:
+            raise RunError("probe image inspection did not return a local ID and the built architecture %s" % probe_env["GOARCH"])
         self.image_id = fields[0]
         self.command("kind", "load-probe-image", ["load", "docker-image", self.image, "--name", AUTHORIZED_CLUSTER], env=env, timeout=TIMEOUTS["kind"])
 

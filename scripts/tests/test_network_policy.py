@@ -328,7 +328,8 @@ class HarnessBoundaryTests(unittest.TestCase):
         import re
         args = runner.cilium_install_set_args()
         sets = dict(a.split("=", 1) for a in args if "=" in a)
-        values = open(os.path.join(REPO, "deploy/kind/netpol/cilium-values.yaml"), encoding="utf-8").read()
+        with open(os.path.join(REPO, "deploy/kind/netpol/cilium-values.yaml"), encoding="utf-8") as handle:
+            values = handle.read()
         for key, value_name in (("image.digest", "digest"), ("operator.image.genericDigest", "genericDigest")):
             self.assertRegex(sets[key], r"^sha256:[0-9a-f]{64}$", key)
             self.assertIn("%s: %s" % (value_name, sets[key]), values, key)
@@ -336,6 +337,59 @@ class HarnessBoundaryTests(unittest.TestCase):
         self.assertEqual(sets["operator.image.genericDigest"], runner.OPERATOR_IMAGE.split("@", 1)[1])
         self.assertEqual(sets["image.useDigest"], "true")
         self.assertEqual(sets["operator.image.useDigest"], "true")
+
+    def test_probe_is_built_as_static_linux_binary_and_host_tools_are_not(self):
+        # Live attempt 3 failed: a host (Mach-O) probe in a Linux scratch image crash-looped with exit 255.
+        env = runner.probe_build_environment("arm64")
+        self.assertEqual((env["GOOS"], env["GOARCH"], env["CGO_ENABLED"]), ("linux", "arm64", "0"))
+        self.assertEqual(runner.probe_build_environment("x86_64")["GOARCH"], "amd64")
+        self.assertEqual(runner.probe_build_environment("aarch64")["GOARCH"], "arm64")
+        with self.assertRaises(runner.RunError):
+            runner.probe_build_environment("riscv64")
+        host = runner.go_build_environment()
+        for key in ("GOOS", "GOARCH", "CGO_ENABLED"):
+            self.assertNotIn(key, host, key)
+        self.assertEqual(env["GOWORK"], "off")
+        self.assertEqual(env["GOTOOLCHAIN"], "local")
+
+    def _build_run(self, inspect_arch):
+        import types
+        calls = []
+
+        class Result:
+            def __init__(self, out=""):
+                self.stdout = out
+
+        class BuildRun(runner.NetworkPolicyRun):
+            def __init__(self):
+                self.wd = types.SimpleNamespace(path=tempfile.mkdtemp(), adopt_file=lambda name: None)
+                self.image = "agentplane/p1-t8-probe:test"
+                self.calls = calls
+
+            def command(self, tool, label, args, env=None, **kw):
+                calls.append((tool, label, list(args), env))
+                if label == "go-build:probe" or label.startswith("go-build:"):
+                    with open(args[args.index("-o") + 1], "wb") as handle:
+                        handle.write(b"bin")
+                if label == "inspect-probe-image":
+                    return Result("sha256:" + "a" * 64 + " " + inspect_arch)
+                return Result()
+
+        return BuildRun(), calls
+
+    def test_build_passes_linux_env_only_to_probe_and_checks_image_architecture(self):
+        want = runner.probe_goarch()
+        run, calls = self._build_run(want)
+        run.build_tools_and_image()
+        builds = {label: env for tool, label, args, env in calls if tool == "go"}
+        self.assertEqual(builds["go-build:probe"]["GOOS"], "linux")
+        self.assertEqual(builds["go-build:probe"]["CGO_ENABLED"], "0")
+        for label in ("go-build:manager", "go-build:cleanup"):
+            self.assertNotIn("GOOS", builds[label], label)
+        wrong = "amd64" if want == "arm64" else "arm64"
+        run, _ = self._build_run(wrong)
+        with self.assertRaises(runner.RunError):
+            run.build_tools_and_image()
 
     def test_child_environment_drops_ambient_cluster_credentials(self):
         clean = runner.child_environment({"PATH": "/stub", "KUBECONFIG": "/foreign", "KUBERNETES_SERVICE_HOST": "x", "DOCKER_HOST": "tcp://remote", "DOCKER_CONTEXT": "remote", "HOME": "/h"})
