@@ -1,0 +1,36 @@
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"starting server","name":"health probe","addr":"127.0.0.1:8083"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","logger":"controller-runtime.metrics","msg":"Starting metrics server"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","logger":"controller-runtime.metrics","msg":"Serving metrics server","bindAddress":"127.0.0.1:8082","secure":false}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","logger":"leaderelection","msg":"Attempting to acquire leader lease...","lock":"default/agentplane-controller-manager"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","logger":"leaderelection","msg":"Successfully acquired lease","lock":"default/agentplane-controller-manager"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent","source":"kind source: *v1alpha1.Tenant"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent","source":"kind source: *v1.Deployment"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent","source":"kind source: *v1.ServiceAccount"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","source":"kind source: *v1alpha1.Tenant"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","source":"kind source: *v1.Namespace"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent","source":"kind source: *v1alpha1.Agent"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","source":"kind source: *v1.RoleBinding"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","source":"kind source: *v1.LimitRange"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent","source":"kind source: *v1.Namespace"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","source":"kind source: *v1.NetworkPolicy"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","source":"kind source: *v1.Role"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","source":"kind source: *v1.ResourceQuota"}
+{"level":"info","ts":"2026-12-10T22:28:55-05:00","msg":"Starting EventSource","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent","source":"kind source: *v1.Service"}
+{"level":"info","ts":"2026-12-10T22:28:56-05:00","logger":"controller-runtime.healthz","msg":"healthz check failed","statuses":[{}]}
+{"level":"info","ts":"2026-12-10T22:28:56-05:00","msg":"Starting Controller","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent"}
+{"level":"info","ts":"2026-12-10T22:28:56-05:00","msg":"Starting Controller","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant"}
+{"level":"info","ts":"2026-12-10T22:28:56-05:00","msg":"Starting workers","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant","worker count":1}
+{"level":"info","ts":"2026-12-10T22:28:56-05:00","msg":"Starting workers","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent","worker count":1}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Stopping and waiting for warmup runnables"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Stopping and waiting for non leader election runnables"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Stopping and waiting for leader election runnables"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Shutdown signal received, waiting for all workers to finish","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Shutdown signal received, waiting for all workers to finish","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"All workers finished","controller":"agent","controllerGroup":"agentplane.io","controllerKind":"Agent"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"All workers finished","controller":"tenant","controllerGroup":"agentplane.io","controllerKind":"Tenant"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Stopping and waiting for caches"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Stopping and waiting for webhooks"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Stopping and waiting for HTTP servers"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"shutting down server","name":"health probe","addr":"127.0.0.1:8083"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","logger":"controller-runtime.metrics","msg":"Shutting down metrics server with timeout of 1 minute"}
+{"level":"info","ts":"2026-12-10T22:32:11-05:00","msg":"Wait completed, proceeding to shutdown the manager"}
