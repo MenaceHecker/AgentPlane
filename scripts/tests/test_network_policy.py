@@ -1281,5 +1281,421 @@ class FailureCleanupTests(unittest.TestCase):
         self.assert_no_forced_cleanup(run)
 
 
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def now(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+OK_TCP = (0, "TCP_OK 10.0.0.9:18080\n", "")
+OK_DNS = (0, "DNS_TCP_OK 10.96.0.10:53\n", "")
+DENY_TCP = (1, "", "netpol-probe: DIAL_CONNECT_FAILED: dial tcp 10.0.0.9:18080: i/o timeout\ncommand terminated with exit code 1\n")
+DENY_DNS = (1, "", "netpol-probe: DNS_CONNECT_FAILED: dial tcp 10.96.0.10:53: i/o timeout\ncommand terminated with exit code 1\n")
+
+
+class ScriptedExecuteRun(PolicyReadSiteRun):
+    """The real execute(), run_matrix(), probe_trial(), health/positive controls, sensitivity control and
+    cleanup_fixtures() over a scripted fake API and `kubectl exec` seam. Only the cluster is fake.
+
+    `script[key]` maps a 1-based call number to an outcome (a (code, stdout, stderr) tuple, or an exception
+    to raise as a command timeout). Keys: (source, mode, target) for probes, ("health", pod) for listener checks.
+    """
+
+    DNS_IP = "10.96.0.10"
+
+    def __init__(self):
+        super().__init__()
+        clock = FakeClock()
+        self.mono, self.sleep = clock.now, clock.sleep
+        self.script, self.calls, self.policy_deleted = {}, {}, False
+        self.policy_mutation = None
+        self.delete_error = None
+        self.workdir_removed = False
+        self.policy_uids = [None, "policy-new"]
+        b = "p1t8-abcd1234-b"
+        b_tenant = {"name": b, "uid": "tenant-b-uid"}
+        self.namespaces[b] = {"uid": "ns-b", "tenant": b_tenant, "run_id": None}
+        self.store[("namespace", b)] = self.ns_obj(b, "ns-b", tenant=b_tenant)
+        name = "p1t8-abcd1234-b-tenant"
+        self.pods["b-tenant"] = {"name": name, "namespace": b, "uid": "uid-b-tenant", "ip": "10.0.2.1", "node": "n", "tenant": None}
+        self.store[("pod", b, name)] = self.pod_obj(name, "uid-b-tenant", "10.0.2.1")
+        t = self.TENANT["name"]
+        self.fixtures += [
+            {"kind": "Tenant", "name": t, "namespace": "", "uid": "tenant-uid", "run_label": self.run_id},
+            {"kind": "Namespace", "name": self.control_namespace, "namespace": "", "uid": "ns-c", "run_label": self.run_id}]
+        for key, pod in self.pods.items():
+            owner = ({"tenant_name": t, "tenant_uid": "tenant-uid"} if key.startswith("a-")
+                     else {"tenant_name": b, "tenant_uid": "tenant-b-uid"} if key == "b-tenant" else {})
+            self.fixtures.append(dict({"kind": "Pod", "name": pod["name"], "namespace": pod["namespace"],
+                                       "uid": pod["uid"], "run_label": self.run_id}, **owner))
+        self.after_delete.append(lambda run: setattr(run, "policy_deleted", True))
+        self.after_poll.append(lambda run, n: setattr(run, "policy_deleted", run.policy_deleted and run.last_uid is None))
+        self.last_uid = None
+        self.start_manager = self._start_manager
+        self.stop_manager = self._stop_manager
+
+    # --- stubbed cluster-lifecycle seams (everything below them is production code) ---
+    def _start_manager(self):
+        self.issued.append(("start-manager", []))
+        self.manager = FakeManager("RUNNING")
+
+    def _stop_manager(self):
+        self.issued.append(("stop-manager", []))
+        self.manager = FakeManager(runner.op.State.REAPED)
+
+    def preflight(self):
+        self.cluster_created = True
+        self.user_context_before = "ctx-hash"
+
+    def read_user_context(self):
+        return "ctx-hash"
+
+    def core_dns_ip(self):
+        return self.DNS_IP
+
+    def remove_workdir(self):
+        self.workdir_removed = True
+        return True
+
+    def policy_json(self, uid):
+        obj = json.loads(super().policy_json(uid))
+        if self.policy_mutation:
+            self.policy_mutation(obj)
+        return json.dumps(obj)
+
+    def command(self, tool, label, args, **kwargs):
+        if tool == "kind":
+            self.issued.append((label, list(args)))
+            out = runner.AUTHORIZED_CLUSTER + "\n" if label == "cluster-inventory-present" else ""
+            return runner.CommandResult(label, list(args), 0, out, "", 1, ())
+        if label == "sensitivity-delete-policy" and self.delete_error:
+            self.issued.append((label, list(args)))
+            raise runner.RunError(self.delete_error)
+        result = super().command(tool, label, args, **kwargs)
+        if label == "policy-restoration-read" and result.code == 0:
+            self.last_uid = json.loads(result.stdout)["metadata"]["uid"]
+            self.policy_deleted = False
+        return result
+
+    # --- the scripted `kubectl exec` seam ---
+    def default_outcome(self, key, mode, target):
+        if mode == "dns":
+            return OK_DNS if key == "control-system" else DENY_DNS
+        if key == "control-system" and target == self.pods["control-tenant"]["ip"]:
+            return OK_TCP
+        if self.policy_deleted and {key, self.pod_key_for(target)} == {"control-system", "a-system"}:
+            return OK_TCP
+        return DENY_TCP
+
+    def pod_key_for(self, ip):
+        return next((k for k, p in self.pods.items() if p["ip"] == ip), None)
+
+    def kubectl(self, label, *argv, **kwargs):
+        self.kubectl_calls.append((label, argv))
+        if not (argv and argv[0] == "exec"):
+            return runner.CommandResult(label, list(argv), 0, "", "", 1, ())
+        pod_key = next(k for k, p in self.pods.items() if p["name"] == argv[3])
+        tail = argv[argv.index("/netpol-probe") + 1:]
+        mode, target = tail[0], tail[tail.index("--address") + 1]
+        if label.startswith("listener-health-"):
+            key, outcome_default = ("health", pod_key), OK_TCP
+        else:
+            key, outcome_default = (pod_key, mode, target), None
+        self.calls[key] = self.calls.get(key, 0) + 1
+        outcome = self.script.get(key, {}).get(self.calls[key])
+        if outcome is None:
+            outcome = outcome_default or self.default_outcome(*key)
+        if isinstance(outcome, Exception):
+            raise outcome
+        code, stdout, stderr = outcome
+        if code not in kwargs.get("allowed", (0,)):
+            raise runner.RunError("%s exited %s" % (label, code))
+        return runner.CommandResult(label, list(argv), code, stdout, stderr, 1, ())
+
+    # --- helpers for assertions ---
+    def labels_issued(self):
+        return [label for label, _ in self.issued]
+
+    def planned_matrix(self):
+        ip = lambda key: self.pods[key]["ip"]
+        dns = self.DNS_IP + ":53"
+        return [("same-tenant-pod-to-pod", "a-system", ip("a-tenant"), "deny", "PASS_DENY"),
+                ("cross-tenant-pod-to-pod", "a-system", ip("b-tenant"), "deny", "PASS_DENY"),
+                ("control-to-tenant", "control-system", ip("a-system"), "deny", "PASS_DENY"),
+                ("tenant-to-control", "a-system", ip("control-system"), "deny", "PASS_DENY"),
+                ("tenant-to-coredns-tcp", "a-system", dns, "deny", "PASS_DENY"),
+                ("control-to-coredns-tcp", "control-system", dns, "allow", "PASS_ALLOW"),
+                ("control-cross-worker-tcp", "control-system", ip("control-tenant"), "allow", "PASS_ALLOW")]
+
+    def matrix_rows(self):
+        return [(t["name"], t["source"], t["destination"], t["expected"], t["result"])
+                for t in self.trials if t["phase"] == "acceptance-matrix"]
+
+    def report_json(self):
+        with open(os.path.join(self.evidence, "report.json"), encoding="utf-8") as stream:
+            return json.load(stream)
+
+
+def assert_planned_matrix(case, run):
+    """The acceptance assertions a complete run must satisfy: exactly the seven planned rows, one attempt each."""
+    case.assertEqual(run.matrix_rows(), run.planned_matrix())
+    for trial in run.trials:
+        case.assertEqual(len(trial["attempts"]), 1, trial["name"])
+        case.assertEqual(trial["protocol"], "TCP")
+
+
+class BehavioralMatrixTests(unittest.TestCase):
+    """Real run_matrix()/probe_trial() over a scripted exec seam (r5 finding 2)."""
+
+    def make(self):
+        run = ScriptedExecuteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_all_seven_planned_rows_run_with_their_source_target_protocol_and_expectation(self):
+        run = self.make()
+        run.run_matrix(run.DNS_IP)
+        assert_planned_matrix(self, run)
+        self.assertEqual(len(run.trials), 7)
+        with open(os.path.join(run.evidence, "trials.jsonl"), encoding="utf-8") as stream:
+            self.assertEqual(len(stream.readlines()), 7)
+
+    # name, key, call number of the matrix row, outcome, rows executed before the run stops, error text
+    FAILURES = [
+        ("reachable expected-deny", ("control-system", "dial", "10.0.0.1"), 1, OK_TCP, 3, "expected TCP deny, but the probe connected"),
+        ("reachable expected-deny DNS", ("a-system", "dns", "10.96.0.10:53"), 1, OK_DNS, 5, "expected DNS deny, but the exchange succeeded"),
+        ("failed expected-allow TCP", ("control-system", "dial", "10.0.1.2"), 2, DENY_TCP, 7, "expected TCP allow did not complete"),
+        ("failed expected-allow DNS", ("control-system", "dns", "10.96.0.10:53"), 2, DENY_DNS, 6, "expected TCP DNS exchange did not succeed"),
+        ("TCP response failure", ("a-system", "dial", "10.0.0.2"), 1,
+         (1, "", "netpol-probe: DIAL_RESPONSE_FAILED: read: reset\n"), 1, "listener response was unhealthy"),
+        ("DNS response failure", ("a-system", "dns", "10.96.0.10:53"), 1,
+         (1, "", "netpol-probe: DNS_RESPONSE_FAILED: short read\n"), 5, "DNS TCP connected but response failed"),
+        ("command timeout", ("a-system", "dial", "10.0.2.1"), 1, runner.RunError("kubectl probe timed out after 3.0s"), 2, "probe command failed"),
+    ]
+
+    def test_each_failure_fails_the_row_without_retry_and_stops_the_matrix(self):
+        for name, key, call_no, outcome, rows_run, text in self.FAILURES:
+            with self.subTest(name):
+                run = self.make()
+                run.script[key] = {call_no: outcome}
+                with self.assertRaisesRegex(runner.RunError, "trial .* failed"):
+                    run.run_matrix(run.DNS_IP)
+                self.assertEqual(len(run.trials), rows_run)
+                last = run.trials[-1]
+                self.assertEqual(last["result"], "FAIL")
+                self.assertIn(text, last["failure"] or "expected deny was reachable")
+                self.assertEqual(len(last["attempts"]), 1)          # never retried away
+                self.assertEqual(run.calls[key], call_no)           # exactly one exec for the failing row
+                self.assertNotIn("PASS", [t["result"] for t in run.trials if t["name"] == last["name"]])
+
+    def test_unhealthy_listener_or_failed_positive_control_runs_no_matrix_row(self):
+        cases = [("unhealthy listener", ("health", "a-tenant"), 1, (0, "", ""), "listener health failed"),
+                 ("failed cross-worker positive control", ("control-system", "dial", "10.0.1.2"), 1, DENY_TCP, "expected TCP allow"),
+                 ("failed DNS positive control", ("control-system", "dns", "10.96.0.10:53"), 1, DENY_DNS, "expected TCP DNS")]
+        for name, key, call_no, outcome, text in cases:
+            with self.subTest(name):
+                run = self.make()
+                run.script[key] = {call_no: outcome}
+                with self.assertRaisesRegex(runner.RunError, text):
+                    run.run_matrix(run.DNS_IP)
+                self.assertEqual(run.trials, [])
+                self.assertFalse(run.matrix_complete)
+
+    def test_a_denied_probe_is_not_a_pass_when_a_positive_control_failed_first(self):
+        run = self.make()
+        run.script[("control-system", "dns", "10.96.0.10:53")] = {1: DENY_DNS}
+        with self.assertRaises(runner.RunError):
+            run.run_matrix(run.DNS_IP)
+        self.assertFalse(any(t["result"] == "PASS_DENY" for t in run.trials))
+
+
+class ExecuteBehaviorTests(unittest.TestCase):
+    """The real execute() flow end to end over ScriptedExecuteRun: completion, teardown and failure retention."""
+
+    def make(self):
+        run = ScriptedExecuteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_a_complete_run_executes_nine_planned_trials_and_deletes_only_the_exact_cluster(self):
+        run = self.make()
+        self.assertEqual(run.execute(), 0)
+        assert_planned_matrix(self, run)
+        self.assertEqual([t["name"] for t in run.trials[:2]], ["restored-control-to-tenant-deny", "restored-tenant-to-control-deny"])
+        self.assertEqual(len(run.trials), 9)
+        report = run.report_json()
+        self.assertEqual((report["status"], report["matrix_complete"], report["cluster_deleted"]), ("PASS", True, True))
+        self.assertTrue(report["restoration_verified"])
+        deletes = [argv for label, argv in run.issued if label == "delete-authorized-cluster"]
+        self.assertEqual(deletes, [["delete", "cluster", "--name", runner.AUTHORIZED_CLUSTER]])
+        # The sensitivity control saw both formerly denied paths reachable.
+        with open(os.path.join(run.evidence, "sensitivity.json"), encoding="utf-8") as stream:
+            sensitivity = json.load(stream)
+        self.assertEqual([p["exit"] for p in sensitivity["paths"]], [0, 0])
+        self.assertFalse(sensitivity["counted_as_acceptance"])
+
+    def test_every_matrix_failure_blocks_completion_and_teardown_but_still_cleans_up_a_restored_run(self):
+        # call numbers differ from the direct tests: initial controls, the sensitivity control and the restored
+        # baselines also use some of these probe keys before the matrix row runs.
+        execute_call = {("control-system", "dial", "10.0.0.1"): 3, ("control-system", "dial", "10.0.1.2"): 4,
+                        ("control-system", "dns", "10.96.0.10:53"): 4}
+        for name, key, call_no, outcome, rows_run, text in BehavioralMatrixTests.FAILURES:
+            with self.subTest(name):
+                run = self.make()
+                run.script[key] = {execute_call.get(key, call_no): outcome}
+                self.assertNotEqual(run.execute(), 0)
+                report = run.report_json()
+                self.assertEqual(report["status"], "FAILED")
+                self.assertFalse(report["matrix_complete"])
+                self.assertFalse(report["cluster_deleted"])
+                labels = run.labels_issued()
+                self.assertNotIn("delete-authorized-cluster", labels)
+                self.assertNotIn("cluster-inventory-present", labels)   # teardown was never reached
+                self.assertTrue(report["restoration_verified"])
+                self.assertTrue(report["cleanup_complete"])            # restored: cleanup of fixtures is safe
+                self.assertFalse(run.workdir_removed)
+
+    def test_failed_listener_or_positive_control_in_the_matrix_stops_before_any_row(self):
+        for key, call_no, outcome in ((("health", "a-tenant"), 3, (0, "", "")),
+                                       (("control-system", "dial", "10.0.1.2"), 3, DENY_TCP),
+                                       (("control-system", "dns", "10.96.0.10:53"), 3, DENY_DNS)):
+            with self.subTest(key):
+                run = self.make()
+                run.script[key] = {call_no: outcome}
+                self.assertNotEqual(run.execute(), 0)
+                self.assertEqual(run.matrix_rows(), [])
+                self.assertFalse(run.report_json()["matrix_complete"])
+                self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+
+    def test_a_noop_or_row_omitting_matrix_would_pass_execute_but_fails_the_planned_matrix_assertions(self):
+        class NoOpMatrix(ScriptedExecuteRun):
+            def run_matrix(self, dns_ip):
+                pass
+
+        class OmitsLastRow(ScriptedExecuteRun):
+            def run_matrix(self, dns_ip):
+                real = self.probe_trial
+                self.probe_trial = lambda name, *a, **k: None if name == "control-cross-worker-tcp" else real(name, *a, **k)
+                super().run_matrix(dns_ip)
+
+        class MiswiredRow(ScriptedExecuteRun):
+            def run_matrix(self, dns_ip):
+                real = self.probe_trial
+                def probe(name, source, mode, target, expected, *a, **k):
+                    if name == "cross-tenant-pod-to-pod":
+                        target = self.pods["a-tenant"]["ip"]   # points at the wrong Pod
+                    return real(name, source, mode, target, expected, *a, **k)
+                self.probe_trial = probe
+                super().run_matrix(dns_ip)
+
+        for broken in (NoOpMatrix, OmitsLastRow, MiswiredRow):
+            with self.subTest(broken.__name__):
+                run = broken()
+                self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                self.assertEqual(run.execute(), 0)         # execute() alone cannot tell
+                with self.assertRaises(AssertionError):    # the new planned-matrix assertions can
+                    assert_planned_matrix(self, run)
+
+
+class RestorationFailureRetentionTests(unittest.TestCase):
+    """r5 finding 1: after the sensitivity control deletes the policy, an unproved restoration retains everything."""
+
+    def make(self):
+        run = ScriptedExecuteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def assert_retained(self, run, text):
+        self.assertNotEqual(run.exit_code, 0)
+        labels = run.labels_issued()
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertTrue(report["sensitivity_policy_deleted"])
+        self.assertFalse(report["restoration_verified"])
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["matrix_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertIn(text, report["failure"])
+        self.assertIn("restoration is unproved", report["failure"])
+        # no fixture-delete (UID-preconditioned helper) and no cluster-delete command after the policy deletion
+        self.assertEqual([l for l in labels if l.startswith("cleanup-")], [])
+        self.assertNotIn("delete-authorized-cluster", labels)
+        self.assertNotIn("cluster-inventory-present", labels)
+        self.assertEqual(labels.count("sensitivity-delete-policy"), 1)
+        self.assertEqual([l for l in labels if "finalizer" in l or "patch" in l], [])
+        # evidence and the private workdir are retained; the owned manager was collected
+        self.assertFalse(run.workdir_removed)
+        self.assertTrue(os.path.isdir(run.evidence))
+        self.assertTrue(os.path.exists(os.path.join(run.evidence, "report.json")))
+        self.assertTrue(os.path.exists(os.path.join(run.evidence, "trials.jsonl")) or run.trials == [])
+        self.assertEqual(run.manager.state, runner.op.State.REAPED)
+        with self.assertRaisesRegex(runner.RunError, "restoration is not verified"):
+            run.cleanup_complete = True
+            run.matrix_complete = True
+            run.require_teardown_ready()
+
+    def run_and_check(self, run, text):
+        run.exit_code = run.execute()
+        self.assert_retained(run, text)
+
+    def test_restoration_timeout_retains_fixtures_and_forbids_teardown(self):
+        run = self.make()
+        run.policy_uids = [None]            # the controller never recreates the policy
+        self.run_and_check(run, "timed out waiting for controller restores Tenant A policy")
+
+    def test_restored_policy_with_wrong_ownership_labels_retains_everything(self):
+        run = self.make()
+        run.policy_mutation = lambda obj: obj["metadata"]["labels"].pop(runner.LABEL_TENANT_UID)
+        self.run_and_check(run, "ownership labels do not match")
+
+    def test_restored_policy_with_a_non_default_deny_spec_retains_everything(self):
+        run = self.make()
+        run.policy_mutation = lambda obj: obj["spec"].update(ingress=[{}])
+        self.run_and_check(run, "unexpectedly contains allow rules")
+
+    def test_restored_policy_with_an_unchanged_uid_retains_everything(self):
+        run = self.make()
+        run.policy_uids = ["policy-uid"]    # the same API identity as the deleted policy
+        self.run_and_check(run, "was not recreated with a new API identity")
+
+    def test_enforcement_off_path_that_stays_denied_retains_everything(self):
+        run = self.make()
+        run.script[("control-system", "dial", "10.0.0.1")] = {1: DENY_TCP}
+        self.run_and_check(run, "enforcement-off")
+
+    def test_a_refused_or_failed_policy_delete_is_also_treated_as_unproved(self):
+        run = self.make()
+        run.delete_error = "refused: live UID does not match recorded UID"
+        self.run_and_check(run, "refused: live UID")
+
+    def test_verified_restoration_followed_by_a_later_failure_still_cleans_up(self):
+        # Discrimination: the retention must not be unconditional.
+        run = self.make()
+        run.script[("a-system", "dial", "10.0.0.2")] = {1: OK_TCP}
+        self.assertNotEqual(run.execute(), 0)
+        labels = run.labels_issued()
+        self.assertTrue(run.report_json()["restoration_verified"])
+        self.assertTrue(any(l.startswith("cleanup-") for l in labels))
+        self.assertTrue(run.report_json()["cleanup_complete"])
+        self.assertNotIn("delete-authorized-cluster", labels)
+
+    def test_teardown_guard_names_an_unverified_restoration(self):
+        run = LifecycleRun([])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.cluster_created, run.matrix_complete, run.cleanup_complete = True, True, True
+        run.manager = FakeManager(runner.op.State.REAPED)
+        run.require_teardown_ready()
+        run.sensitivity_mutated = True
+        with self.assertRaisesRegex(runner.RunError, "restoration is not verified"):
+            run.require_teardown_ready()
+        run.restoration_verified = True
+        run.require_teardown_ready()
+
+
 if __name__ == "__main__":
     unittest.main()
