@@ -2017,17 +2017,96 @@ class AgentLineageRun(AgentLineageMixin, IdentityStoreRun):
 
 
 class Phase1ScriptedRun(AgentLineageMixin, ScriptedExecuteRun):
-    """The real execute() in the opt-in mode: Agent CREATE and lineage, four-path sensitivity control, nine rows."""
+    """The real execute() in the opt-in mode: Agent CREATE and lineage, four-path sensitivity control, nine rows,
+    the guarded Service drift edit and the cleanup. The fake models: a Service the controller repairs after
+    `drift_repair_after` seconds, helper-driven deletion, and Tenant deletion garbage-collecting the namespace."""
 
     def __init__(self):
         ScriptedExecuteRun.__init__(self)
         self.setup_lineage()
         self.task = "P1-T9"
+        self.drifted, self.patch_time, self.patch_calls = False, None, []
+        self.drift_repair_after = 5.0         # None: the controller never repairs
+        self.patch_noop = False
+        self.repair_replaces_service = False
+        self.repair_wrong_selector = False
+        self.before_patch, self.after_repair = [], []
+        self.gc_leaves = set()                # kinds the fake garbage collector leaves behind
+        self.cleanup_labels = []
 
     def preflight(self):
         ScriptedExecuteRun.preflight(self)
         self.store.pop((runner.KIND_AGENT, self.ns, self.AGENT))      # the Agent does not exist until CREATE
         self.create_agent(dict(self.TENANT, namespace=self.ns))
+
+    def service(self):
+        return self.store[("service", self.ns, self.AGENT)]
+
+    # ---- Service drift and its repair ----
+    def kubectl(self, label, *argv, **kwargs):
+        if label == "drift-patch-service":
+            self.kubectl_calls.append((label, argv))
+            self.patch_calls.append(argv)
+            for callback in self.before_patch:
+                callback(self)
+            ops = json.loads(argv[argv.index("-p") + 1])
+            service = self.service()
+            for op in ops:
+                if op["op"] != "test":
+                    continue
+                actual = {"/metadata/uid": service["metadata"]["uid"],
+                          "/metadata/resourceVersion": service["metadata"].get("resourceVersion"),
+                          "/spec/ports/0/port": service["spec"]["ports"][0]["port"]}[op["path"]]
+                if actual != op["value"]:
+                    raise runner.RunError("drift-patch-service exited 1: the test operation failed for %s" % op["path"])
+            if not self.patch_noop:
+                service["spec"]["ports"][0]["port"] = runner.DRIFT_PORT
+                service["metadata"]["resourceVersion"] = "12"
+                self.drifted, self.patch_time = True, self.clock.t
+            return runner.CommandResult(label, list(argv), 0, json.dumps(service), "", 1, ())
+        return super().kubectl(label, *argv, **kwargs)
+
+    def api_object(self, kind, name, namespace=None, *path):
+        if kind == "service" and self.drifted and self.drift_repair_after is not None:
+            # The controller repairs the edit; the repair is first observed exactly `drift_repair_after` after it.
+            self.clock.t = max(self.clock.t, self.patch_time + self.drift_repair_after)
+            service = self.service()
+            service["spec"]["ports"][0]["port"] = runner.PHASE1_AGENT_PORT
+            service["metadata"]["resourceVersion"] = "13"
+            if self.repair_wrong_selector:
+                service["spec"]["selector"] = {}
+            if self.repair_replaces_service:
+                service["metadata"]["uid"] = "replacement-svc-uid"
+            self.drifted = False
+            for callback in self.after_repair:
+                callback(self)
+        return super().api_object(kind, name, namespace, *path)
+
+    # ---- helper-driven deletion and Tenant deletion garbage collection ----
+    def command(self, tool, label, args, **kwargs):
+        if tool == "kubectl" and label.startswith("absence-check-"):
+            tail = list(args)[list(args).index("get") + 1:]
+            kind, name = tail[0], tail[1]
+            namespace = tail[tail.index("-n") + 1] if "-n" in tail else None
+            key = (kind, name) if kind == "namespace" else (kind, namespace, name)
+            if key in self.store:
+                return runner.CommandResult(label, list(args), 0, json.dumps(self.store[key]), "", 1, ())
+        result = super().command(tool, label, args, **kwargs)
+        if tool == "cleanup" and label.startswith("cleanup-"):
+            self.cleanup_labels.append(label)
+            args = list(args)
+            value = lambda flag: args[args.index(flag) + 1] if flag in args else ""
+            kind, name, namespace = value("--kind"), value("--name"), value("--namespace")
+            if kind == "Pod":
+                self.store.pop(("pod", namespace, name), None)
+            elif kind in ("Tenant", "Namespace"):
+                self.garbage_collect(name)
+        return result
+
+    def garbage_collect(self, namespace):
+        for key in [k for k in self.store if len(k) == 3 and k[1] == namespace and k[0] not in self.gc_leaves]:
+            self.store.pop(key)
+        self.store.pop(("namespace", namespace), None)
 
 
 class AgentLineageTests(unittest.TestCase):
@@ -2379,7 +2458,7 @@ class Phase1OrchestrationTests(unittest.TestCase):
         self.assertIsNotNone(run.at_delete["agent-inventory.json"])
         self.assertEqual(run.report_json()["status"], "PASS")
 
-    def test_a_wrongly_ported_exec_is_caught_by_the_exec_oracle_even_when_the_fake_still_denies(self):
+    def test_a_wrongly_ported_exec_is_caught_by_the_completion_gate_and_by_the_exec_oracle(self):
         run = self.make()
         real = run.probe_trial
 
@@ -2388,8 +2467,12 @@ class Phase1OrchestrationTests(unittest.TestCase):
                 kwargs["port"] = 18080          # production bug: the Agent listens on 8080
             return real(name, source, mode, target, expected, **kwargs)
         run.probe_trial = wrong_port
-        self.assertEqual(run.execute(), 0)       # the deny row still "passes": the wrong port is closed anyway
-        with self.assertRaises(AssertionError):
+        # The deny row still "passes" in the fake (the wrong port is closed anyway), but the planned-trial gate
+        # compares the recorded destination port and fails closed before cleanup and teardown.
+        self.assertNotEqual(run.execute(), 0)
+        self.assertIn("control-to-agent", run.report_json()["failure"])
+        self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+        with self.assertRaises(AssertionError):   # and the independent argv oracle sees the wrong exec too
             assert_exec_oracle(self, run, run.restored_oracle() + run.matrix_oracle())
 
     def test_an_agent_health_check_on_the_wrong_port_fails_the_run(self):
@@ -2559,6 +2642,290 @@ class RestorationRetentionOptInTests(RestorationFailureRetentionTests):
         run = Phase1ScriptedRun()
         self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
         return run
+
+
+class RecordingKubectlRun(AgentLineageRun):
+    """Real kubectl() argv construction (explicit private kubeconfig and context) over a recording command seam."""
+
+    kubectl = runner.NetworkPolicyRun.kubectl
+
+    def __init__(self):
+        super().__init__()
+        self.commands_seen, self.repair_next = [], False
+
+    def command(self, tool, label, args, **kwargs):
+        self.commands_seen.append((tool, label, list(args)))
+        service = self.store[("service", self.ns, self.AGENT)]
+        if label == "drift-patch-service":
+            service["spec"]["ports"][0]["port"] = runner.DRIFT_PORT
+            self.repair_next = True
+            return runner.CommandResult(label, list(args), 0, json.dumps(service), "", 1, ())
+        return runner.CommandResult(label, list(args), 0, "", "", 1, ())
+
+    def api_object(self, kind, name, namespace=None, *path):
+        if kind == "service" and self.repair_next:
+            self.store[("service", self.ns, self.AGENT)]["spec"]["ports"][0]["port"] = runner.PHASE1_AGENT_PORT
+            self.repair_next = False
+            self.clock.sleep(1.5)
+        return super().api_object(kind, name, namespace, *path)
+
+
+class Phase1DriftAndCleanupTests(unittest.TestCase):
+    """P1-T9 commit 4: guarded Service drift edit, completion gates, descendant cleanup inventory, report fields."""
+
+    def make(self):
+        run = Phase1ScriptedRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    # ---- the guarded patch and the strict timer ----
+
+    def test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory(self):
+        run = self.make()
+        run.drift_repair_after = 5.0
+        self.assertEqual(run.execute(), 0)
+        drift = run.read_evidence("drift.json")
+        self.assertEqual(drift["patch"], [
+            {"op": "test", "path": "/metadata/uid", "value": "svc-uid"},
+            {"op": "test", "path": "/metadata/resourceVersion", "value": "11"},
+            {"op": "test", "path": "/spec/ports/0/port", "value": 8080},
+            {"op": "replace", "path": "/spec/ports/0/port", "value": 18081}])
+        argv = list(run.patch_calls[0])
+        self.assertEqual(argv[:6], ["patch", "service", run.AGENT, "-n", run.ns, "--type=json"])
+        self.assertEqual(json.loads(argv[argv.index("-p") + 1]), drift["patch"])
+        self.assertEqual(argv[-2:], ["-o", "json"])
+        self.assertEqual(len(run.patch_calls), 1)
+        self.assertEqual(drift["patch_response"]["spec"]["ports"][0]["port"], 18081)
+        self.assertEqual(drift["patch_response"]["metadata"]["uid"], "svc-uid")
+        self.assertTrue(drift["passed"])
+        self.assertEqual((drift["elapsed_seconds"], drift["limit_seconds"]), (5.0, 30.0))
+        self.assertEqual(drift["polls"][-1]["port"], 8080)
+        self.assertEqual(drift["restored_object"]["metadata"]["uid"], "svc-uid")
+        self.assertEqual(drift["restored_object"]["spec"]["ports"][0]["port"], 8080)
+        self.assertEqual(drift["post_check"], {"pod_uid": "agent-pod-uid", "pod_ip": run.POD_IP, "ready": True})
+        report = run.report_json()
+        self.assertTrue(report["agent_verified"] and report["drift_verified"] and report["agent_cleanup_verified"])
+        self.assertEqual(run.at_delete["drift.json"]["passed"], True)         # persisted before the cluster deletion
+        self.assertEqual(run.at_delete["agent-cleanup.json"]["namespace"], {"name": run.ns, "absent": True})
+        cleanup = run.read_evidence("agent-cleanup.json")
+        self.assertEqual([(d["kind"], d["uid"], d["absent"]) for d in cleanup["descendants"]], [
+            (runner.KIND_AGENT, "agent-uid", True), ("serviceaccount", "sa-uid", True), ("service", "svc-uid", True),
+            ("deployment", "dep-uid", True), ("replicaset", "rs-uid", True), ("pod", "agent-pod-uid", True)])
+        self.assertEqual(cleanup["bounded_wait_seconds"], 180)
+        self.assertGreaterEqual(cleanup["cleanup_latency_seconds"], 0)
+        self.assertIn("not direct UID-preconditioned deletes", cleanup["removal_mechanism"])
+        # Only the recorded Tenant/manual/control fixtures were direct UID-preconditioned deletion requests.
+        self.assertTrue(run.cleanup_labels)
+        for label in run.cleanup_labels:
+            self.assertNotIn("agent", label.replace("p1t8-abcd1234-a-system", "").replace("p1t8-abcd1234-a-tenant", ""))
+        self.assertNotIn(("deployment", run.ns, run.AGENT), run.store)         # removed by the fake controller/GC
+
+    def test_the_patch_command_carries_the_private_kubeconfig_and_the_explicit_context(self):
+        run = RecordingKubectlRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.accept()
+        run.measure_service_drift()
+        patch = next(args for tool, label, args in run.commands_seen if label == "drift-patch-service")
+        self.assertEqual(patch[:8], ["kubectl", "--kubeconfig", "/private/kubeconfig", "--context", runner.CONTEXT,
+                                     "patch", "service", run.AGENT])
+        self.assertTrue(run.drift_verified)
+
+    def timing_run(self, repair_after):
+        run = self.make()
+        run.drift_repair_after = repair_after
+        run.exit_code = run.execute()
+        return run
+
+    def assert_drift_failure(self, run, text):
+        self.assertNotEqual(run.exit_code, 0)
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertIn(text, report["failure"])
+        self.assertFalse(report["drift_verified"])
+        self.assertTrue(report["matrix_complete"])                 # the network matrix itself had finished
+        self.assertFalse(report["cluster_deleted"])
+        self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+        self.assertNotIn("cluster-inventory-present", run.labels_issued())
+        self.assertFalse(run.read_evidence("drift.json")["passed"])      # the failed measurement is still persisted
+        self.assertFalse(run.workdir_removed)
+        # safe restoration: ordinary identity-checked cleanup ran, and the run is still failed
+        self.assertTrue(report["restoration_verified"] and report["cleanup_complete"])
+
+    def test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails(self):
+        run = self.timing_run(29.999)
+        self.assertEqual(run.exit_code, 0)
+        self.assertAlmostEqual(run.read_evidence("drift.json")["elapsed_seconds"], 29.999, places=6)
+        self.assertLess(run.read_evidence("drift.json")["elapsed_seconds"], 30.0)
+        for repair_after in (30.0, 30.001, 45.0):
+            with self.subTest(repair_after):
+                run = self.timing_run(repair_after)
+                self.assert_drift_failure(run, "not strictly under 30.000")
+                self.assertAlmostEqual(run.read_evidence("drift.json")["elapsed_seconds"], repair_after, places=6)
+
+    def test_no_repair_within_the_limit_fails_after_polling_to_30_seconds_with_exactly_one_patch(self):
+        run = self.timing_run(None)
+        self.assert_drift_failure(run, "was not restored within 30.000 seconds")
+        drift = run.read_evidence("drift.json")
+        self.assertGreaterEqual(drift["elapsed_seconds"], 30.0)
+        self.assertLess(drift["elapsed_seconds"], 31.0)
+        self.assertEqual(len(run.patch_calls), 1)
+        self.assertTrue(all(p["port"] == 18081 for p in drift["polls"]))
+
+    def test_each_unacceptable_drift_outcome_fails_the_run(self):
+        def conflict(run):
+            run.service()["metadata"]["resourceVersion"] = "99"       # a concurrent writer between the read and the patch
+
+        def lose_readiness(run):
+            run.pod()["status"]["conditions"] = [{"type": "Ready", "status": "False"}]
+
+        def replace_pod(run):
+            run.pod()["metadata"]["uid"] = "new-pod"
+            run.pod()["status"]["podIP"] = "10.0.2.99"
+        cases = [("patch conflict (resourceVersion changed)", lambda r: r.before_patch.append(conflict), "test operation failed"),
+                 ("no mutation (patch response unchanged)", lambda r: setattr(r, "patch_noop", True), "does not show the changed port"),
+                 ("repair replaced the Service", lambda r: setattr(r, "repair_replaces_service", True), "was replaced"),
+                 ("repair left the wrong selector", lambda r: setattr(r, "repair_wrong_selector", True), "not restored within"),
+                 ("readiness lost after the repair", lambda r: r.after_repair.append(lose_readiness), "not Running and Ready"),
+                 ("Agent Pod replaced after the repair", lambda r: r.after_repair.append(replace_pod), "was replaced")]
+        for name, setup, text in cases:
+            with self.subTest(name):
+                run = self.make()
+                setup(run)
+                run.exit_code = run.execute()
+                self.assert_drift_failure(run, text)
+                self.assertEqual(len(run.patch_calls), 1)               # a failure is never retried
+
+    def test_a_wrong_or_replaced_service_is_never_patched(self):
+        def swap(run, mutate):
+            original = run.measure_service_drift
+
+            def wrapped():
+                mutate(run)
+                original()
+            run.measure_service_drift = wrapped
+        cases = [("Service replaced (new UID)", lambda r: r.service()["metadata"].update(uid="replacement")),
+                 ("Service not controller-owned by the Agent", lambda r: r.service()["metadata"].update(ownerReferences=[])),
+                 ("Service owned by another Agent", lambda r: r.service()["metadata"].update(ownerReferences=r.own_ref("Agent", r.AGENT, "other"))),
+                 ("Service labels incomplete", lambda r: r.service()["metadata"].update(labels={})),
+                 ("Service already drifted", lambda r: r.service()["spec"]["ports"][0].update(port=18081)),
+                 ("Service selector changed", lambda r: r.service()["spec"].update(selector={})),
+                 ("Agent replaced", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["metadata"].update(uid="new-agent")),
+                 ("Tenant namespace replaced", lambda r: r.replace_namespace(r.ns))]
+        for name, mutate in cases:
+            with self.subTest(name):
+                run = self.make()
+                swap(run, mutate)
+                self.assertNotEqual(run.execute(), 0)
+                self.assertEqual(run.patch_calls, [])
+                self.assertFalse(run.drift_verified)
+                self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+
+    # ---- completion gates fail closed ----
+
+    def test_no_op_or_omitted_steps_cannot_reach_cleanup_or_teardown(self):
+        def no_drift(run):
+            run.measure_service_drift = lambda: None
+
+        def no_matrix(run):
+            run.run_matrix = lambda dns_ip: None
+
+        def omit_row(run):
+            real = run.probe_trial
+            run.probe_trial = lambda name, *a, **k: None if name == "control-to-agent" else real(name, *a, **k)
+
+        def miswire_row(run):
+            real = run.probe_trial
+
+            def probe(name, source, mode, target, expected, **k):
+                if name == "agent-to-control":
+                    target = run.pods["a-tenant"]["ip"]
+                return real(name, source, mode, target, expected, **k)
+            run.probe_trial = probe
+
+        def no_sensitivity(run):
+            run.run_policy_absent_control = lambda dns_ip: None
+        cases = [("drift measurement no-op", no_drift, "Service drift measurement is not verified"),
+                 ("matrix no-op", no_matrix, "expected 13 trial records"),
+                 ("last row omitted", omit_row, "expected 13 trial records, found 12"),
+                 ("row miswired to another target", miswire_row, "trial 'agent-to-control' does not match"),
+                 ("sensitivity control no-op", no_sensitivity, "four-path policy-absent control")]
+        for name, mutate, text in cases:
+            with self.subTest(name):
+                run = self.make()
+                mutate(run)
+                self.assertNotEqual(run.execute(), 0)
+                report = run.report_json()
+                self.assertIn(text, report["failure"])
+                self.assertIn("refusing fixture cleanup", report["failure"])
+                self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+                self.assertFalse(report["cluster_deleted"])
+
+    def test_the_teardown_guard_names_every_missing_phase_one_condition(self):
+        run = self.make()
+        self.assertEqual(run.execute(), 0)
+        run.require_teardown_ready()               # a complete run passes
+        mutations = [("drift", lambda r: setattr(r, "drift_verified", False)),
+                     ("descendants", lambda r: setattr(r, "agent_cleanup_verified", False)),
+                     ("agent", lambda r: setattr(r, "agent_verified", False)),
+                     ("matrix", lambda r: setattr(r, "matrix_complete", False)),
+                     ("one trial", lambda r: r.trials.pop()),
+                     ("a result", lambda r: r.trials[3].update(result="FAIL")),
+                     ("an attempt count", lambda r: r.trials[5]["attempts"].append({})),
+                     ("a port", lambda r: r.trials[12].update(port=18080)),
+                     ("sensitivity path", lambda r: setattr(r, "sensitivity_results", r.sensitivity_results[:3])),
+                     ("sensitivity reachability", lambda r: setattr(r, "sensitivity_results", [(n, 1, False) for n, *_ in r.sensitivity_results])),
+                     ("restoration", lambda r: setattr(r, "restoration_verified", False))]
+        for name, mutate in mutations:
+            with self.subTest(name):
+                other = self.make()
+                self.assertEqual(other.execute(), 0)
+                mutate(other)
+                with self.assertRaisesRegex(runner.RunError, "refusing teardown"):
+                    other.require_teardown_ready()
+
+    # ---- the descendant cleanup inventory ----
+
+    def test_descendants_left_behind_by_garbage_collection_are_a_failed_cleanup_not_a_pass(self):
+        for leaked in ("deployment", "pod", "replicaset", "service", "serviceaccount", runner.KIND_AGENT):
+            with self.subTest(leaked):
+                run = self.make()
+                run.gc_leaves = {leaked}
+                self.assertNotEqual(run.execute(), 0)
+                report = run.report_json()
+                self.assertFalse(report["cleanup_complete"])
+                self.assertFalse(report["agent_cleanup_verified"])
+                self.assertIn("still exists after Tenant deletion", report["failure"])
+                self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+
+    # ---- attempted versus confirmed sensitivity deletion ----
+
+    def test_the_report_separates_an_attempted_delete_from_a_confirmed_one(self):
+        run = self.make()
+        self.assertEqual(run.execute(), 0)
+        report = run.report_json()
+        self.assertEqual((report["sensitivity_policy_deleted"], report["sensitivity_policy_delete_attempted"],
+                          report["sensitivity_policy_delete_confirmed"]), (True, True, True))
+        refused = self.make()
+        refused.delete_error = "refused: live UID does not match recorded UID"
+        self.assertNotEqual(refused.execute(), 0)
+        report = refused.report_json()
+        # The old field keeps its conservative meaning (attempted/may have mutated); only "confirmed" says it happened.
+        self.assertEqual((report["sensitivity_policy_deleted"], report["sensitivity_policy_delete_attempted"],
+                          report["sensitivity_policy_delete_confirmed"]), (True, True, False))
+        self.assertFalse(report["restoration_verified"])
+        self.assertEqual([l for l in refused.labels_issued() if l.startswith("cleanup-")], [])
+        unconfirmed = self.make()
+        unconfirmed.store[("networkpolicy", unconfirmed.ns, runner.NETWORK_POLICY_NAME)] = {"metadata": {}}   # still readable
+        self.assertNotEqual(unconfirmed.execute(), 0)
+        report = unconfirmed.report_json()
+        self.assertEqual((report["sensitivity_policy_delete_attempted"], report["sensitivity_policy_delete_confirmed"]), (True, False))
+        self.assertIn("timed out waiting for Tenant A policy absent", report["failure"])
+        self.assertEqual([l for l in unconfirmed.labels_issued() if l.startswith("cleanup-")], [])
+        default = ScriptedExecuteRun()
+        self.addCleanup(__import__("shutil").rmtree, default.evidence, True)
+        self.assertEqual(default.execute(), 0)
+        self.assertTrue(default.report_json()["sensitivity_policy_delete_confirmed"])
+        self.assertNotIn("drift_verified", default.report_json())               # no new-mode fields in the default report
 
 
 if __name__ == "__main__":
