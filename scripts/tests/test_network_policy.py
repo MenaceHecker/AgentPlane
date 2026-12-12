@@ -1828,5 +1828,375 @@ def contextlib_redirect_stderr():
     return contextlib.redirect_stderr(io.StringIO())
 
 
+class AgentLineageRun(IdentityStoreRun):
+    """In-memory API holding a healthy Agent, its controller-created children and its generated Pod.
+
+    The generated Pod deliberately carries no harness run label: the controller does not propagate it."""
+
+    AGENT = "p1t9-abcd1234-agent"
+    RS = "p1t9-abcd1234-agent-6d4f"
+    POD = "p1t9-abcd1234-agent-6d4f-x7"
+    POD_IP = "10.0.2.9"
+
+    def __init__(self):
+        super().__init__()
+        clock = FakeClock()
+        self.clock = clock
+        self.mono, self.sleep = clock.now, clock.sleep
+        self.phase1 = True
+        self.workload_image = "agentplane/p1-t9-agent:abcd1234"
+        self.node_pools = {"control-plane": "cp", "system": "system-worker", "tenant": "tenant-worker"}
+        self.ns = self.TENANT["name"]
+        self.created = {"name": self.AGENT, "namespace": self.ns, "uid": "agent-uid", "tenant": dict(self.TENANT)}
+        self.create_calls = []
+        self.build_lineage()
+
+    def labels(self):
+        return runner.agent_label_set(self.TENANT, self.AGENT, "agent-uid")
+
+    def own_ref(self, kind, name, uid):
+        return [{"apiVersion": "x/v1", "kind": kind, "name": name, "uid": uid, "controller": True, "blockOwnerDeletion": False}]
+
+    def put(self, kind, name, **fields):
+        self.store[(kind, self.ns, name)] = fields
+        return self.store[(kind, self.ns, name)]
+
+    def build_lineage(self):
+        L, ns = self.labels(), self.ns
+        self.agent_status = {"observedGeneration": 1, "conditions": [
+            {"type": "Reconciled", "status": "True", "observedGeneration": 1},
+            {"type": "Ready", "status": "True", "observedGeneration": 1}]}
+        self.put(runner.KIND_AGENT, self.AGENT,
+                 metadata={"name": self.AGENT, "namespace": ns, "uid": "agent-uid", "generation": 1,
+                           "labels": {runner.RUN_LABEL: self.run_id}},
+                 status=json.loads(json.dumps(self.agent_status)))
+        self.put("serviceaccount", self.AGENT, automountServiceAccountToken=False,
+                 metadata={"name": self.AGENT, "namespace": ns, "uid": "sa-uid", "labels": dict(L),
+                           "ownerReferences": self.own_ref("Agent", self.AGENT, "agent-uid")})
+        self.put("service", self.AGENT,
+                 metadata={"name": self.AGENT, "namespace": ns, "uid": "svc-uid", "resourceVersion": "11", "labels": dict(L),
+                           "ownerReferences": self.own_ref("Agent", self.AGENT, "agent-uid")},
+                 spec={"type": "ClusterIP", "clusterIP": "10.96.1.1", "selector": dict(L),
+                       "ports": [{"name": "http", "port": 8080, "protocol": "TCP", "targetPort": 8080}]})
+        self.put("deployment", self.AGENT,
+                 metadata={"name": self.AGENT, "namespace": ns, "uid": "dep-uid", "generation": 1, "labels": dict(L),
+                           "ownerReferences": self.own_ref("Agent", self.AGENT, "agent-uid")},
+                 spec={"replicas": 1, "selector": {"matchLabels": dict(L)}},
+                 status={"observedGeneration": 1, "replicas": 1, "updatedReplicas": 1, "availableReplicas": 1, "readyReplicas": 1})
+        self.put("replicaset", self.RS,
+                 metadata={"name": self.RS, "namespace": ns, "uid": "rs-uid", "labels": dict(L, **{"pod-template-hash": "6d4f"}),
+                           "ownerReferences": self.own_ref("Deployment", self.AGENT, "dep-uid")},
+                 spec={"replicas": 1})
+        container = {"name": "agent", "image": self.workload_image,
+                     "resources": json.loads(json.dumps(runner.AGENT_RESOURCES)),
+                     "securityContext": {"runAsNonRoot": True, "readOnlyRootFilesystem": True, "allowPrivilegeEscalation": False,
+                                         "capabilities": {"drop": ["ALL"]}, "seccompProfile": {"type": "RuntimeDefault"}}}
+        self.put("pod", self.POD,
+                 metadata={"name": self.POD, "namespace": ns, "uid": "agent-pod-uid", "labels": dict(L, **{"pod-template-hash": "6d4f"}),
+                           "ownerReferences": self.own_ref("ReplicaSet", self.RS, "rs-uid")},
+                 spec={"nodeName": "tenant-worker", "serviceAccountName": self.AGENT, "automountServiceAccountToken": False,
+                       "nodeSelector": {"agentplane.io/pool": "tenant"},
+                       "securityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
+                       "containers": [container]},
+                 status={"phase": "Running", "podIP": self.POD_IP,
+                         "conditions": [{"type": "Ready", "status": "True"}],
+                         "containerStatuses": [{"name": "agent", "state": {"running": {}}, "imageID": "sha256:" + "9" * 64}]})
+
+    def api_list(self, kind, namespace, selector):
+        wanted = dict(part.split("=", 1) for part in selector.split(","))
+        self.reads.append(("list-" + kind, selector, namespace))
+        return [json.loads(json.dumps(obj)) for key, obj in self.store.items()
+                if len(key) == 3 and key[0] == kind and key[1] == namespace
+                and all((obj["metadata"].get("labels") or {}).get(a) == b for a, b in wanted.items())]
+
+    def kubectl(self, label, *argv, **kwargs):
+        if label == "create-agent":
+            self.kubectl_calls.append((label, argv))
+            manifest = json.loads(kwargs["stdin_bytes"].decode())
+            self.create_calls.append(manifest)
+            created = dict(manifest, metadata=dict(manifest["metadata"], uid="agent-uid", generation=1))
+            self.store[(runner.KIND_AGENT, self.ns, manifest["metadata"]["name"])] = dict(created, status=self.agent_status)
+            return runner.CommandResult(label, list(argv), 0, json.dumps(created), "", 1, ())
+        return super().kubectl(label, *argv, **kwargs)
+
+    def pod(self):
+        return self.store[("pod", self.ns, self.POD)]
+
+    def accept(self):
+        snapshot = self.observe_agent_workload(self.created)
+        self.accept_agent_workload(snapshot)
+        return snapshot
+
+
+class AgentLineageTests(unittest.TestCase):
+    """P1-T9 commit 2: the real ownership chain, hardened placement and generated-Pod identity."""
+
+    def make(self):
+        run = AgentLineageRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_a_healthy_chain_is_accepted_and_recorded_without_a_run_label_on_the_pod(self):
+        run = self.make()
+        snapshot = run.accept()
+        self.assertNotIn(runner.RUN_LABEL, run.pod()["metadata"]["labels"])
+        self.assertEqual(snapshot["pod"]["ip"], run.POD_IP)
+        self.assertEqual([snapshot[k]["uid"] for k in ("agent", "serviceaccount", "service", "deployment", "replicaset", "pod")],
+                         ["agent-uid", "sa-uid", "svc-uid", "dep-uid", "rs-uid", "agent-pod-uid"])
+        self.assertEqual(snapshot["pod"]["runtime_image_ids"], ["sha256:" + "9" * 64])
+        self.assertTrue(run.agent_verified)
+        self.assertEqual(run.pods["agent"]["port"], 8080)
+        self.assertTrue(run.pods["agent"]["generated"])
+        with open(os.path.join(run.evidence, "agent-inventory.json"), encoding="utf-8") as stream:
+            self.assertEqual(json.load(stream)["replicaset"]["uid"], "rs-uid")
+        # The generated Pod never enters the direct-delete fixture list.
+        self.assertNotIn("agent-pod-uid", [f["uid"] for f in run.fixtures])
+
+    def test_created_identity_still_demands_the_run_label_so_the_manual_path_is_not_weakened(self):
+        run = self.make()
+        with self.assertRaises(runner.RunError):
+            runner.require_created_identity(run.pod(), "Pod", run.POD, "agent-pod-uid", run.run_id)
+
+    def test_create_agent_uses_create_with_the_fixture_settings_and_waits_for_the_ready_chain(self):
+        run = self.make()
+        run.store.pop((runner.KIND_AGENT, run.ns, run.AGENT))   # the Agent does not exist until CREATE
+        run.create_agent(dict(run.TENANT, namespace=run.ns))
+        manifest = run.create_calls[0]
+        self.assertEqual(run.kubectl_calls[0][1][0], "create")
+        self.assertNotIn("apply", [a for c in run.kubectl_calls for a in c[1][:1]])
+        spec = manifest["spec"]
+        self.assertEqual((spec["replicas"], spec["model"], spec["tools"], spec["sandboxClass"]), (1, "mock-large", [], "hardened"))
+        self.assertEqual(spec["budget"], {"tokensPerDay": 1000, "requestsPerMinute": 10})
+        self.assertEqual(spec["resources"], {"requests": {"cpu": "10m", "memory": "16Mi"}, "limits": {"cpu": "100m", "memory": "64Mi"}})
+        self.assertEqual(spec["image"], run.workload_image)
+        self.assertNotIn("command", spec)
+        self.assertNotIn("args", spec)
+        self.assertEqual(manifest["metadata"]["labels"], {runner.RUN_LABEL: run.run_id})
+        self.assertTrue(run.agent_verified)
+        # The fixture values are valid for the CRD and fit the Tenant budget and quota the harness creates.
+        with open(os.path.join(REPO, "config/crd/bases/agentplane.io_agents.yaml"), encoding="utf-8") as stream:
+            crd = stream.read()
+        for field in ("budget", "image", "model", "resources"):
+            self.assertIn(field, spec)
+        self.assertIn("- hardened", crd)
+        self.assertRegex(crd, r"required:\n\s+- requestsPerMinute\n\s+- tokensPerDay")
+        self.assertLessEqual(spec["budget"]["tokensPerDay"], 10000)
+        self.assertLessEqual(spec["budget"]["requestsPerMinute"], 60)
+
+    def test_an_agent_that_never_becomes_ready_times_out_and_is_not_accepted(self):
+        run = self.make()
+        run.store[(runner.KIND_AGENT, run.ns, run.AGENT)]["status"]["conditions"][1]["status"] = "False"
+        with self.assertRaisesRegex(runner.RunError, "timed out waiting for Agent"):
+            run.wait_until("Agent workload ready", lambda: run.observe_agent_workload(run.created), timeout=runner.AGENT_WAIT_SECONDS)
+        self.assertFalse(run.agent_verified)
+        self.assertGreaterEqual(run.clock.t, runner.AGENT_WAIT_SECONDS)
+
+    # name, mutation, exception type
+    def refusals(self):
+        L = None
+
+        def pod(run):
+            return run.pod()
+
+        def agent_status(run, fn):
+            fn(run.store[(runner.KIND_AGENT, run.ns, run.AGENT)])
+
+        return [
+            ("unrelated Running Pod carrying the labels", lambda r: r.put("pod", "stranger", metadata={
+                "name": "stranger", "namespace": r.ns, "uid": "other", "labels": r.labels()}, spec={}, status={}), runner.IdentityMismatch),
+            ("matching name alone (no labels, no owner)", lambda r: (r.pod()["metadata"].update(labels={}, ownerReferences=[])), runner.RunError),
+            ("Pod controlled by a different ReplicaSet", lambda r: r.pod()["metadata"].update(
+                ownerReferences=r.own_ref("ReplicaSet", "other-rs", "other-rs-uid")), runner.IdentityMismatch),
+            ("Pod with no controller owner at all", lambda r: r.pod()["metadata"].update(ownerReferences=[]), runner.IdentityMismatch),
+            ("ReplicaSet not owned by the Deployment", lambda r: r.store[("replicaset", r.ns, r.RS)]["metadata"].update(
+                ownerReferences=r.own_ref("Deployment", r.AGENT, "other-dep")), runner.RunError),
+            ("Deployment owned by another Agent", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(
+                ownerReferences=r.own_ref("Agent", r.AGENT, "other-agent")), runner.IdentityMismatch),
+            ("Service owned by another Agent", lambda r: r.store[("service", r.ns, r.AGENT)]["metadata"].update(
+                ownerReferences=r.own_ref("Agent", r.AGENT, "other-agent")), runner.IdentityMismatch),
+            ("ServiceAccount not owned by the Agent", lambda r: r.store[("serviceaccount", r.ns, r.AGENT)]["metadata"].update(
+                ownerReferences=[]), runner.IdentityMismatch),
+            ("ServiceAccount token automount on", lambda r: r.store[("serviceaccount", r.ns, r.AGENT)].update(
+                automountServiceAccountToken=True), runner.IdentityMismatch),
+            ("Service on the wrong port", lambda r: r.store[("service", r.ns, r.AGENT)]["spec"]["ports"][0].update(port=18081), runner.IdentityMismatch),
+            ("Pod without a UID", lambda r: r.pod()["metadata"].update(uid=""), runner.IdentityMismatch),
+            ("Agent with a different UID", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["metadata"].update(uid="other"), runner.IdentityMismatch),
+            ("stale Agent condition generation", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["metadata"].update(generation=2), runner.RunError),
+            ("Agent Ready False", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["status"]["conditions"][1].update(status="False"), runner.RunError),
+            ("stale Deployment generation", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(generation=2), runner.RunError),
+            ("Deployment desired spec alone (no available replica)", lambda r: r.store[("deployment", r.ns, r.AGENT)]["status"].update(availableReplicas=0), runner.RunError),
+            ("two active ReplicaSets", lambda r: r.put("replicaset", "second", metadata={
+                "name": "second", "namespace": r.ns, "uid": "rs2", "labels": r.labels(),
+                "ownerReferences": r.own_ref("Deployment", r.AGENT, "dep-uid")}, spec={"replicas": 1}), runner.RunError),
+            ("Pod on the wrong node", lambda r: r.pod()["spec"].update(nodeName="system-worker"), runner.IdentityMismatch),
+            ("Pod not yet scheduled", lambda r: r.pod()["spec"].pop("nodeName"), runner.RunError),
+            ("Pod Running but not Ready", lambda r: r.pod()["status"].update(conditions=[{"type": "Ready", "status": "False"}]), runner.RunError),
+            ("Pod without an IP", lambda r: r.pod()["status"].pop("podIP"), runner.RunError),
+            ("container without a runtime imageID", lambda r: r.pod()["status"]["containerStatuses"][0].update(imageID=""), runner.RunError),
+            ("container not running", lambda r: r.pod()["status"]["containerStatuses"][0].update(state={"waiting": {}}), runner.RunError),
+            ("privileged container", lambda r: r.pod()["spec"]["containers"][0]["securityContext"].update(privileged=True), runner.IdentityMismatch),
+            ("writable root filesystem", lambda r: r.pod()["spec"]["containers"][0]["securityContext"].update(readOnlyRootFilesystem=False), runner.IdentityMismatch),
+            ("capabilities not dropped", lambda r: r.pod()["spec"]["containers"][0]["securityContext"].pop("capabilities"), runner.IdentityMismatch),
+            ("privilege escalation allowed", lambda r: r.pod()["spec"]["containers"][0]["securityContext"].update(allowPrivilegeEscalation=True), runner.IdentityMismatch),
+            ("container allowed to run as root", lambda r: r.pod()["spec"]["containers"][0]["securityContext"].update(runAsNonRoot=False), runner.IdentityMismatch),
+            ("no seccomp profile", lambda r: r.pod()["spec"]["containers"][0]["securityContext"].pop("seccompProfile"), runner.IdentityMismatch),
+            ("pod token automount on", lambda r: r.pod()["spec"].update(automountServiceAccountToken=True), runner.IdentityMismatch),
+            ("projected API token volume", lambda r: r.pod()["spec"].update(volumes=[{"name": "kube-api-access-x", "projected": {}}]), runner.IdentityMismatch),
+            ("hostPath volume", lambda r: r.pod()["spec"].update(volumes=[{"name": "h", "hostPath": {"path": "/"}}]), runner.IdentityMismatch),
+            ("host network", lambda r: r.pod()["spec"].update(hostNetwork=True), runner.IdentityMismatch),
+            ("not on the tenant pool selector", lambda r: r.pod()["spec"].update(nodeSelector={}), runner.IdentityMismatch),
+            ("command overridden", lambda r: r.pod()["spec"]["containers"][0].update(command=["/bin/sh"]), runner.IdentityMismatch),
+            ("a different image", lambda r: r.pod()["spec"]["containers"][0].update(image="agentplane/other:1"), runner.IdentityMismatch),
+            ("resources not the fixture's", lambda r: r.pod()["spec"]["containers"][0]["resources"]["limits"].update(cpu="2"), runner.IdentityMismatch),
+        ]
+
+    def test_every_chain_defect_is_refused_before_any_workload_is_accepted(self):
+        for name, mutate, error in self.refusals():
+            with self.subTest(name):
+                run = self.make()
+                mutate(run)
+                with self.assertRaises(error):
+                    run.observe_agent_workload(run.created)
+                self.assertFalse(run.agent_verified)
+                self.assertNotIn("agent", run.pods)
+                self.assertEqual(run.execs(), [])
+
+    def test_api_read_failure_and_foreign_namespace_fail_before_any_workload_read_or_exec(self):
+        run = self.make()
+        original_list = run.api_list
+
+        def failing_list(kind, namespace, selector):
+            if kind == "pod":
+                raise runner.RunError("pod list failed")
+            return original_list(kind, namespace, selector)
+        run.api_list = failing_list
+        with self.assertRaisesRegex(runner.RunError, "pod list failed"):
+            run.observe_agent_workload(run.created)
+        self.assertFalse(run.agent_verified)
+        run = self.make()
+        run.accept()
+        original_get = run.api_object
+
+        def failing_get(kind, name, namespace=None, *path):
+            if kind == "pod":
+                raise runner.RunError("pod read failed")
+            return original_get(kind, name, namespace, *path)
+        run.api_object = failing_get
+        with self.assertRaisesRegex(runner.RunError, "pod read failed"):
+            run.exec_probe("agent", "dial", run.pods["control-system"]["ip"], 1, port=18080)
+        self.assertEqual(run.execs(), [])
+        run = self.make()
+        run.replace_namespace(run.ns)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.observe_agent_workload(run.created)
+        self.assertEqual([r for r in run.reads if r[0] not in ("namespace",)], [])
+
+    def test_a_replacement_after_acceptance_is_refused_never_adopted_and_never_exec_d(self):
+        replacements = [
+            ("ready replacement Pod with a new UID and IP", lambda r: (r.pod()["metadata"].update(uid="new-pod-uid"),
+                                                                     r.pod()["status"].update(podIP="10.0.2.77"))),
+            ("same UID but a changed IP", lambda r: r.pod()["status"].update(podIP="10.0.2.88")),
+            ("terminating Pod", lambda r: r.pod()["metadata"].update(deletionTimestamp="2026-12-12T00:00:00Z")),
+            ("Pod moved to another node", lambda r: r.pod()["spec"].update(nodeName="system-worker")),
+            ("Pod no longer controlled by the ReplicaSet", lambda r: r.pod()["metadata"].update(
+                ownerReferences=r.own_ref("ReplicaSet", r.RS, "another-rs"))),
+            ("ReplicaSet replaced", lambda r: r.store[("replicaset", r.ns, r.RS)]["metadata"].update(uid="new-rs-uid")),
+            ("Deployment replaced", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(uid="new-dep-uid")),
+            ("Agent replaced", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["metadata"].update(uid="new-agent-uid")),
+            ("Tenant namespace replaced", lambda r: r.replace_namespace(r.ns)),
+            ("Pod labels no longer match", lambda r: r.pod()["metadata"].update(labels={})),
+        ]
+        for name, mutate in replacements:
+            for role in ("source", "destination"):
+                with self.subTest(name + " as " + role):
+                    run = self.make()
+                    run.accept()
+                    recorded = dict(run.pods["agent"])
+                    mutate(run)
+                    with self.assertRaises(runner.IdentityMismatch):
+                        if role == "source":
+                            run.exec_probe("agent", "dial", run.pods["control-system"]["ip"], 1, port=18080)
+                        else:
+                            run.exec_probe("control-system", "dial", recorded["ip"], 1, port=8080)
+                    self.assertEqual(run.execs(), [])                 # refused before the affected exec
+                    self.assertEqual(run.pods["agent"], recorded)      # nothing silently re-recorded
+
+    def test_ports_are_explicit_at_the_exec_and_health_boundary(self):
+        run = self.make()
+        run.accept()
+        run.exec_probe("control-system", "dial", run.POD_IP, 1, port=8080)
+        run.exec_probe("control-system", "dial", run.pods["a-system"]["ip"], 1)
+        run.exec_probe("control-system", "dns", "10.96.0.10:53", 1)
+        dial_agent, dial_default, dns = [c[1] for c in run.execs()]
+        self.assertEqual(dial_agent[dial_agent.index("--port") + 1], "8080")
+        self.assertEqual(dial_default[dial_default.index("--port") + 1], "18080")
+        self.assertNotIn("--port", dns)
+        self.assertEqual(list(dns[-4:]), ["--address", "10.96.0.10:53", "--timeout", "2s"])
+        run.kubectl_calls.clear()
+        run.health_check_listeners()
+        ports = {}
+        for label, argv in run.execs():
+            ports[argv[3]] = argv[argv.index("--port") + 1]
+            self.assertEqual(argv[argv.index("--address") + 1], "127.0.0.1")
+        self.assertEqual(ports[run.POD], "8080")
+        self.assertEqual({v for k, v in ports.items() if k != run.POD}, {"18080"})
+        self.assertEqual(len(ports), 5)
+
+    def test_trial_evidence_records_the_actual_port_and_mode_only_in_the_new_mode(self):
+        for phase1 in (True, False):
+            run = self.make()
+            run.phase1 = phase1
+            run.accept() if phase1 else None
+            if not phase1:
+                run.pods["agent"] = {"name": run.POD, "namespace": run.ns, "uid": "x", "ip": "10.0.9.9", "node": "n", "tenant": None}
+            run.kubectl_calls.clear()
+            run.probe_trial = runner.NetworkPolicyRun.probe_trial.__get__(run)
+            run.exec_probe = lambda src, mode, *a, **k: runner.CommandResult(
+                "p", [], 1, "", "netpol-probe: %s_CONNECT_FAILED: x\n" % ("DNS" if mode == "dns" else "DIAL"), 1, ())
+            record = run.probe_trial("t", "control-system", "dial", "10.0.2.9", "deny", port=8080)
+            self.assertEqual(("port" in record, "mode" in record), (phase1, phase1))
+            if phase1:
+                self.assertEqual((record["port"], record["mode"]), (8080, "dial"))
+            record = run.probe_trial("d", "a-system", "dns", "10.96.0.10:53", "deny")
+            if phase1:
+                self.assertEqual((record["port"], record["mode"]), (53, "dns"))
+
+
+class FixtureOrderRun(runner.NetworkPolicyRun):
+    def __init__(self, phase1):
+        super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER] + (["--phase1-exit"] if phase1 else [])),
+                         io.StringIO(), io.StringIO())
+        self.order = []
+        self.pods = {k: {"node": n} for k, n in (("control-system", "s"), ("control-tenant", "t"), ("a-system", "s"), ("a-tenant", "t"))}
+
+    def create_tenant(self, suffix):
+        self.order.append("tenant-" + suffix)
+        return {"name": suffix, "uid": "u", "namespace": suffix}
+
+    def create_control_namespace(self):
+        self.order.append("control-namespace")
+
+    def create_pod(self, key, namespace, pool, tenant=None):
+        self.order.append("pod-" + key)
+
+    def create_agent(self, tenant):
+        self.order.append("agent")
+
+    def save_json(self, name, value):
+        pass
+
+
+class AgentCreationOrderTests(unittest.TestCase):
+    def test_the_agent_is_created_only_in_the_new_mode_and_after_all_other_fixtures(self):
+        default = FixtureOrderRun(False)
+        default.create_fixtures()
+        self.assertNotIn("agent", default.order)
+        optin = FixtureOrderRun(True)
+        optin.create_fixtures()
+        self.assertEqual(optin.order[-1], "agent")
+        self.assertEqual(optin.order.count("agent"), 1)
+        self.assertEqual(optin.order[:-1], default.order)
+
+
 if __name__ == "__main__":
     unittest.main()

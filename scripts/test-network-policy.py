@@ -34,6 +34,15 @@ DEFAULT_PROBE_DOCKERFILE = "deploy/kind/netpol/Dockerfile"
 PHASE1_AGENT_DOCKERFILE = "deploy/kind/netpol/phase1-agent.Dockerfile"
 PHASE1_AGENT_PORT = 8080
 MANUAL_PROBE_PORT = 18080
+LABEL_AGENT = "agentplane.io/agent"
+LABEL_AGENT_UID = "agentplane.io/agent-uid"
+KIND_AGENT = "agents.agentplane.io"
+AGENT_API_VERSION = "agentplane.io/v1alpha1"
+# Fixture settings for the synthetic Agent (not measured results).
+AGENT_RESOURCES = {"requests": {"cpu": "10m", "memory": "16Mi"}, "limits": {"cpu": "100m", "memory": "64Mi"}}
+AGENT_BUDGET = {"tokensPerDay": 1000, "requestsPerMinute": 10}
+AGENT_MODEL = "mock-large"
+AGENT_WAIT_SECONDS = 180
 POD_CIDR = "10.244.0.0/16"
 CHART_VERSION = "1.20.5"
 CHART_DIGEST = "sha256:873a782bf1064b08fbb05f64c4ed50fcb66d6f05f981f817bddd91f038b69935"
@@ -273,6 +282,90 @@ def runtime_image_ids(pod, pinned_image, what):
     return ids
 
 
+def agent_label_set(tenant, agent_name, agent_uid):
+    """The four labels the Agent controller puts on every child and every generated Pod."""
+    return {LABEL_TENANT: tenant["name"], LABEL_TENANT_UID: tenant["uid"],
+            LABEL_AGENT: agent_name, LABEL_AGENT_UID: agent_uid}
+
+
+def label_selector(labels):
+    return ",".join("%s=%s" % (key, labels[key]) for key in sorted(labels))
+
+
+def require_identity(obj, what, name, uid, namespace=None):
+    """The object is the recorded one: it has a UID (equal to the recorded one when given), the expected
+    name and namespace, and is not terminating. A different UID is a replacement and is never adopted."""
+    meta = (obj or {}).get("metadata") or {}
+    if not meta.get("uid"):
+        raise IdentityMismatch("%s has no UID" % what)
+    if uid is not None and meta["uid"] != uid:
+        raise IdentityMismatch("%s was replaced: UID %r differs from the recorded %r" % (what, meta["uid"], uid))
+    if name is not None and meta.get("name") != name:
+        raise IdentityMismatch("%s has name %r, expected %r" % (what, meta.get("name"), name))
+    if namespace is not None and meta.get("namespace") not in (None, namespace):
+        raise IdentityMismatch("%s is in namespace %r, expected %r" % (what, meta.get("namespace"), namespace))
+    if meta.get("deletionTimestamp"):
+        raise IdentityMismatch("%s is terminating" % what)
+
+
+def controller_ref(obj, what):
+    refs = (obj.get("metadata") or {}).get("ownerReferences") or []
+    controllers = [ref for ref in refs if ref.get("controller") is True]
+    if len(controllers) != 1:
+        raise IdentityMismatch("%s has %d controller owner references, expected exactly one" % (what, len(controllers)))
+    return controllers[0]
+
+
+def require_controller_owner(obj, what, kind, name, uid):
+    """One controller ownerReference naming the expected kind, name and UID (a matching name alone is not ownership)."""
+    ref = controller_ref(obj, what)
+    if not uid or ref.get("kind") != kind or ref.get("uid") != uid or (name is not None and ref.get("name") != name):
+        raise IdentityMismatch("%s is not controlled by %s %s (%s)" % (what, kind, name, uid))
+
+
+def require_labels(obj, what, expected):
+    labels = (obj.get("metadata") or {}).get("labels") or {}
+    for key, value in expected.items():
+        if labels.get(key) != value:
+            raise IdentityMismatch("%s lacks label %s=%s" % (what, key, value))
+
+
+def verify_workload_pod_spec(pod, agent_name, image, resources=None):
+    """The generated Pod keeps the ADR-009 contract: hardened, token-less, tenant-pool, image entrypoint, exact resources."""
+    resources = AGENT_RESOURCES if resources is None else resources
+    spec = pod.get("spec") or {}
+    for flag in ("hostNetwork", "hostPID", "hostIPC"):
+        if spec.get(flag):
+            raise IdentityMismatch("workload Pod sets %s" % flag)
+    if spec.get("serviceAccountName") != agent_name or spec.get("automountServiceAccountToken") is not False:
+        raise IdentityMismatch("workload Pod does not use its own token-less ServiceAccount")
+    for volume in spec.get("volumes") or []:
+        if "hostPath" in volume or str(volume.get("name", "")).startswith("kube-api-access"):
+            raise IdentityMismatch("workload Pod mounts a host path or an API token")
+    pod_context = spec.get("securityContext") or {}
+    if pod_context.get("runAsNonRoot") is not True or (pod_context.get("seccompProfile") or {}).get("type") != "RuntimeDefault":
+        raise IdentityMismatch("workload Pod security context is not the hardened baseline")
+    if (spec.get("nodeSelector") or {}).get("agentplane.io/pool") != "tenant":
+        raise IdentityMismatch("workload Pod does not select the tenant pool")
+    containers = spec.get("containers") or []
+    if len(containers) != 1:
+        raise IdentityMismatch("workload Pod must have exactly one container")
+    container = containers[0]
+    if container.get("image") != image:
+        raise IdentityMismatch("workload Pod image is not the run's Agent image")
+    if container.get("command") or container.get("args"):
+        raise IdentityMismatch("workload Pod command/args must stay unset (the image entrypoint runs)")
+    context = container.get("securityContext") or {}
+    if (context.get("runAsNonRoot") is not True or context.get("readOnlyRootFilesystem") is not True
+            or context.get("allowPrivilegeEscalation") is not False or context.get("privileged")
+            or (context.get("capabilities") or {}).get("drop") != ["ALL"]
+            or (context.get("seccompProfile") or {}).get("type") != "RuntimeDefault"):
+        raise IdentityMismatch("workload container security context is not the hardened baseline")
+    declared = container.get("resources") or {}
+    if {key: declared.get(key) for key in ("requests", "limits")} != resources or set(declared) - {"requests", "limits"}:
+        raise IdentityMismatch("workload container resources differ from the Agent fixture")
+
+
 def cilium_install_set_args():
     """The plan's pinned Cilium --set arguments. The chart renders image@<digest>, so the digest values
     must keep their "sha256:" prefix (a bare hex digest renders an invalid image reference)."""
@@ -355,6 +448,9 @@ class NetworkPolicyRun:
     task = "P1-T8"
     workload_image = None
     workload_image_id = None
+    agent = None            # accepted snapshot of the Agent, its children and its generated Pod
+    agent_created = None
+    agent_verified = False
 
     def __init__(self, args, out, err, tool_overrides=None, mono=time.monotonic, sleep=time.sleep):
         if args.cluster != AUTHORIZED_CLUSTER:
@@ -820,6 +916,14 @@ class NetworkPolicyRun:
         args.extend(path)
         return self.json_command("read-%s-%s" % (kind, name), *args)
 
+    def api_list(self, kind, namespace, selector):
+        """Uncached label-selected list of one kind in one namespace."""
+        doc = self.json_command("list-%s" % kind, "get", kind, "-n", namespace, "-l", selector, "-o", "json")
+        items = doc.get("items")
+        if not isinstance(items, list):
+            raise RunError("list of %s did not return an items array" % kind)
+        return items
+
     def create_tenant(self, suffix):
         name = "p1t8-%s-%s" % (self.run_id, suffix)
         obj = {"apiVersion": "agentplane.io/v1alpha1", "kind": "Tenant",
@@ -912,6 +1016,9 @@ class NetworkPolicyRun:
     def require_pod_identity(self, key):
         """Re-read a recorded Pod (and its namespace) immediately before it is used; never trust a replacement."""
         recorded = self.pods[key]
+        if recorded.get("generated"):
+            self.require_generated_pod_identity(recorded)
+            return
         self.require_namespace(recorded["namespace"])
         current = self.api_object("pod", recorded["name"], recorded["namespace"])
         require_created_identity(current, "Pod", recorded["name"], recorded["uid"], self.run_id)
@@ -968,10 +1075,190 @@ class NetworkPolicyRun:
             raise RunError("control probes did not land on distinct workers")
         if self.pods["a-system"]["node"] == self.pods["a-tenant"]["node"]:
             raise RunError("same-Tenant probes did not land on distinct workers")
+        if self.phase1:
+            self.create_agent(tenant_a)
         self.save_json("fixtures.json", {"objects": self.fixtures, "pods": self.pods,
                     "tenants": self.tenant_records, "control_namespace": self.control_namespace})
 
-    def exec_probe(self, source_key, mode, target, attempt, allowed=(0, 1)):
+    # ---- P1-T9: the Agent whose controller-created Pod is the workload under test ----
+
+    def agent_manifest(self, tenant):
+        return {"apiVersion": AGENT_API_VERSION, "kind": "Agent",
+                "metadata": {"name": "p1t9-%s-agent" % self.run_id, "namespace": tenant["namespace"],
+                             "labels": {RUN_LABEL: self.run_id}},
+                "spec": {"image": self.workload_image, "replicas": 1, "model": AGENT_MODEL, "tools": [],
+                         "budget": dict(AGENT_BUDGET), "resources": json.loads(json.dumps(AGENT_RESOURCES)),
+                         "sandboxClass": "hardened"}}
+
+    def create_agent(self, tenant):
+        """CREATE (never apply) the Agent, then require the real ownership chain and a ready generated Pod."""
+        if not self.workload_image:
+            raise RunError("the Agent workload image was not built for this run")
+        manifest = self.agent_manifest(tenant)
+        result = self.kubectl("create-agent", "create", "-f", "-", "-o", "json",
+                              stdin_bytes=json.dumps(manifest, separators=(",", ":")).encode())
+        created = json.loads(result.stdout)
+        meta = created.get("metadata") or {}
+        name = manifest["metadata"]["name"]
+        if (not meta.get("uid") or meta.get("name") != name or meta.get("namespace") != tenant["namespace"]
+                or (meta.get("labels") or {}).get(RUN_LABEL) != self.run_id):
+            raise RunError("created Agent lacks its recorded UID, name, namespace or run label")
+        self.agent_created = {"name": name, "namespace": tenant["namespace"], "uid": meta["uid"],
+                              "tenant": {"name": tenant["name"], "uid": tenant["uid"]}}
+        snapshot = self.wait_until("Agent %s workload ready" % name,
+                                   lambda: self.observe_agent_workload(self.agent_created), timeout=AGENT_WAIT_SECONDS)
+        self.accept_agent_workload(snapshot)
+
+    def observe_agent_workload(self, created, expect=None):
+        """One uncached observation of the Agent, its children and its generated Pod.
+
+        Not-yet-true states raise RunError (the caller may poll); structural violations (a replaced or foreign
+        object, a wrong owner chain, wrong node, weakened hardening) raise IdentityMismatch immediately. With
+        `expect` (an accepted snapshot) any replacement, including of the Pod, is refused rather than adopted."""
+        ns, name, uid, tenant = created["namespace"], created["name"], created["uid"], created["tenant"]
+        labels = agent_label_set(tenant, name, uid)
+        self.require_namespace(ns)
+        agent = self.api_object(KIND_AGENT, name, ns)
+        require_identity(agent, "Agent", name, uid, ns)
+        require_labels(agent, "Agent", {RUN_LABEL: self.run_id})
+        generation = agent["metadata"].get("generation")
+        status = agent.get("status") or {}
+        conditions = {c.get("type"): c for c in status.get("conditions") or []}
+        for kind in ("Reconciled", "Ready"):
+            condition = conditions.get(kind)
+            if not condition or condition.get("status") != "True" or condition.get("observedGeneration") != generation:
+                raise RunError("Agent condition %s is not True at generation %s" % (kind, generation))
+        if status.get("observedGeneration") != generation:
+            raise RunError("Agent status has not observed generation %s" % generation)
+
+        account = self.api_object("serviceaccount", name, ns)
+        require_identity(account, "ServiceAccount", name, None, ns)
+        require_controller_owner(account, "ServiceAccount", "Agent", name, uid)
+        require_labels(account, "ServiceAccount", labels)
+        if account.get("automountServiceAccountToken") is not False:
+            raise IdentityMismatch("the Agent ServiceAccount does not disable token automount")
+
+        service = self.api_object("service", name, ns)
+        require_identity(service, "Service", name, None, ns)
+        require_controller_owner(service, "Service", "Agent", name, uid)
+        require_labels(service, "Service", labels)
+        ports = [{k: p.get(k) for k in ("name", "port", "protocol", "targetPort")} for p in (service.get("spec") or {}).get("ports") or []]
+        if ports != [{"name": "http", "port": PHASE1_AGENT_PORT, "protocol": "TCP", "targetPort": PHASE1_AGENT_PORT}] \
+                or (service.get("spec") or {}).get("selector") != labels:
+            raise IdentityMismatch("the Agent Service does not have its managed port and selector")
+
+        deployment = self.api_object("deployment", name, ns)
+        require_identity(deployment, "Deployment", name, None, ns)
+        require_controller_owner(deployment, "Deployment", "Agent", name, uid)
+        require_labels(deployment, "Deployment", labels)
+        dspec, dstatus = deployment.get("spec") or {}, deployment.get("status") or {}
+        if dspec.get("replicas") != 1 or (dspec.get("selector") or {}).get("matchLabels") != labels:
+            raise IdentityMismatch("the Agent Deployment does not request exactly one replica with the exact selector")
+        if dstatus.get("observedGeneration") != deployment["metadata"].get("generation"):
+            raise RunError("Deployment has not observed generation %s" % deployment["metadata"].get("generation"))
+        for field in ("replicas", "updatedReplicas", "availableReplicas", "readyReplicas"):
+            if dstatus.get(field) != 1:
+                raise RunError("Deployment %s is %r, expected 1" % (field, dstatus.get(field)))
+        deployment_uid = deployment["metadata"]["uid"]
+
+        selector = label_selector(labels)
+        owned_sets = []
+        for item in self.api_list("replicaset", ns, selector):
+            ref = next((r for r in (item.get("metadata") or {}).get("ownerReferences") or [] if r.get("controller") is True), None)
+            if ref and ref.get("uid") == deployment_uid and ref.get("kind") == "Deployment":
+                owned_sets.append(item)
+        active = [item for item in owned_sets if (item.get("spec") or {}).get("replicas") == 1
+                  and not (item.get("metadata") or {}).get("deletionTimestamp")]
+        if len(active) != 1:
+            raise RunError("expected exactly one active ReplicaSet of the Deployment, saw %d" % len(active))
+        replicaset = active[0]
+        require_identity(replicaset, "ReplicaSet", None, expect["replicaset"]["uid"] if expect else None, ns)
+        require_controller_owner(replicaset, "ReplicaSet", "Deployment", name, deployment_uid)
+        require_labels(replicaset, "ReplicaSet", labels)
+        replicaset_uid = replicaset["metadata"]["uid"]
+        other_sets = {item["metadata"]["uid"] for item in owned_sets if item is not replicaset}
+
+        pods = []
+        for item in self.api_list("pod", ns, selector):
+            if (item.get("metadata") or {}).get("deletionTimestamp"):
+                continue
+            ref = controller_ref(item, "a Pod carrying the Agent labels")
+            if ref.get("kind") == "ReplicaSet" and ref.get("uid") in other_sets:
+                raise RunError("a rollout is still replacing the Agent Pod")
+            if ref.get("kind") != "ReplicaSet" or ref.get("uid") != replicaset_uid:
+                raise IdentityMismatch("a Pod carrying the Agent labels is not controlled by the accepted ReplicaSet")
+            pods.append(item)
+        if len(pods) != 1:
+            raise RunError("expected exactly one generated Pod, saw %d" % len(pods))
+        pod = pods[0]
+        require_identity(pod, "generated Pod", None, expect["pod"]["uid"] if expect else None, ns)
+        require_labels(pod, "generated Pod", labels)
+        node = (pod.get("spec") or {}).get("nodeName")
+        if not node:
+            raise RunError("the generated Pod is not scheduled yet")
+        if node != self.node_pools["tenant"] or (expect and node != expect["pod"]["node"]):
+            raise IdentityMismatch("the generated Pod is not on the tenant worker")
+        verify_workload_pod_spec(pod, name, self.workload_image)
+        pod_status = pod.get("status") or {}
+        if pod_status.get("phase") != "Running" or not any(
+                c.get("type") == "Ready" and c.get("status") == "True" for c in pod_status.get("conditions") or []):
+            raise RunError("the generated Pod is not Running and Ready")
+        ip = pod_status.get("podIP")
+        if not ip:
+            raise RunError("the generated Pod has no IP yet")
+        if expect and ip != expect["pod"]["ip"]:
+            raise IdentityMismatch("the generated Pod's IP changed from the recorded %s" % expect["pod"]["ip"])
+        image_ids = runtime_image_ids(pod, self.workload_image, "Agent workload")
+        return {"created": dict(created),
+                "agent": {"name": name, "namespace": ns, "uid": uid, "generation": generation},
+                "serviceaccount": {"name": name, "uid": account["metadata"]["uid"]},
+                "service": {"name": name, "uid": service["metadata"]["uid"],
+                            "resource_version": service["metadata"].get("resourceVersion"),
+                            "cluster_ip": (service.get("spec") or {}).get("clusterIP")},
+                "deployment": {"name": name, "uid": deployment_uid, "generation": deployment["metadata"].get("generation")},
+                "replicaset": {"name": replicaset["metadata"]["name"], "uid": replicaset_uid},
+                "pod": {"name": pod["metadata"]["name"], "uid": pod["metadata"]["uid"], "ip": ip, "node": node,
+                        "image": self.workload_image, "runtime_image_ids": image_ids}}
+
+    def accept_agent_workload(self, snapshot):
+        self.agent = snapshot
+        pod = snapshot["pod"]
+        # The generated Pod is a separate kind of fixture: it never carries this run's label, is never a direct
+        # cleanup request, and is re-proved from the recorded lineage before every use.
+        self.pods["agent"] = {"name": pod["name"], "namespace": snapshot["agent"]["namespace"], "uid": pod["uid"],
+                              "ip": pod["ip"], "node": pod["node"], "tenant": snapshot["created"]["tenant"],
+                              "generated": True, "port": PHASE1_AGENT_PORT}
+        self.save_json("agent-inventory.json", snapshot)
+        self.agent_verified = True
+
+    def require_generated_pod_identity(self, recorded):
+        """Re-read the namespace and the whole recorded lineage before the generated Pod is used as a source or
+        destination. A replacement (even a Ready one) is refused; nothing is adopted or silently re-recorded."""
+        if self.agent is None:
+            raise IdentityMismatch("no accepted Agent workload is recorded")
+        snapshot, ns = self.agent, self.agent["agent"]["namespace"]
+        name, uid = snapshot["agent"]["name"], snapshot["agent"]["uid"]
+        labels = agent_label_set(snapshot["created"]["tenant"], name, uid)
+        self.require_namespace(ns)
+        agent = self.api_object(KIND_AGENT, name, ns)
+        require_identity(agent, "Agent", name, uid, ns)
+        require_labels(agent, "Agent", {RUN_LABEL: self.run_id})
+        deployment = self.api_object("deployment", name, ns)
+        require_identity(deployment, "Deployment", name, snapshot["deployment"]["uid"], ns)
+        require_controller_owner(deployment, "Deployment", "Agent", name, uid)
+        replicaset = self.api_object("replicaset", snapshot["replicaset"]["name"], ns)
+        require_identity(replicaset, "ReplicaSet", snapshot["replicaset"]["name"], snapshot["replicaset"]["uid"], ns)
+        require_controller_owner(replicaset, "ReplicaSet", "Deployment", name, snapshot["deployment"]["uid"])
+        pod = self.api_object("pod", recorded["name"], ns)
+        require_identity(pod, "generated Pod", recorded["name"], recorded["uid"], ns)
+        require_controller_owner(pod, "generated Pod", "ReplicaSet", snapshot["replicaset"]["name"], snapshot["replicaset"]["uid"])
+        require_labels(pod, "generated Pod", labels)
+        if (pod.get("status") or {}).get("podIP") != recorded["ip"]:
+            raise IdentityMismatch("the generated Pod no longer has its recorded IP")
+        if (pod.get("spec") or {}).get("nodeName") != recorded["node"]:
+            raise IdentityMismatch("the generated Pod moved from its recorded node")
+
+    def exec_probe(self, source_key, mode, target, attempt, allowed=(0, 1), port=MANUAL_PROBE_PORT):
         # The source, and any recorded Pod whose IP is the target, must still be the Pods this run created.
         host = target.rsplit(":", 1)[0] if mode == "dns" else target
         for key in [source_key] + [k for k, p in self.pods.items() if k != source_key and p.get("ip") == host]:
@@ -979,7 +1266,7 @@ class NetworkPolicyRun:
         pod = self.pods[source_key]
         cmd = ["exec", "-n", pod["namespace"], pod["name"], "--", "/netpol-probe"]
         if mode == "dial":
-            cmd.extend(["dial", "--address", target, "--port", "18080", "--timeout", "2s"])
+            cmd.extend(["dial", "--address", target, "--port", str(port), "--timeout", "2s"])
         elif mode == "dns":
             cmd.extend(["dns", "--address", target, "--timeout", "2s"])
         else:
@@ -992,7 +1279,8 @@ class NetworkPolicyRun:
         for key, pod in self.pods.items():
             self.require_pod_identity(key)
             result = self.kubectl("listener-health-" + key, "exec", "-n", pod["namespace"], pod["name"], "--",
-                                  "/netpol-probe", "dial", "--address", "127.0.0.1", "--port", "18080", "--timeout", "2s",
+                                  "/netpol-probe", "dial", "--address", "127.0.0.1", "--port",
+                                  str(pod.get("port", MANUAL_PROBE_PORT)), "--timeout", "2s",
                                   timeout=5.0)
             if result.code != 0 or "TCP_OK" not in result.stdout:
                 raise RunError("listener health failed for %s" % key)
@@ -1020,7 +1308,7 @@ class NetworkPolicyRun:
         return dns_ip
 
     def probe_trial(self, name, source, mode, target, expected, listener_healthy=True,
-                    positives_passed=True, phase="acceptance-matrix"):
+                    positives_passed=True, phase="acceptance-matrix", port=MANUAL_PROBE_PORT):
         started = time.monotonic_ns()
         attempts = []
         deadline = self.mono() + 15.0
@@ -1031,7 +1319,7 @@ class NetworkPolicyRun:
                 failure = "15-second total attempt window expired"
                 break
             try:
-                result = self.exec_probe(source, mode, target, attempt)
+                result = self.exec_probe(source, mode, target, attempt, port=port)
             except Exception as exc:
                 attempts.append({"attempt": attempt, "exit": None, "error": "%s: %s" % (type(exc).__name__, exc)})
                 failure = "probe command failed: %s: %s" % (type(exc).__name__, exc)
@@ -1057,6 +1345,10 @@ class NetworkPolicyRun:
                   "expected": expected, "result": result_name or "FAIL", "failure": failure,
                   "elapsed_ns": time.monotonic_ns() - started,
                   "attempts": attempts}
+        if self.phase1:
+            # The new mode records the actual destination port and probe mode (DNS is a TCP exchange on 53).
+            record["port"] = 53 if mode == "dns" else port
+            record["mode"] = mode
         self.trials.append(record)
         self.write_jsonl("trials.jsonl", record)
         if result_name is None or (expected == "deny" and attempts[-1]["exit"] == 0):
