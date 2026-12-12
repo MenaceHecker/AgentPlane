@@ -3036,6 +3036,7 @@ def workload_changes():
         ("ServiceAccount token automount enabled", lambda r: r.store[("serviceaccount", r.ns, r.AGENT)].update(automountServiceAccountToken=True)),
         ("Deployment replaced", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(uid="new-dep-uid")),
         ("ReplicaSet replaced", lambda r: r.store[("replicaset", r.ns, r.RS)]["metadata"].update(uid="new-rs-uid")),
+        ("Pod owner reference names another ReplicaSet (kind, apiVersion and UID intact)", lambda r: r.pod()["metadata"]["ownerReferences"][0].update(name="another-replicaset")),
         ("a stray Pod carrying the Agent labels", lambda r: r.put("pod", "stray", metadata={
             "name": "stray", "namespace": r.ns, "uid": "stray-uid", "labels": r.labels()}, spec={}, status={})),
         ("a second active ReplicaSet", lambda r: r.put("replicaset", "second", metadata={
@@ -3266,6 +3267,105 @@ class IndependentCheckPinningTests(unittest.TestCase):
         run.store[("replicaset", run.ns, run.RS)]["metadata"]["ownerReferences"][0]["apiVersion"] = "apps/v1beta2"
         with self.assertRaisesRegex(runner.IdentityMismatch, "different owner kind or API version"):
             run.observe_agent_workload(run.created)
+
+
+class PodOwnerReferenceNameTests(unittest.TestCase):
+    """r2 finding 1: the generated Pod's controller reference must name the accepted ReplicaSet exactly.
+
+    In every case the reference keeps the right kind (ReplicaSet), API version (apps/v1) and UID (the accepted
+    ReplicaSet's), so only the name differs and the missing name check is the only thing that can refuse it."""
+
+    WRONG = "another-replicaset"
+
+    def isolate_name(self, run):
+        ref = run.pod()["metadata"]["ownerReferences"][0]
+        ref["name"] = self.WRONG
+        self.assertEqual((ref["kind"], ref["apiVersion"], ref["uid"], ref["controller"]), ("ReplicaSet", "apps/v1", "rs-uid", True))
+        self.assertNotEqual(ref["name"], run.RS)
+
+    def lineage(self):
+        run = AgentLineageRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_1_initial_observation_refuses_the_wrong_replicaset_name(self):
+        run = self.lineage()
+        self.isolate_name(run)
+        with self.assertRaisesRegex(runner.IdentityMismatch, "not controlled by ReplicaSet %s" % run.RS):
+            run.observe_agent_workload(run.created)
+        self.assertFalse(run.agent_verified)
+        self.assertNotIn("agent", run.pods)                    # nothing was recorded
+        self.assertEqual(run.execs(), [])
+        # the same object with the correct name is accepted (the name is what is being judged)
+        run.pod()["metadata"]["ownerReferences"][0]["name"] = run.RS
+        run.accept()
+
+    def test_1b_the_real_execute_flow_stops_at_acceptance_with_no_exec_or_mutation(self):
+        run = Phase1ScriptedRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        self.isolate_name(run)
+        self.assertNotEqual(run.execute(), 0)
+        report = run.report_json()
+        self.assertIn("not controlled by ReplicaSet", report["failure"])
+        self.assertFalse(report["agent_verified"])
+        self.assertEqual((run.execs(), run.trials), ([], []))
+        self.assertNotIn("sensitivity-delete-policy", run.labels_issued())
+        self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+
+    def test_2_a_name_change_after_acceptance_is_refused_before_a_generated_pod_source_exec(self):
+        run = self.lineage()
+        run.accept()
+        recorded, snapshot = json.loads(json.dumps(run.pods["agent"])), json.loads(json.dumps(run.agent))
+        self.isolate_name(run)
+        with self.assertRaisesRegex(runner.IdentityMismatch, "not controlled by ReplicaSet"):
+            run.exec_probe("agent", "dial", run.pods["control-system"]["ip"], 1, port=18080)
+        self.assertEqual(run.execs(), [])                      # no affected exec
+        self.assertEqual((run.pods["agent"], run.agent), (recorded, snapshot))   # no adoption or re-recording
+
+    def test_3_a_name_change_after_acceptance_is_refused_before_a_generated_pod_destination_exec(self):
+        run = self.lineage()
+        run.accept()
+        recorded, snapshot = json.loads(json.dumps(run.pods["agent"])), json.loads(json.dumps(run.agent))
+        self.isolate_name(run)
+        with self.assertRaisesRegex(runner.IdentityMismatch, "not controlled by ReplicaSet"):
+            run.exec_probe("control-system", "dial", recorded["ip"], 1, port=8080)
+        self.assertEqual(run.execs(), [])
+        self.assertEqual((run.pods["agent"], run.agent), (recorded, snapshot))
+
+    def test_4_a_name_change_at_the_final_lineage_check_leaves_restoration_unproved_and_retains_everything(self):
+        run = Phase1ScriptedRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        captured = {}
+        done = []
+
+        def hook(r, poll):
+            uids = r.policy_uids
+            if uids[min(poll - 1, len(uids) - 1)] is not None and not done:
+                done.append(True)       # after the restoration GET, before the final lineage check
+                captured["pod"], captured["agent"] = json.loads(json.dumps(r.pods["agent"])), json.loads(json.dumps(r.agent))
+                self.isolate_name(r)
+        run.after_poll.append(hook)
+        self.assertNotEqual(run.execute(), 0)
+        report, labels = run.report_json(), run.labels_issued()
+        self.assertIn("not controlled by ReplicaSet", report["failure"])
+        # no restoration confirmation, no adoption or re-recording
+        self.assertEqual((report["sensitivity_policy_deleted"], report["restoration_verified"]), (True, False))
+        self.assertEqual((run.pods["agent"], run.agent), (captured["pod"], captured["agent"]))
+        # fixture and cluster deletion suppressed; evidence and the private workdir retained
+        self.assertFalse(report["cleanup_complete"])
+        self.assertEqual([l for l in labels if l.startswith("cleanup-")], [])
+        self.assertNotIn("delete-authorized-cluster", labels)
+        self.assertNotIn("cluster-inventory-present", labels)
+        self.assertFalse(report["cluster_deleted"])
+        self.assertFalse(run.workdir_removed)
+        self.assertTrue(os.path.exists(os.path.join(run.evidence, "report.json")))
+        # the owned manager collection was still attempted (stopped once for the control, once in the failure path)
+        self.assertGreaterEqual(labels.count("stop-manager"), 2)
+        self.assertEqual(run.manager.state, runner.op.State.REAPED)
+        # no affected exec: nothing was exec'd after the restoration read
+        self.assertEqual([e for e in run.exec_log if e[4].startswith(("trial:", "control-2", "control-3"))], [])
+        self.assertEqual(run.health_rounds.get("agent"), 1)
+        self.assertEqual(run.trials, [])
 
 
 if __name__ == "__main__":
