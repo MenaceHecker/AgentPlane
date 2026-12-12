@@ -219,6 +219,69 @@ default-deny policy, runs positive and negative connectivity controls, and recor
 raw evidence under `agents/runs/P1-T8/`. A failed or ambiguous run retains its
 evidence and cluster for inspection; it does not retry the acceptance matrix.
 
+#### Phase 1 exit acceptance workflow (P1-T9, opt-in)
+
+The same runner has an opt-in mode, `--phase1-exit`, accepted only together with
+the exact `--cluster agentplane-p1-netpol` boundary. Without the flag the P1-T8
+behavior is unchanged (seven acceptance rows plus two restored-baseline checks, no
+Agent). With it, the run adds the evidence the Phase 1 exit gate asks for beyond
+manually created probe Pods:
+
+```bash
+env -u KUBECONFIG python3 -B -I scripts/test-network-policy.py --cluster agentplane-p1-netpol --phase1-exit
+```
+
+**Do not run this without a fresh, explicit owner authorization** for one new
+create/use lifecycle of `agentplane-p1-netpol` and the post-evidence teardown of that
+exact cluster. Authorization for an earlier P1-T8 run, a failed or retained cluster,
+or a reviewed offline plan does not carry over, and deleting a retained cluster for
+another attempt is a separate exact-name decision. The offline tests
+(`make netpol-harness-test`) never start this mode against a cluster.
+
+What the mode does, in order:
+
+1. Builds a second image from
+   [`deploy/kind/netpol/phase1-agent.Dockerfile`](../deploy/kind/netpol/phase1-agent.Dockerfile)
+   (`FROM scratch`, the same static Linux `netpol-probe`, entrypoint
+   `listen --port 8080`) and loads it into kind. It is a **synthetic TCP listener**
+   standing in for an Agent workload: it is not a model client, a gateway test or an
+   inference agent, and nothing in the run is an HTTP, OpenAI or provider call.
+2. CREATEs one Agent in Tenant A (never apply) with fixture settings (replicas 1,
+   model `mock-large`, no tools, 1000 tokens/day, 10 requests/minute, CPU 10m/100m,
+   memory 16Mi/64Mi, hardened sandbox). These are fixture values, not measurements.
+   It then requires the real controller-created chain Agent -> Deployment ->
+   ReplicaSet -> Pod (plus Service and ServiceAccount owned by the Agent), current
+   generations, hardened tenant-worker placement, no token mount and a running
+   container with a runtime `imageID`. The generated Pod does not carry the harness
+   run label, so it is re-proved from its recorded lineage and UIDs before every
+   use; a replacement Pod is refused, never adopted.
+3. Runs the single policy-absent control with four paths (the two manual-probe paths,
+   Agent to control listener on 18080, control to Agent listener on 8080), restores
+   and verifies the controller-created policy, rechecks four denied baselines, then
+   runs nine acceptance rows (seven deny, two allow). Expected: thirteen trial
+   records, one attempt each, all with explicit port and probe mode. These are
+   expected counts, not results.
+4. Measures **one** guarded edit of the Agent's owned Service (a JSON Patch that
+   tests the Service UID, resourceVersion and original port, then changes the port
+   from 8080 to 18081) and the time until the controller restores the managed fields,
+   which must be strictly less than 30.000 seconds. This is a single local edit, not a
+   drift SLO or distribution; the broader drift evidence is the reviewed P1-T6 work.
+5. Deletes only the recorded Tenant, manual and control fixtures through the
+   UID-preconditioned helper. The Agent and its descendants are **not** direct
+   deletes: they disappear through the Tenant finalizer, namespace deletion and
+   garbage collection, and are recorded as an observed absence inventory with the
+   cleanup latency as an observation (bounded wait 180 s), not a target.
+
+Success-path cleanup and teardown are refused unless the Agent checks, all thirteen
+trial identities and outcomes, the four sensitivity paths and the drift check are
+complete; an unproved policy restoration suppresses every fixture-delete path.
+Evidence goes under `agents/runs/P1-T9/live-<UTC>-<runid>/`. The run proves nothing
+about AKS or production behavior, gateway or model traffic, ICMP, universal
+isolation, Gatekeeper admission or leader-failure behavior, and it does not by
+itself pass or complete the Phase 1 exit gate: only the owner decides that, after
+review. The run label key and fixture naming inherited from P1-T8 (`p1t8-...`) are
+unchanged and are disclosed in the evidence.
+
 Rules the scripts enforce:
 
 - **Always pass `--context kind-<name>` to kubectl.** `kind` switches your current
