@@ -1220,10 +1220,11 @@ class NetworkPolicyRun:
         for item in self.api_list("pod", ns, selector):
             if (item.get("metadata") or {}).get("deletionTimestamp"):
                 continue
-            ref = controller_ref(item, "a Pod carrying the Agent labels")
-            if ref.get("kind") == "ReplicaSet" and ref.get("apiVersion") == APPS_API_VERSION and ref.get("uid") in other_sets:
+            # A Pod still controlled by an older ReplicaSet of this Deployment means a rollout is in progress (transient).
+            ref = next((r for r in (item.get("metadata") or {}).get("ownerReferences") or [] if r.get("controller") is True), None)
+            if ref and ref.get("kind") == "ReplicaSet" and ref.get("apiVersion") == APPS_API_VERSION and ref.get("uid") in other_sets:
                 raise RunError("a rollout is still replacing the Agent Pod")
-            # The Pod must be controlled by the accepted ReplicaSet: its exact name, API version and UID.
+            # Otherwise the Pod must be controlled by the accepted ReplicaSet: its exact name, API version and UID.
             require_controller_owner(item, "a Pod carrying the Agent labels", "ReplicaSet", APPS_API_VERSION,
                                      replicaset["metadata"]["name"], replicaset_uid)
             pods.append(item)
