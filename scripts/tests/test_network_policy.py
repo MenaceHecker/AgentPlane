@@ -3367,6 +3367,31 @@ class PodOwnerReferenceNameTests(unittest.TestCase):
         self.assertEqual(run.health_rounds.get("agent"), 1)
         self.assertEqual(run.trials, [])
 
+    def test_rollout_handling_is_preserved_an_older_replicaset_pod_is_transient_not_a_mismatch(self):
+        run = self.lineage()
+        # An older ReplicaSet of the same Deployment (scaled to 0) still has a terminating-soon Pod during a rollout.
+        run.put("replicaset", "older", metadata={"name": "older", "namespace": run.ns, "uid": "old-rs-uid",
+                                                 "labels": run.labels(),
+                                                 "ownerReferences": run.own_ref("Deployment", run.AGENT, "dep-uid")},
+                spec={"replicas": 0})
+        run.put("pod", "older-pod", metadata={"name": "older-pod", "namespace": run.ns, "uid": "old-pod-uid",
+                                              "labels": run.labels(),
+                                              "ownerReferences": run.own_ref("ReplicaSet", "older", "old-rs-uid")},
+                spec={}, status={})
+        with self.assertRaises(runner.RunError) as caught:
+            run.observe_agent_workload(run.created)
+        self.assertNotIsInstance(caught.exception, runner.IdentityMismatch)       # polling may continue
+        self.assertIn("rollout is still replacing", str(caught.exception))
+        del run.store[("pod", run.ns, "older-pod")]                                # the rollout finishes
+        run.accept()
+        # A Pod controlled by a ReplicaSet that is NOT of this Deployment is never a rollout: immediate refusal.
+        run.put("pod", "foreign-pod", metadata={"name": "foreign-pod", "namespace": run.ns, "uid": "foreign",
+                                                "labels": run.labels(),
+                                                "ownerReferences": run.own_ref("ReplicaSet", "elsewhere", "elsewhere-uid")},
+                spec={}, status={})
+        with self.assertRaises(runner.IdentityMismatch):
+            run.observe_agent_workload(run.created, expect=run.agent)
+
 
 if __name__ == "__main__":
     unittest.main()
