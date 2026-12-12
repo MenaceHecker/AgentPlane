@@ -1,0 +1,19 @@
+# FRESH inspection (2026-12-11, source fb82dc0); the original 288b441-era ELF output was not retained and is not reproduced here.
+# envs are produced by scripts/test-network-policy.py probe_build_environment() / go_build_environment()
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 GOWORK=off GOENV=off GOTOOLCHAIN=local
+$ go build -trimpath -o probe-probe ./cmd/netpol-probe   [env: probe]
+exit=0
+$ file probe-probe
+probe-probe: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, Go BuildID=nPCJvxofDoYUkKB8UCMH/O-d0OcxrFx1P3QG-BXqI/4XgIu9wjVAXm1fDHBmEL/-PBVIiSBmmEsakawk4BX, BuildID[sha1]=1a403023823a617b4cc81eff961c78dd0845ddc9, with debug_info, not stripped
+bcbecea841c381be9d929d452d5179ea6ecfd04a655a35ac3641773c713b8185  probe-probe
+
+GOWORK=off GOENV=off GOTOOLCHAIN=local
+$ go build -trimpath -o host-probe ./cmd/netpol-probe   [env: host]
+exit=0
+$ file host-probe
+host-probe: Mach-O 64-bit executable arm64
+9fd243ce3b68ba79799ad06a94da0836a2097e85c7bcb72d0899b6fdbcf6895d  host-probe
+
+$ file <retained scratchpad binary from the 288b441-era check> (built 2026-12-10 22:33; an artifact, not the original command output)
+probe-linux: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, Go BuildID=oDtHvgLigDEEbY-Wd-gl/_6iGvGNWBProiiw9xPFV/4XgIu9wjVAXm1fDHBmEL/NO0_8sLa7UuAdVDLDgki, BuildID[sha1]=b1692e8174abda7798523ea7a32e5306dcf6273b, with debug_info, not stripped
+f16fb3fffc6b89a8f1e08cf4d4d2291c8b6248dfa705ee0f789f6ae89013afe5  probe-linux
