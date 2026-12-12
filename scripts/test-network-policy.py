@@ -30,6 +30,10 @@ RUN_LABEL = "agentplane.io/p1-t8-run"
 LABEL_TENANT = "agentplane.io/tenant"
 LABEL_TENANT_UID = "agentplane.io/tenant-uid"
 NETWORK_POLICY_NAME = "default-deny-all"
+DEFAULT_PROBE_DOCKERFILE = "deploy/kind/netpol/Dockerfile"
+PHASE1_AGENT_DOCKERFILE = "deploy/kind/netpol/phase1-agent.Dockerfile"
+PHASE1_AGENT_PORT = 8080
+MANUAL_PROBE_PORT = 18080
 POD_CIDR = "10.244.0.0/16"
 CHART_VERSION = "1.20.5"
 CHART_DIGEST = "sha256:873a782bf1064b08fbb05f64c4ed50fcb66d6f05f981f817bddd91f038b69935"
@@ -280,6 +284,32 @@ def cilium_install_set_args():
             "--set", "operator.image.genericDigest=" + OPERATOR_IMAGE.split("@", 1)[1]]
 
 
+def evidence_task(phase1):
+    """Task id and evidence root name for a run mode (P1-T9 only in the opt-in Phase 1 exit mode)."""
+    return "P1-T9" if phase1 else "P1-T8"
+
+
+def evidence_base(phase1):
+    return os.path.join(REPO, "agents", "runs", evidence_task(phase1))
+
+
+def image_context(dockerfile_rel, probe_bin):
+    """A minimal tar build context: exactly one Dockerfile and the locally built probe, nothing else.
+
+    Never stream the private workdir (kubeconfig, logs) to Docker.
+    """
+    context = io.BytesIO()
+    with tarfile.open(fileobj=context, mode="w") as archive:
+        for name, path in ((dockerfile_rel, os.path.join(REPO, dockerfile_rel)), ("bin/netpol-probe", probe_bin)):
+            with open(path, "rb") as source:
+                data = source.read()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mode = 0o755 if name == "bin/netpol-probe" else 0o644
+            archive.addfile(info, io.BytesIO(data))
+    return context.getvalue()
+
+
 def child_environment(base=None):
     env = dict(os.environ if base is None else base)
     for key in ("KUBECONFIG", "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT", "KUBERNETES_SERVICE_PORT_HTTPS",
@@ -320,10 +350,20 @@ def go_build_environment():
 class NetworkPolicyRun:
     """One foreground owner of every command and manager process in a P1-T8 run."""
 
+    # Class-level defaults: the default (P1-T8) mode is the behavior of a run that never opts in.
+    phase1 = False
+    task = "P1-T8"
+    workload_image = None
+    workload_image_id = None
+
     def __init__(self, args, out, err, tool_overrides=None, mono=time.monotonic, sleep=time.sleep):
         if args.cluster != AUTHORIZED_CLUSTER:
             raise RunError("only the owner-authorized cluster %s is permitted" % AUTHORIZED_CLUSTER)
         self.args, self.out, self.err = args, out, err
+        self.phase1 = bool(getattr(args, "phase1_exit", False))
+        self.task = evidence_task(self.phase1)
+        self.workload_image = None
+        self.workload_image_id = None
         self.mono, self.sleep = mono, sleep
         self.tool_overrides = dict(tool_overrides or {})
         unknown = set(self.tool_overrides) - ALLOWED_TOOLS
@@ -493,7 +533,7 @@ class NetworkPolicyRun:
         self.owner.install_signal_handlers()
         self.wd = ow.Workdir.create("p1t8-netpol")
         self.run_id = os.urandom(4).hex()
-        base = os.path.join(REPO, "agents", "runs", "P1-T8")
+        base = evidence_base(self.phase1)
         os.makedirs(base, mode=0o700, exist_ok=True)
         self.evidence = os.path.join(base, "live-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + self.run_id)
         os.mkdir(self.evidence, 0o700)
@@ -504,6 +544,8 @@ class NetworkPolicyRun:
         os.close(kube_fd)
         self.kubeconfig = self.wd.file_path("kubeconfig")
         self.image = "agentplane/p1-t8-probe:" + self.run_id
+        if self.phase1:
+            self.workload_image = "agentplane/p1-t9-agent:" + self.run_id
 
     def read_user_context(self):
         """Read only the user's effective current context, preserving ambient KUBECONFIG; store a hash only."""
@@ -715,27 +757,23 @@ class NetworkPolicyRun:
         probe_env = probe_build_environment()
         self.command("go", "go-build:probe", ["-C", REPO, "build", "-trimpath", "-o", probe_bin, "./cmd/netpol-probe"], timeout=TIMEOUTS["go-build"], env=probe_env)
         self.wd.adopt_file("netpol-probe")
-        # Send a minimal tar context containing only the pinned Dockerfile and exact probe binary;
-        # never stream the private workdir (which contains kubeconfig and logs) to Docker.
-        context = io.BytesIO()
-        with tarfile.open(fileobj=context, mode="w") as archive:
-            for name, path in (("deploy/kind/netpol/Dockerfile", os.path.join(REPO, "deploy/kind/netpol/Dockerfile")),
-                               ("bin/netpol-probe", probe_bin)):
-                with open(path, "rb") as source:
-                    data = source.read()
-                info = tarfile.TarInfo(name)
-                info.size = len(data)
-                info.mode = 0o755 if name == "bin/netpol-probe" else 0o644
-                archive.addfile(info, io.BytesIO(data))
-        self.command("docker", "build-probe-image", ["build", "--network=none", "-t", self.image,
-                      "-f", "deploy/kind/netpol/Dockerfile", "-"], timeout=TIMEOUTS["docker"], env=env,
-                     stdin_bytes=context.getvalue())
-        inspect = self.command("docker", "inspect-probe-image", ["image", "inspect", self.image, "--format", "{{.Id}} {{.Architecture}}"], env=env)
+        self.image_id = self.build_image("probe", self.image, DEFAULT_PROBE_DOCKERFILE, probe_bin, probe_env, env)
+        if self.phase1:
+            # The synthetic Agent workload: the same static probe, listening on 8080 (ADR-009), built only in this mode.
+            self.workload_image_id = self.build_image("agent", self.workload_image, PHASE1_AGENT_DOCKERFILE,
+                                                      probe_bin, probe_env, env)
+
+    def build_image(self, label, tag, dockerfile_rel, probe_bin, probe_env, env):
+        """Build one image from a minimal context, require the built architecture, then load it into kind."""
+        self.command("docker", "build-%s-image" % label, ["build", "--network=none", "-t", tag,
+                      "-f", dockerfile_rel, "-"], timeout=TIMEOUTS["docker"], env=env,
+                     stdin_bytes=image_context(dockerfile_rel, probe_bin))
+        inspect = self.command("docker", "inspect-%s-image" % label, ["image", "inspect", tag, "--format", "{{.Id}} {{.Architecture}}"], env=env)
         fields = inspect.stdout.strip().split()
         if len(fields) != 2 or not fields[0].startswith("sha256:") or fields[1] != probe_env["GOARCH"]:
-            raise RunError("probe image inspection did not return a local ID and the built architecture %s" % probe_env["GOARCH"])
-        self.image_id = fields[0]
-        self.command("kind", "load-probe-image", ["load", "docker-image", self.image, "--name", AUTHORIZED_CLUSTER], env=env, timeout=TIMEOUTS["kind"])
+            raise RunError("%s image inspection did not return a local ID and the built architecture %s" % (label, probe_env["GOARCH"]))
+        self.command("kind", "load-%s-image" % label, ["load", "docker-image", tag, "--name", AUTHORIZED_CLUSTER], env=env, timeout=TIMEOUTS["kind"])
+        return fields[0]
 
     def start_manager(self):
         self.manager_sequence = getattr(self, "manager_sequence", 0) + 1
@@ -1200,7 +1238,8 @@ class NetworkPolicyRun:
 
     def report(self, status, error=None):
         self.outcome = status
-        body = {"task": "P1-T8", "status": status, "cluster": AUTHORIZED_CLUSTER,
+        body = {"task": self.task, "mode": "phase1-exit" if self.phase1 else "default",
+                "status": status, "cluster": AUTHORIZED_CLUSTER,
                 "context": CONTEXT, "run_id": self.run_id, "started_utc_ns": self.started_ns,
                 "user_context_sha256_before": self.user_context_before,
                 "user_context_sha256_after": self.user_context_after,
@@ -1213,6 +1252,8 @@ class NetworkPolicyRun:
                 "cluster_deleted": self.cluster_deleted, "manager_state": self.manager.state if self.manager else None,
                 "manager_exit": self.manager.exit_code if self.manager else None,
                 "probe_image": self.image, "probe_image_id": self.image_id,
+                **({"workload_image": self.workload_image, "workload_image_id": self.workload_image_id}
+                   if self.phase1 else {}),
                 "commands_jsonl": "commands.jsonl", "trials_jsonl": "trials.jsonl",
                 "failure": error, "limitations": [
                     "local kind with Cilium v1.20.5 only", "enumerated TCP and TCP DNS paths only",
@@ -1339,6 +1380,8 @@ class NetworkPolicyRun:
 def build_parser():
     parser = argparse.ArgumentParser(description="Prove the Tenant default-deny policy on the authorized dedicated kind cluster")
     parser.add_argument("--cluster", required=True, choices=[AUTHORIZED_CLUSTER])
+    parser.add_argument("--phase1-exit", action="store_true", dest="phase1_exit",
+                        help="opt in to the P1-T9 Phase 1 exit acceptance workflow (Agent workload, Service drift)")
     return parser
 
 

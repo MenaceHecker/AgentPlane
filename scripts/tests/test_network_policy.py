@@ -1697,5 +1697,136 @@ class RestorationFailureRetentionTests(unittest.TestCase):
         run.require_teardown_ready()
 
 
+class Phase1ImageTests(unittest.TestCase):
+    """P1-T9 commit 1: the opt-in mode flag, the synthetic Agent workload image and evidence-root plumbing."""
+
+    def build(self, phase1, agent_arch=None):
+        import types
+        import tarfile as tarfile_module
+        records = []
+        want = runner.probe_goarch()
+
+        class BuildRun(runner.NetworkPolicyRun):
+            def __init__(self):
+                self.wd = types.SimpleNamespace(path=tempfile.mkdtemp(), adopt_file=lambda name: None)
+                self.image = "agentplane/p1-t8-probe:abcd1234"
+                self.phase1 = phase1
+                self.workload_image = "agentplane/p1-t9-agent:abcd1234" if phase1 else None
+
+            def command(self, tool, label, args, env=None, stdin_bytes=None, **kwargs):
+                members = None
+                if stdin_bytes is not None:
+                    with tarfile_module.open(fileobj=io.BytesIO(stdin_bytes)) as archive:
+                        members = {m.name: archive.extractfile(m).read() for m in archive.getmembers()}
+                records.append({"tool": tool, "label": label, "args": list(args), "members": members})
+                if tool == "go":
+                    with open(args[args.index("-o") + 1], "wb") as handle:
+                        handle.write(b"static-linux-probe")
+                    return types.SimpleNamespace(stdout="", stderr="", code=0)
+                if label == "inspect-probe-image":
+                    return types.SimpleNamespace(stdout="sha256:" + "1" * 64 + " " + want, stderr="", code=0)
+                if label == "inspect-agent-image":
+                    return types.SimpleNamespace(stdout="sha256:" + "2" * 64 + " " + (agent_arch or want), stderr="", code=0)
+                return types.SimpleNamespace(stdout="", stderr="", code=0)
+
+        run = BuildRun()
+        self.addCleanup(__import__("shutil").rmtree, run.wd.path, True)
+        return run, records
+
+    def image_labels(self, records):
+        return [r["label"] for r in records if r["tool"] in ("docker", "kind")]
+
+    def test_default_mode_builds_and_loads_only_the_probe_image(self):
+        run, records = self.build(False)
+        run.build_tools_and_image()
+        self.assertEqual(self.image_labels(records), ["build-probe-image", "inspect-probe-image", "load-probe-image"])
+        self.assertEqual(run.image_id, "sha256:" + "1" * 64)
+        self.assertIsNone(run.workload_image_id)
+        self.assertFalse(any("p1-t9" in " ".join(r["args"]) for r in records))
+        build = next(r for r in records if r["label"] == "build-probe-image")
+        self.assertEqual(build["args"], ["build", "--network=none", "-t", "agentplane/p1-t8-probe:abcd1234",
+                                         "-f", "deploy/kind/netpol/Dockerfile", "-"])
+        self.assertEqual(sorted(build["members"]), ["bin/netpol-probe", "deploy/kind/netpol/Dockerfile"])
+
+    def test_phase1_mode_also_builds_and_loads_the_agent_image_from_a_minimal_context(self):
+        run, records = self.build(True)
+        run.build_tools_and_image()
+        self.assertEqual(self.image_labels(records), [
+            "build-probe-image", "inspect-probe-image", "load-probe-image",
+            "build-agent-image", "inspect-agent-image", "load-agent-image"])
+        build = next(r for r in records if r["label"] == "build-agent-image")
+        self.assertEqual(build["args"], ["build", "--network=none", "-t", "agentplane/p1-t9-agent:abcd1234",
+                                         "-f", "deploy/kind/netpol/phase1-agent.Dockerfile", "-"])
+        self.assertEqual(sorted(build["members"]), ["bin/netpol-probe", "deploy/kind/netpol/phase1-agent.Dockerfile"])
+        with open(os.path.join(REPO, "deploy/kind/netpol/phase1-agent.Dockerfile"), "rb") as handle:
+            self.assertEqual(build["members"]["deploy/kind/netpol/phase1-agent.Dockerfile"], handle.read())
+        self.assertEqual(build["members"]["bin/netpol-probe"], b"static-linux-probe")
+        for record in records:  # no kubeconfig, log or workdir path is ever part of a build context
+            for content in (record["members"] or {}).values():
+                self.assertNotIn(b"kubeconfig", content)
+        load = next(r for r in records if r["label"] == "load-agent-image")
+        self.assertEqual(load["args"], ["load", "docker-image", "agentplane/p1-t9-agent:abcd1234",
+                                        "--name", runner.AUTHORIZED_CLUSTER])
+        # Both local image IDs are recorded separately and are distinct references.
+        self.assertEqual((run.image_id, run.workload_image_id), ("sha256:" + "1" * 64, "sha256:" + "2" * 64))
+
+    def test_agent_image_architecture_mismatch_is_refused_before_it_is_loaded(self):
+        wrong = "amd64" if runner.probe_goarch() == "arm64" else "arm64"
+        run, records = self.build(True, agent_arch=wrong)
+        with self.assertRaisesRegex(runner.RunError, "agent image inspection"):
+            run.build_tools_and_image()
+        self.assertNotIn("load-agent-image", self.image_labels(records))
+
+    def test_agent_dockerfile_is_a_scratch_listener_with_no_shell_install_or_external_base(self):
+        with open(os.path.join(REPO, "deploy/kind/netpol/phase1-agent.Dockerfile"), encoding="utf-8") as handle:
+            lines = [l.strip() for l in handle.read().splitlines() if l.strip()]
+        self.assertEqual(lines, ["FROM scratch", "COPY bin/netpol-probe /netpol-probe", "USER 65532:65532",
+                                 'ENTRYPOINT ["/netpol-probe", "listen", "--port", "8080"]'])
+        self.assertEqual(runner.PHASE1_AGENT_PORT, 8080)
+        self.assertEqual(runner.MANUAL_PROBE_PORT, 18080)
+
+    def test_default_dockerfile_is_unchanged(self):
+        with open(os.path.join(REPO, "deploy/kind/netpol/Dockerfile"), encoding="utf-8") as handle:
+            lines = [l.strip() for l in handle.read().splitlines() if l.strip()]
+        self.assertEqual(lines, ["FROM scratch", "COPY bin/netpol-probe /netpol-probe", "USER 65532:65532",
+                                 'ENTRYPOINT ["/netpol-probe"]'])
+
+    def test_phase1_flag_is_opt_in_and_the_cluster_boundary_is_unchanged(self):
+        parser = runner.build_parser()
+        self.assertFalse(parser.parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]).phase1_exit)
+        self.assertTrue(parser.parse_args(["--cluster", runner.AUTHORIZED_CLUSTER, "--phase1-exit"]).phase1_exit)
+        with contextlib_redirect_stderr():
+            with self.assertRaises(SystemExit):
+                parser.parse_args(["--cluster", "agentplane-p1", "--phase1-exit"])
+            with self.assertRaises(SystemExit):
+                parser.parse_args(["--phase1-exit"])
+        default = runner.NetworkPolicyRun(parser.parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]), io.StringIO(), io.StringIO())
+        optin = runner.NetworkPolicyRun(parser.parse_args(["--cluster", runner.AUTHORIZED_CLUSTER, "--phase1-exit"]), io.StringIO(), io.StringIO())
+        self.assertEqual((default.phase1, default.task), (False, "P1-T8"))
+        self.assertEqual((optin.phase1, optin.task), (True, "P1-T9"))
+
+    def test_evidence_root_and_report_label_the_mode(self):
+        self.assertTrue(runner.evidence_base(False).endswith(os.path.join("agents", "runs", "P1-T8")))
+        self.assertTrue(runner.evidence_base(True).endswith(os.path.join("agents", "runs", "P1-T9")))
+        for flag, task, mode in ((False, "P1-T8", "default"), (True, "P1-T9", "phase1-exit")):
+            argv = ["--cluster", runner.AUTHORIZED_CLUSTER] + (["--phase1-exit"] if flag else [])
+            run = runner.NetworkPolicyRun(runner.build_parser().parse_args(argv), io.StringIO(), io.StringIO())
+            run.evidence = tempfile.mkdtemp(prefix="p1t9-report-")
+            self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+            run.run_id = "abcd1234"
+            run.workload_image, run.workload_image_id = ("agentplane/p1-t9-agent:abcd1234", "sha256:" + "2" * 64) if flag else (None, None)
+            run.report("INCOMPLETE")
+            with open(os.path.join(run.evidence, "report.json"), encoding="utf-8") as stream:
+                report = json.load(stream)
+            self.assertEqual((report["task"], report["mode"]), (task, mode))
+            self.assertEqual("workload_image" in report, flag)
+            self.assertEqual(report["cluster"], runner.AUTHORIZED_CLUSTER)
+
+
+def contextlib_redirect_stderr():
+    import contextlib
+    return contextlib.redirect_stderr(io.StringIO())
+
+
 if __name__ == "__main__":
     unittest.main()
