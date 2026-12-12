@@ -1223,8 +1223,9 @@ class NetworkPolicyRun:
             ref = controller_ref(item, "a Pod carrying the Agent labels")
             if ref.get("kind") == "ReplicaSet" and ref.get("apiVersion") == APPS_API_VERSION and ref.get("uid") in other_sets:
                 raise RunError("a rollout is still replacing the Agent Pod")
-            if ref.get("kind") != "ReplicaSet" or ref.get("apiVersion") != APPS_API_VERSION or ref.get("uid") != replicaset_uid:
-                raise IdentityMismatch("a Pod carrying the Agent labels is not controlled by the accepted ReplicaSet")
+            # The Pod must be controlled by the accepted ReplicaSet: its exact name, API version and UID.
+            require_controller_owner(item, "a Pod carrying the Agent labels", "ReplicaSet", APPS_API_VERSION,
+                                     replicaset["metadata"]["name"], replicaset_uid)
             pods.append(item)
         if len(pods) != 1:
             raise RunError("expected exactly one generated Pod, saw %d" % len(pods))
