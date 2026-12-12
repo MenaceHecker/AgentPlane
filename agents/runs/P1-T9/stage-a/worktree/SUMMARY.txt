@@ -1,0 +1,29 @@
+go-netpol exit=0 wall=6s
+python-network-policy exit=0 wall=1s
+make-netpol-harness-test exit=0 wall=1s
+netpol-chart-check exit=0 wall=2s
+kind-config-test exit=0 wall=46s
+kindshape-test exit=0 wall=2s
+fmt-check exit=0 wall=0s
+lint exit=0 wall=2s
+test exit=0 wall=12s
+contracts-check exit=0 wall=2s
+check-generated exit=0 wall=2s
+build exit=0 wall=5s
+envtest-1.35.0 exit=0 wall=213s
+envtest-1.37.0 exit=0 wall=212s
+controller-coverage exit=0 wall=213s
+drift-harness-test exit=0 wall=368s
+supervisor-test exit=0 wall=24s
+smoke-cleanup-test exit=0 wall=50s
+make-args-test exit=0 wall=32s
+mock-smoke exit=0 wall=2s
+secrets exit=0 wall=66s
+secrets-history exit=0 wall=0s
+secrets-selftest exit=0 wall=4s
+git-diff-check exit=0 wall=0s
+product-boundary exit=0 wall=0s
+status:
+?? agents/runs/P1-T9/
+1d8e96130435e212013cea0a7e4f291f899a040b
+DONE
