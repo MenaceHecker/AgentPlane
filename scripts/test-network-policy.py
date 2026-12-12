@@ -1368,23 +1368,37 @@ class NetworkPolicyRun:
         self.sensitivity_mutated = True
         self.command("cleanup", "sensitivity-delete-policy", args, env=child_environment())
         self.wait_until("Tenant A policy absent", lambda: self.policy_absent(policy["namespace"]))
-        off_a = self.exec_probe("control-system", "dial", self.pods["a-system"]["ip"], 1)
-        off_b = self.exec_probe("a-system", "dial", self.pods["control-system"]["ip"], 1)
-        control = {"label": "enforcement-off", "policy_uid": policy["uid"],
-                   "paths": [{"name": "control-to-tenant", "exit": off_a.code,
-                              "stdout": off_a.stdout, "stderr": off_a.stderr, "elapsed_ns": off_a.duration_ns},
-                             {"name": "tenant-to-control", "exit": off_b.code,
-                              "stdout": off_b.stdout, "stderr": off_b.stderr, "elapsed_ns": off_b.duration_ns}],
+        # Every path that the policy denies must become reachable while it is absent: the two original manual-probe
+        # paths and, in the Phase 1 exit mode, the Agent Pod paths (Agent listener 8080, control listener 18080).
+        off_paths = [("control-to-tenant", "control-system", "a-system", MANUAL_PROBE_PORT),
+                     ("tenant-to-control", "a-system", "control-system", MANUAL_PROBE_PORT)]
+        if self.phase1:
+            off_paths += [("agent-to-control", "agent", "control-system", MANUAL_PROBE_PORT),
+                          ("control-to-agent", "control-system", "agent", PHASE1_AGENT_PORT)]
+        off_results = [(name, source, destination, port,
+                        self.exec_probe(source, "dial", self.pods[destination]["ip"], 1, port=port))
+                       for name, source, destination, port in off_paths]
+        paths = []
+        for name, source, destination, port, result in off_results:
+            record = {"name": name, "exit": result.code, "stdout": result.stdout, "stderr": result.stderr,
+                      "elapsed_ns": result.duration_ns}
+            if self.phase1:
+                record.update({"source": source, "destination": destination, "port": port})
+            paths.append(record)
+        control = {"label": "enforcement-off", "policy_uid": policy["uid"], "paths": paths,
                    "counted_as_acceptance": False}
         self.save_json("sensitivity.json", control)
-        for label, result in (("control-to-tenant", off_a), ("tenant-to-control", off_b)):
+        for name, _source, _destination, _port, result in off_results:
             if result.code != 0 or "TCP_OK" not in result.stdout:
-                raise RunError("enforcement-off sensitivity path %s did not become reachable" % label)
+                raise RunError("enforcement-off sensitivity path %s did not become reachable" % name)
         self.start_manager()
         restored = self.wait_until("controller restores Tenant A policy", lambda: self.policy_present(policy), timeout=180)
         if restored["uid"] == policy["uid"]:
             raise RunError("deleted NetworkPolicy was not recreated with a new API identity")
         self.require_namespace(policy["namespace"])
+        if self.phase1:
+            # The Agent lineage (and Namespace) must also still be the recorded one at the final check.
+            self.require_pod_identity("agent")
         self.restoration_verified = True
         self.save_json("policy-restored.json", {"old_uid": policy["uid"], "new_uid": restored["uid"],
                                                   "verified_controller_policy": True})
@@ -1392,6 +1406,11 @@ class NetworkPolicyRun:
         self.positive_controls()
         self.probe_trial("restored-control-to-tenant-deny", "control-system", "dial", self.pods["a-system"]["ip"], "deny", phase="sensitivity-restored")
         self.probe_trial("restored-tenant-to-control-deny", "a-system", "dial", self.pods["control-system"]["ip"], "deny", phase="sensitivity-restored")
+        if self.phase1:
+            self.probe_trial("restored-agent-to-control-deny", "agent", "dial", self.pods["control-system"]["ip"], "deny",
+                             phase="sensitivity-restored", port=MANUAL_PROBE_PORT)
+            self.probe_trial("restored-control-to-agent-deny", "control-system", "dial", self.pods["agent"]["ip"], "deny",
+                             phase="sensitivity-restored", port=PHASE1_AGENT_PORT)
 
     def policy_absent(self, namespace):
         """Namespaced absence read for the sensitivity control: verify the recorded Namespace first."""
@@ -1468,16 +1487,21 @@ class NetworkPolicyRun:
         self.health_check_listeners()
         self.positive_controls()
         rows = [
-            ("same-tenant-pod-to-pod", "a-system", "dial", self.pods["a-tenant"]["ip"], "deny"),
-            ("cross-tenant-pod-to-pod", "a-system", "dial", self.pods["b-tenant"]["ip"], "deny"),
-            ("control-to-tenant", "control-system", "dial", self.pods["a-system"]["ip"], "deny"),
-            ("tenant-to-control", "a-system", "dial", self.pods["control-system"]["ip"], "deny"),
-            ("tenant-to-coredns-tcp", "a-system", "dns", dns_ip + ":53", "deny"),
-            ("control-to-coredns-tcp", "control-system", "dns", dns_ip + ":53", "allow"),
-            ("control-cross-worker-tcp", "control-system", "dial", self.pods["control-tenant"]["ip"], "allow"),
+            ("same-tenant-pod-to-pod", "a-system", "dial", self.pods["a-tenant"]["ip"], "deny", MANUAL_PROBE_PORT),
+            ("cross-tenant-pod-to-pod", "a-system", "dial", self.pods["b-tenant"]["ip"], "deny", MANUAL_PROBE_PORT),
+            ("control-to-tenant", "control-system", "dial", self.pods["a-system"]["ip"], "deny", MANUAL_PROBE_PORT),
+            ("tenant-to-control", "a-system", "dial", self.pods["control-system"]["ip"], "deny", MANUAL_PROBE_PORT),
+            ("tenant-to-coredns-tcp", "a-system", "dns", dns_ip + ":53", "deny", MANUAL_PROBE_PORT),
+            ("control-to-coredns-tcp", "control-system", "dns", dns_ip + ":53", "allow", MANUAL_PROBE_PORT),
+            ("control-cross-worker-tcp", "control-system", "dial", self.pods["control-tenant"]["ip"], "allow", MANUAL_PROBE_PORT),
         ]
-        for name, source, mode, target, expected in rows:
-            self.probe_trial(name, source, mode, target, expected)
+        if self.phase1:
+            rows += [
+                ("agent-to-control", "agent", "dial", self.pods["control-system"]["ip"], "deny", MANUAL_PROBE_PORT),
+                ("control-to-agent", "control-system", "dial", self.pods["agent"]["ip"], "deny", PHASE1_AGENT_PORT),
+            ]
+        for name, source, mode, target, expected, port in rows:
+            self.probe_trial(name, source, mode, target, expected, port=port)
 
     def stop_manager(self):
         if self.manager is None or self.manager.done:
