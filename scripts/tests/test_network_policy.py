@@ -1933,8 +1933,12 @@ class AgentLineageMixin:
     def labels(self):
         return runner.agent_label_set(self.TENANT, self.AGENT, "agent-uid")
 
-    def own_ref(self, kind, name, uid):
-        return [{"apiVersion": "x/v1", "kind": kind, "name": name, "uid": uid, "controller": True, "blockOwnerDeletion": False}]
+    API_VERSIONS = {"Agent": runner.AGENT_API_VERSION, "Deployment": "apps/v1", "ReplicaSet": "apps/v1"}
+
+    def own_ref(self, kind, name, uid, api_version=None):
+        """A controller ownerReference with the real API group and version of the owner kind."""
+        return [{"apiVersion": api_version or self.API_VERSIONS[kind], "kind": kind, "name": name, "uid": uid,
+                 "controller": True, "blockOwnerDeletion": False}]
 
     def put(self, kind, name, **fields):
         self.store[(kind, self.ns, name)] = fields
@@ -2829,6 +2833,8 @@ class Phase1DriftAndCleanupTests(unittest.TestCase):
         cases = [("Service replaced (new UID)", lambda r: r.service()["metadata"].update(uid="replacement")),
                  ("Service not controller-owned by the Agent", lambda r: r.service()["metadata"].update(ownerReferences=[])),
                  ("Service owned by another Agent", lambda r: r.service()["metadata"].update(ownerReferences=r.own_ref("Agent", r.AGENT, "other"))),
+                 ("Service owner reference with the wrong API version", lambda r: r.service()["metadata"].update(
+                     ownerReferences=r.own_ref("Agent", r.AGENT, "agent-uid", api_version="agentplane.io/v1beta1"))),
                  ("Service labels incomplete", lambda r: r.service()["metadata"].update(labels={})),
                  ("Service already drifted", lambda r: r.service()["spec"]["ports"][0].update(port=18081)),
                  ("Service selector changed", lambda r: r.service()["spec"].update(selector={})),
@@ -3108,6 +3114,67 @@ class GeneratedWorkloadReproofTests(unittest.TestCase):
                 self.assertEqual(later, [])
                 self.assertEqual(run.health_rounds.get("agent"), 1)
                 self.assertEqual(run.trials, [])
+
+
+class OwnerReferenceVersionTests(unittest.TestCase):
+    """r1 finding 3: owner references must name the real API group and version, and the fakes must model them."""
+
+    EDGES = (("ServiceAccount (owned by the Agent)", "serviceaccount", None, runner.AGENT_API_VERSION),
+             ("Service (owned by the Agent)", "service", None, runner.AGENT_API_VERSION),
+             ("Deployment (owned by the Agent)", "deployment", None, runner.AGENT_API_VERSION),
+             ("ReplicaSet (owned by the Deployment)", "replicaset", "RS", "apps/v1"),
+             ("Pod (owned by the ReplicaSet)", "pod", "POD", "apps/v1"))
+    WRONG = ("agentplane.io/v1beta1", "example.com/v1alpha1", "v1", "apps/v1beta2", "extensions/v1", "x/v1", "")
+
+    def obj(self, run, kind, name):
+        return run.store[(kind, run.ns, run.AGENT if name is None else getattr(run, name))]
+
+    def test_the_fakes_use_the_real_owner_reference_api_versions(self):
+        run = AgentLineageRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        for label, kind, name, expected in self.EDGES:
+            ref = self.obj(run, kind, name)["metadata"]["ownerReferences"][0]
+            self.assertEqual((ref["apiVersion"], ref["controller"]), (expected, True), label)
+        run.accept()          # and the real ones are accepted
+
+    def test_a_wrong_group_or_version_on_any_owner_edge_is_refused_at_initial_observation(self):
+        for label, kind, name, _expected in self.EDGES:
+            for wrong in self.WRONG:
+                with self.subTest("%s: %r" % (label, wrong)):
+                    run = AgentLineageRun()
+                    self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                    self.obj(run, kind, name)["metadata"]["ownerReferences"][0]["apiVersion"] = wrong
+                    with self.assertRaises(runner.IdentityMismatch):
+                        run.observe_agent_workload(run.created)
+                    self.assertFalse(run.agent_verified)
+
+    def test_a_wrong_group_or_version_appearing_after_acceptance_is_refused_before_the_exec(self):
+        for label, kind, name, _expected in self.EDGES:
+            for wrong in ("agentplane.io/v1beta1", "example.com/v1alpha1", "apps/v1beta2"):
+                for role in ("source", "destination"):
+                    with self.subTest("%s: %r as %s" % (label, wrong, role)):
+                        run = AgentLineageRun()
+                        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                        run.accept()
+                        ip = run.pods["agent"]["ip"]
+                        self.obj(run, kind, name)["metadata"]["ownerReferences"][0]["apiVersion"] = wrong
+                        with self.assertRaises(runner.IdentityMismatch):
+                            if role == "source":
+                                run.exec_probe("agent", "dial", run.pods["control-system"]["ip"], 1, port=18080)
+                            else:
+                                run.exec_probe("control-system", "dial", ip, 1, port=8080)
+                        self.assertEqual(run.execs(), [])
+
+    def test_an_owner_check_that_ignored_the_api_version_would_accept_the_wrong_group(self):
+        # Discrimination: the same wrong-version object is accepted by a validator that omits the check.
+        run = AgentLineageRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        service = run.store[("service", run.ns, run.AGENT)]
+        service["metadata"]["ownerReferences"][0]["apiVersion"] = "example.com/v1alpha1"
+        with self.assertRaises(runner.IdentityMismatch):
+            runner.require_controller_owner(service, "Service", "Agent", runner.AGENT_API_VERSION, run.AGENT, "agent-uid")
+        ref = runner.controller_ref(service, "Service")      # kind, name and UID alone all match
+        self.assertEqual((ref["kind"], ref["name"], ref["uid"]), ("Agent", run.AGENT, "agent-uid"))
 
 
 if __name__ == "__main__":

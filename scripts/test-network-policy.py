@@ -38,6 +38,7 @@ LABEL_AGENT = "agentplane.io/agent"
 LABEL_AGENT_UID = "agentplane.io/agent-uid"
 KIND_AGENT = "agents.agentplane.io"
 AGENT_API_VERSION = "agentplane.io/v1alpha1"
+APPS_API_VERSION = "apps/v1"
 # Fixture settings for the synthetic Agent (not measured results).
 AGENT_RESOURCES = {"requests": {"cpu": "10m", "memory": "16Mi"}, "limits": {"cpu": "100m", "memory": "64Mi"}}
 AGENT_BUDGET = {"tokensPerDay": 1000, "requestsPerMinute": 10}
@@ -322,10 +323,11 @@ def controller_ref(obj, what):
     return controllers[0]
 
 
-def require_controller_owner(obj, what, kind, name, uid):
+def require_controller_owner(obj, what, kind, api_version, name, uid):
     """One controller ownerReference naming the expected kind, name and UID (a matching name alone is not ownership)."""
     ref = controller_ref(obj, what)
-    if not uid or ref.get("kind") != kind or ref.get("uid") != uid or (name is not None and ref.get("name") != name):
+    if (not uid or ref.get("kind") != kind or ref.get("apiVersion") != api_version or ref.get("uid") != uid
+            or (name is not None and ref.get("name") != name)):
         raise IdentityMismatch("%s is not controlled by %s %s (%s)" % (what, kind, name, uid))
 
 
@@ -1167,14 +1169,14 @@ class NetworkPolicyRun:
 
         account = self.api_object("serviceaccount", name, ns)
         require_identity(account, "ServiceAccount", name, expect["serviceaccount"]["uid"] if expect else None, ns)
-        require_controller_owner(account, "ServiceAccount", "Agent", name, uid)
+        require_controller_owner(account, "ServiceAccount", "Agent", AGENT_API_VERSION, name, uid)
         require_labels(account, "ServiceAccount", labels)
         if account.get("automountServiceAccountToken") is not False:
             raise IdentityMismatch("the Agent ServiceAccount does not disable token automount")
 
         service = self.api_object("service", name, ns)
         require_identity(service, "Service", name, expect["service"]["uid"] if expect else None, ns)
-        require_controller_owner(service, "Service", "Agent", name, uid)
+        require_controller_owner(service, "Service", "Agent", AGENT_API_VERSION, name, uid)
         require_labels(service, "Service", labels)
         ports = [{k: p.get(k) for k in ("name", "port", "protocol", "targetPort")} for p in (service.get("spec") or {}).get("ports") or []]
         if ports != [{"name": "http", "port": PHASE1_AGENT_PORT, "protocol": "TCP", "targetPort": PHASE1_AGENT_PORT}] \
@@ -1183,7 +1185,7 @@ class NetworkPolicyRun:
 
         deployment = self.api_object("deployment", name, ns)
         require_identity(deployment, "Deployment", name, expect["deployment"]["uid"] if expect else None, ns)
-        require_controller_owner(deployment, "Deployment", "Agent", name, uid)
+        require_controller_owner(deployment, "Deployment", "Agent", AGENT_API_VERSION, name, uid)
         require_labels(deployment, "Deployment", labels)
         dspec, dstatus = deployment.get("spec") or {}, deployment.get("status") or {}
         if dspec.get("replicas") != 1 or (dspec.get("selector") or {}).get("matchLabels") != labels:
@@ -1199,7 +1201,9 @@ class NetworkPolicyRun:
         owned_sets = []
         for item in self.api_list("replicaset", ns, selector):
             ref = next((r for r in (item.get("metadata") or {}).get("ownerReferences") or [] if r.get("controller") is True), None)
-            if ref and ref.get("uid") == deployment_uid and ref.get("kind") == "Deployment":
+            if ref and ref.get("uid") == deployment_uid:
+                if ref.get("kind") != "Deployment" or ref.get("apiVersion") != APPS_API_VERSION:
+                    raise IdentityMismatch("a ReplicaSet names the Deployment's UID with a different owner kind or API version")
                 owned_sets.append(item)
         active = [item for item in owned_sets if (item.get("spec") or {}).get("replicas") == 1
                   and not (item.get("metadata") or {}).get("deletionTimestamp")]
@@ -1207,7 +1211,7 @@ class NetworkPolicyRun:
             raise RunError("expected exactly one active ReplicaSet of the Deployment, saw %d" % len(active))
         replicaset = active[0]
         require_identity(replicaset, "ReplicaSet", None, expect["replicaset"]["uid"] if expect else None, ns)
-        require_controller_owner(replicaset, "ReplicaSet", "Deployment", name, deployment_uid)
+        require_controller_owner(replicaset, "ReplicaSet", "Deployment", APPS_API_VERSION, name, deployment_uid)
         require_labels(replicaset, "ReplicaSet", labels)
         replicaset_uid = replicaset["metadata"]["uid"]
         other_sets = {item["metadata"]["uid"] for item in owned_sets if item is not replicaset}
@@ -1217,9 +1221,9 @@ class NetworkPolicyRun:
             if (item.get("metadata") or {}).get("deletionTimestamp"):
                 continue
             ref = controller_ref(item, "a Pod carrying the Agent labels")
-            if ref.get("kind") == "ReplicaSet" and ref.get("uid") in other_sets:
+            if ref.get("kind") == "ReplicaSet" and ref.get("apiVersion") == APPS_API_VERSION and ref.get("uid") in other_sets:
                 raise RunError("a rollout is still replacing the Agent Pod")
-            if ref.get("kind") != "ReplicaSet" or ref.get("uid") != replicaset_uid:
+            if ref.get("kind") != "ReplicaSet" or ref.get("apiVersion") != APPS_API_VERSION or ref.get("uid") != replicaset_uid:
                 raise IdentityMismatch("a Pod carrying the Agent labels is not controlled by the accepted ReplicaSet")
             pods.append(item)
         if len(pods) != 1:
@@ -1545,7 +1549,7 @@ class NetworkPolicyRun:
         self.require_pod_identity("agent")          # namespace, Agent, Deployment, ReplicaSet and Pod lineage
         before = self.api_object("service", name, ns)
         require_identity(before, "Service", name, uid, ns)
-        require_controller_owner(before, "Service", "Agent", self.agent["agent"]["name"], agent_uid)
+        require_controller_owner(before, "Service", "Agent", AGENT_API_VERSION, self.agent["agent"]["name"], agent_uid)
         require_labels(before, "Service", labels)
         if not service_managed_state(before, labels):
             raise RunError("the Service is not in its managed state before the drift edit")
