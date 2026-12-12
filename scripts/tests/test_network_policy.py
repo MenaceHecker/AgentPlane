@@ -3177,5 +3177,96 @@ class OwnerReferenceVersionTests(unittest.TestCase):
         self.assertEqual((ref["kind"], ref["name"], ref["uid"]), ("Agent", run.AGENT, "agent-uid"))
 
 
+class IndependentCheckPinningTests(unittest.TestCase):
+    """Each validation is pinned on its own, so a redundant later check cannot mask the removal of an earlier one."""
+
+    def make(self):
+        run = AgentLineageRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.accept()
+        return run
+
+    def test_observation_with_an_accepted_snapshot_refuses_a_replaced_pod_with_the_same_ip_node_and_labels(self):
+        run = self.make()
+        run.pod()["metadata"]["uid"] = "new-pod-uid"
+        with self.assertRaisesRegex(runner.IdentityMismatch, "was replaced"):
+            run.observe_agent_workload(run.created, expect=run.agent)
+
+    def test_the_pre_use_check_compares_the_recorded_pod_identity_itself(self):
+        run = self.make()
+        altered = dict(run.pods["agent"], uid="a-different-recorded-uid")   # cluster unchanged, record differs
+        with self.assertRaisesRegex(runner.IdentityMismatch, "no longer matches its recorded identity"):
+            run.require_generated_pod_identity(altered)
+
+    def test_a_labelled_pod_with_no_owner_is_refused_for_its_missing_owner_not_a_side_effect(self):
+        run = self.make()
+        run.put("pod", "stray", metadata={"name": "stray", "namespace": run.ns, "uid": "stray-uid", "labels": run.labels()}, spec={}, status={})
+        with self.assertRaisesRegex(runner.IdentityMismatch, "0 controller owner references"):
+            run.observe_agent_workload(run.created)
+
+    def test_the_drift_path_re_reads_the_service_identity_even_if_the_pre_use_check_were_skipped(self):
+        run = self.make()
+        run.require_pod_identity = lambda key: None                         # isolate the drift path's own re-read
+        run.store[("service", run.ns, run.AGENT)]["metadata"]["uid"] = "replacement-svc"
+        with self.assertRaisesRegex(runner.IdentityMismatch, "Service was replaced"):
+            run.measure_service_drift()
+        self.assertFalse(run.drift_verified)
+
+    def test_the_drift_path_re_reads_the_service_owner_even_if_the_pre_use_check_were_skipped(self):
+        run = self.make()
+        run.require_pod_identity = lambda key: None
+        run.store[("service", run.ns, run.AGENT)]["metadata"]["ownerReferences"] = run.own_ref(
+            "Agent", run.AGENT, "agent-uid", api_version="example.com/v1alpha1")
+        with self.assertRaises(runner.IdentityMismatch):
+            run.measure_service_drift()
+
+    def test_a_replaced_service_is_refused_while_polling_before_any_post_check_runs(self):
+        run = Phase1ScriptedRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.repair_replaces_service = True
+        calls = []
+        real = run.observe_agent_workload
+        run.observe_agent_workload = lambda *a, **k: (calls.append(1), real(*a, **k))[1]
+        original = run.measure_service_drift
+
+        def counted():
+            before = len(calls)
+            try:
+                original()
+            finally:
+                run.observe_calls_in_drift = len(calls) - before
+        run.measure_service_drift = counted
+        self.assertNotEqual(run.execute(), 0)
+        # Exactly one workload observation inside the drift path: the pre-patch re-proof. The refusal came from the
+        # polling read, so the post-repair observation never ran.
+        self.assertEqual(run.observe_calls_in_drift, 1)
+
+    def test_a_stale_condition_generation_is_refused_even_when_the_status_generation_is_current(self):
+        run = self.make()
+        status = run.store[(runner.KIND_AGENT, run.ns, run.AGENT)]["status"]
+        status["conditions"][1]["observedGeneration"] = 0               # Ready is True but for an older generation
+        with self.assertRaisesRegex(runner.RunError, "Agent condition Ready is not True at generation"):
+            run.observe_agent_workload(run.created)
+
+    def test_parent_labels_are_checked_explicitly_even_if_the_api_ignored_the_selector(self):
+        # The list call selects by label; an API (or fake) that returned unlabelled objects must still be refused.
+        for kind, name in (("replicaset", None), ("pod", None)):
+            with self.subTest(kind):
+                run = self.make()
+                run.api_list = lambda k, namespace, selector, run=run: [
+                    json.loads(json.dumps(obj)) for key, obj in run.store.items()
+                    if len(key) == 3 and key[0] == k and key[1] == namespace and key[2].startswith("p1t9-")]
+                target = run.store[(kind, run.ns, run.RS if kind == "replicaset" else run.POD)]
+                target["metadata"]["labels"] = {}
+                with self.assertRaisesRegex(runner.IdentityMismatch, "lacks label"):
+                    run.observe_agent_workload(run.created)
+
+    def test_a_replicaset_owner_reference_with_the_right_uid_and_the_wrong_api_version_is_refused_while_listing(self):
+        run = self.make()
+        run.store[("replicaset", run.ns, run.RS)]["metadata"]["ownerReferences"][0]["apiVersion"] = "apps/v1beta2"
+        with self.assertRaisesRegex(runner.IdentityMismatch, "different owner kind or API version"):
+            run.observe_agent_workload(run.created)
+
+
 if __name__ == "__main__":
     unittest.main()
