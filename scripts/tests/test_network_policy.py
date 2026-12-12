@@ -2230,7 +2230,24 @@ class AgentLineageTests(unittest.TestCase):
             ("command overridden", lambda r: r.pod()["spec"]["containers"][0].update(command=["/bin/sh"]), runner.IdentityMismatch),
             ("a different image", lambda r: r.pod()["spec"]["containers"][0].update(image="agentplane/other:1"), runner.IdentityMismatch),
             ("resources not the fixture's", lambda r: r.pod()["spec"]["containers"][0]["resources"]["limits"].update(cpu="2"), runner.IdentityMismatch),
+            ("added Linux capability", lambda r: r.pod()["spec"]["containers"][0]["securityContext"]["capabilities"].update(add=["SYS_ADMIN"]), runner.IdentityMismatch),
+            ("host port published", lambda r: r.pod()["spec"]["containers"][0].update(ports=[{"containerPort": 8080, "hostPort": 8080}]), runner.IdentityMismatch),
+            ("extra privileged init container", lambda r: r.pod()["spec"].update(initContainers=[{"name": "init", "image": "x", "securityContext": {"privileged": True}}]), runner.IdentityMismatch),
+            ("ephemeral debug container", lambda r: r.pod()["spec"].update(ephemeralContainers=[{"name": "debug", "image": "x"}]), runner.IdentityMismatch),
+            ("projected ServiceAccount token under an innocuous volume name", lambda r: r.pod()["spec"].update(
+                volumes=[{"name": "credentials", "projected": {"sources": [{"serviceAccountToken": {"path": "t", "expirationSeconds": 3600}}]}}]), runner.IdentityMismatch),
+            ("token mounted at the ServiceAccount path", lambda r: r.pod()["spec"]["containers"][0].update(
+                volumeMounts=[{"name": "credentials", "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount"}]), runner.IdentityMismatch),
         ]
+
+    def test_a_projected_volume_is_judged_by_its_contents_not_its_name_or_kind(self):
+        # Discrimination for the token check: harmless projected sources are not refused, the token source is.
+        run = self.make()
+        run.pod()["spec"]["volumes"] = [{"name": "settings", "projected": {"sources": [{"configMap": {"name": "c"}}]}}]
+        run.observe_agent_workload(run.created)
+        run.pod()["spec"]["volumes"].append({"name": "settings2", "projected": {"sources": [{"serviceAccountToken": {"path": "t"}}]}})
+        with self.assertRaisesRegex(runner.IdentityMismatch, "ServiceAccount API token"):
+            run.observe_agent_workload(run.created)
 
     def test_every_chain_defect_is_refused_before_any_workload_is_accepted(self):
         for name, mutate, error in self.refusals():
@@ -2942,6 +2959,37 @@ class Phase1DriftAndCleanupTests(unittest.TestCase):
         self.assertEqual(default.execute(), 0)
         self.assertTrue(default.report_json()["sensitivity_policy_delete_confirmed"])
         self.assertNotIn("drift_verified", default.report_json())               # no new-mode fields in the default report
+
+
+class WorkloadHardeningExecuteTests(unittest.TestCase):
+    """r1 finding 1 through the real execute() flow: each hardening defect fails before any exec or mutation."""
+
+    DEFECTS = [
+        ("added capability", lambda r: r.pod()["spec"]["containers"][0]["securityContext"]["capabilities"].update(add=["SYS_ADMIN"])),
+        ("host port", lambda r: r.pod()["spec"]["containers"][0].update(ports=[{"containerPort": 8080, "hostPort": 8080}])),
+        ("privileged init container", lambda r: r.pod()["spec"].update(initContainers=[{"name": "i", "image": "x", "securityContext": {"privileged": True}}])),
+        ("ephemeral container", lambda r: r.pod()["spec"].update(ephemeralContainers=[{"name": "d", "image": "x"}])),
+        ("explicitly mounted projected token volume named 'credentials'", lambda r: (
+            r.pod()["spec"].update(volumes=[{"name": "credentials", "projected": {"sources": [{"serviceAccountToken": {"path": "token"}}]}}]),
+            r.pod()["spec"]["containers"][0].update(volumeMounts=[{"name": "credentials", "mountPath": "/etc/credentials"}]))),
+    ]
+
+    def test_each_defect_stops_the_run_at_acceptance_with_no_exec_probe_or_mutation(self):
+        for name, mutate in self.DEFECTS:
+            with self.subTest(name):
+                run = Phase1ScriptedRun()
+                self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                mutate(run)
+                self.assertNotEqual(run.execute(), 0)
+                report = run.report_json()
+                self.assertEqual(report["status"], "FAILED")
+                self.assertFalse(report["agent_verified"])
+                self.assertEqual(run.execs(), [])                     # nothing was exec'd in or against the workload
+                self.assertEqual(run.trials, [])
+                self.assertFalse(report["sensitivity_policy_deleted"])   # the policy was never touched
+                self.assertNotIn("sensitivity-delete-policy", run.labels_issued())
+                self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+                self.assertFalse(run.workdir_removed)
 
 
 if __name__ == "__main__":

@@ -345,9 +345,15 @@ def verify_workload_pod_spec(pod, agent_name, image, resources=None):
             raise IdentityMismatch("workload Pod sets %s" % flag)
     if spec.get("serviceAccountName") != agent_name or spec.get("automountServiceAccountToken") is not False:
         raise IdentityMismatch("workload Pod does not use its own token-less ServiceAccount")
+    if spec.get("initContainers") or spec.get("ephemeralContainers"):
+        raise IdentityMismatch("workload Pod has init or ephemeral containers; the fixture is a single process")
     for volume in spec.get("volumes") or []:
-        if "hostPath" in volume or str(volume.get("name", "")).startswith("kube-api-access"):
-            raise IdentityMismatch("workload Pod mounts a host path or an API token")
+        if "hostPath" in volume:
+            raise IdentityMismatch("workload Pod mounts a host path")
+        # A ServiceAccount token is recognized by what the volume projects, never by what it is called.
+        sources = (volume.get("projected") or {}).get("sources") or []
+        if any("serviceAccountToken" in source for source in sources) or str(volume.get("name", "")).startswith("kube-api-access"):
+            raise IdentityMismatch("workload Pod mounts a ServiceAccount API token")
     pod_context = spec.get("securityContext") or {}
     if pod_context.get("runAsNonRoot") is not True or (pod_context.get("seccompProfile") or {}).get("type") != "RuntimeDefault":
         raise IdentityMismatch("workload Pod security context is not the hardened baseline")
@@ -361,7 +367,15 @@ def verify_workload_pod_spec(pod, agent_name, image, resources=None):
         raise IdentityMismatch("workload Pod image is not the run's Agent image")
     if container.get("command") or container.get("args"):
         raise IdentityMismatch("workload Pod command/args must stay unset (the image entrypoint runs)")
+    for port in container.get("ports") or []:
+        if port.get("hostPort"):
+            raise IdentityMismatch("workload container publishes a host port")
+    for mount in container.get("volumeMounts") or []:
+        if str(mount.get("mountPath", "")).rstrip("/").startswith("/var/run/secrets/kubernetes.io/serviceaccount"):
+            raise IdentityMismatch("workload container mounts the ServiceAccount token path")
     context = container.get("securityContext") or {}
+    if (context.get("capabilities") or {}).get("add"):
+        raise IdentityMismatch("workload container adds Linux capabilities")
     if (context.get("runAsNonRoot") is not True or context.get("readOnlyRootFilesystem") is not True
             or context.get("allowPrivilegeEscalation") is not False or context.get("privileged")
             or (context.get("capabilities") or {}).get("drop") != ["ALL"]
