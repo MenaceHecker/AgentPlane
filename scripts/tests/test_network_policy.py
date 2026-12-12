@@ -2204,6 +2204,7 @@ class AgentLineageTests(unittest.TestCase):
             ("Agent with a different UID", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["metadata"].update(uid="other"), runner.IdentityMismatch),
             ("stale Agent condition generation", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["metadata"].update(generation=2), runner.RunError),
             ("Agent Ready False", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["status"]["conditions"][1].update(status="False"), runner.RunError),
+            ("stale Agent status observedGeneration with current conditions", lambda r: r.store[(runner.KIND_AGENT, r.ns, r.AGENT)]["status"].update(observedGeneration=0), runner.RunError),
             ("stale Deployment generation", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(generation=2), runner.RunError),
             ("Deployment desired spec alone (no available replica)", lambda r: r.store[("deployment", r.ns, r.AGENT)]["status"].update(availableReplicas=0), runner.RunError),
             ("two active ReplicaSets", lambda r: r.put("replicaset", "second", metadata={
@@ -2276,6 +2277,7 @@ class AgentLineageTests(unittest.TestCase):
         replacements = [
             ("ready replacement Pod with a new UID and IP", lambda r: (r.pod()["metadata"].update(uid="new-pod-uid"),
                                                                      r.pod()["status"].update(podIP="10.0.2.77"))),
+            ("replacement Pod with a new UID but the same IP, node and labels", lambda r: r.pod()["metadata"].update(uid="new-pod-uid")),
             ("same UID but a changed IP", lambda r: r.pod()["status"].update(podIP="10.0.2.88")),
             ("terminating Pod", lambda r: r.pod()["metadata"].update(deletionTimestamp="2026-12-12T00:00:00Z")),
             ("Pod moved to another node", lambda r: r.pod()["spec"].update(nodeName="system-worker")),
@@ -2783,7 +2785,7 @@ class Phase1DriftAndCleanupTests(unittest.TestCase):
             run.pod()["status"]["podIP"] = "10.0.2.99"
         cases = [("patch conflict (resourceVersion changed)", lambda r: r.before_patch.append(conflict), "test operation failed"),
                  ("no mutation (patch response unchanged)", lambda r: setattr(r, "patch_noop", True), "does not show the changed port"),
-                 ("repair replaced the Service", lambda r: setattr(r, "repair_replaces_service", True), "was replaced"),
+                 ("repair replaced the Service (refused while polling)", lambda r: setattr(r, "repair_replaces_service", True), "differs from the recorded"),
                  ("repair left the wrong selector", lambda r: setattr(r, "repair_wrong_selector", True), "not restored within"),
                  ("readiness lost after the repair", lambda r: r.after_repair.append(lose_readiness), "not Running and Ready"),
                  ("Agent Pod replaced after the repair", lambda r: r.after_repair.append(replace_pod), "was replaced")]
@@ -2859,6 +2861,20 @@ class Phase1DriftAndCleanupTests(unittest.TestCase):
                 self.assertIn("refusing fixture cleanup", report["failure"])
                 self.assertNotIn("delete-authorized-cluster", run.labels_issued())
                 self.assertFalse(report["cluster_deleted"])
+
+    def test_the_cleanup_guard_refuses_an_unproved_restoration_in_both_modes(self):
+        for run in (self.make(), ScriptedExecuteRun()):
+            self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+            with self.subTest("phase1=%s" % run.phase1):
+                run.sensitivity_mutated = True
+                with self.assertRaisesRegex(runner.RunError, "refusing fixture cleanup.*restoration is not verified"):
+                    run.require_cleanup_allowed()
+                run.restoration_verified = True
+                if run.phase1:      # restoration alone is not enough in the new mode
+                    with self.assertRaisesRegex(runner.RunError, "refusing fixture cleanup"):
+                        run.require_cleanup_allowed()
+                else:
+                    run.require_cleanup_allowed()
 
     def test_the_teardown_guard_names_every_missing_phase_one_condition(self):
         run = self.make()
