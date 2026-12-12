@@ -1,0 +1,13 @@
+# new tests against the previous harness at HEAD=167b158
+ERROR: test_cleanup_after_a_replacement_still_carries_the_original_uid (test_network_policy.CreatedIdentityTests.test_cleanup_after_a_replacement_still_carries_the_original_uid)
+AttributeError: module 'test_network_policy_runner' has no attribute 'IdentityMismatch'
+ERROR: test_identity_helper_checks_uid_and_run_label (test_network_policy.CreatedIdentityTests.test_identity_helper_checks_uid_and_run_label)
+AttributeError: module 'test_network_policy_runner' has no attribute 'require_created_identity'
+ERROR: test_pod_replacement_is_refused_before_its_ip_is_read_or_stored (test_network_policy.CreatedIdentityTests.test_pod_replacement_is_refused_before_its_ip_is_read_or_stored)
+AttributeError: module 'test_network_policy_runner' has no attribute 'IdentityMismatch'
+ERROR: test_replacement_appearing_after_readiness_is_refused_by_the_reread (test_network_policy.CreatedIdentityTests.test_replacement_appearing_after_readiness_is_refused_by_the_reread)
+AttributeError: module 'test_network_policy_runner' has no attribute 'IdentityMismatch'
+ERROR: test_tenant_replacement_ready_condition_is_not_accepted (test_network_policy.CreatedIdentityTests.test_tenant_replacement_ready_condition_is_not_accepted)
+AttributeError: module 'test_network_policy_runner' has no attribute 'IdentityMismatch'
+Ran 38 tests in 0.412s
+FAILED (errors=5)

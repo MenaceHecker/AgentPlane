@@ -1,0 +1,14 @@
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	1.403s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	1.742s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	5.617s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	2.098s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	2.248s
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	2.818s
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	2.603s
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	3.009s
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	2.352s
+ok  	github.com/MenaceHecker/AgentPlane/internal/webhook	3.437s
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	(cached)

@@ -1,0 +1,6 @@
+{
+  "go": "go version go1.27.4 darwin/arm64",
+  "helm": "v4.2.0+g0646808",
+  "kind": "kind v0.31.0 go1.25.5 darwin/arm64",
+  "kubectl": "{\n  \"clientVersion\": {\n    \"major\": \"1\",\n    \"minor\": \"36\",\n    \"gitVersion\": \"v1.36.0\",\n    \"gitCommit\": \"ecf6decece6a6de25a57aad9ba90b6ce580f6f78\",\n    \"gitTreeState\": \"clean\",\n    \"buildDate\": \"2026-04-22T13:51:51Z\",\n    \"goVersion\": \"go1.26.2\",\n    \"compiler\": \"gc\",\n    \"platform\": \"darwin/arm64\"\n  },\n  \"kustomizeVersion\": \"v5.8.1\"\n}"
+}

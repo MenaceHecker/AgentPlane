@@ -1,0 +1,29 @@
+{
+  "cleanup_complete": false,
+  "cluster": "agentplane-p1-netpol",
+  "cluster_deleted": false,
+  "commands_jsonl": "commands.jsonl",
+  "context": "kind-agentplane-p1-netpol",
+  "failure": "TypeError: can only concatenate str (not \"bool\") to str",
+  "fixtures": [],
+  "limitations": [
+    "local kind with Cilium v1.20.5 only",
+    "enumerated TCP and TCP DNS paths only",
+    "no AKS/production or universal-isolation claim",
+    "no ICMP or gateway-egress claim"
+  ],
+  "manager_exit": null,
+  "manager_state": null,
+  "matrix_complete": false,
+  "probe_image": "agentplane/p1-t8-probe:e334eeb6",
+  "probe_image_id": null,
+  "run_id": "e334eeb6",
+  "started_utc_ns": 1796830650524378000,
+  "status": "FAILED",
+  "task": "P1-T8",
+  "trial_count": 0,
+  "trials_jsonl": "trials.jsonl",
+  "user_context_sha256_after": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_sha256_before": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_unchanged": true
+}

@@ -1,0 +1,16 @@
+$ make test
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	1.408s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	1.491s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	1.775s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	1.559s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	7.238s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	2.377s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	1.859s
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	1.770s
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	2.797s
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	3.710s
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	3.022s
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	3.590s
+ok  	github.com/MenaceHecker/AgentPlane/internal/webhook	4.065s
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	5.438s
+exit=0

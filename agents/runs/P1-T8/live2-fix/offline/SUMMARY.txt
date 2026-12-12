@@ -1,0 +1,43 @@
+go-netpol exit=0 wall=5s
+python-network-policy exit=0 wall=1s
+make-netpol-harness-test exit=0 wall=0s
+netpol-chart-check exit=0 wall=1s
+kind-config-test exit=0 wall=48s
+kindshape-test exit=0 wall=1s
+fmt-check exit=0 wall=0s
+lint exit=0 wall=2s
+test exit=0 wall=0s
+contracts-check exit=0 wall=2s
+check-generated exit=0 wall=1s
+build exit=0 wall=6s
+envtest-1.35.0 exit=0 wall=211s
+envtest-1.37.0 exit=0 wall=206s
+controller-coverage exit=0 wall=218s
+drift-harness-test exit=0 wall=371s
+supervisor-test exit=0 wall=25s
+smoke-cleanup-test exit=0 wall=52s
+make-args-test exit=0 wall=37s
+mock-smoke exit=0 wall=2s
+secrets exit=0 wall=55s
+secrets-history exit=0 wall=0s
+secrets-selftest exit=0 wall=4s
+git-diff-check exit=0 wall=0s
+status:
+ D CLAUDE_CODE_PROMPT.md
+ D P1-T2-CLAUDE-PROMPT.md
+ D P1-T4-CLAUDE-PROMPT.md
+ D P1-T5-CLAUDE-PROMPT.md
+ D P1-T6-CLAUDE-PROMPT.md
+ D P1-T6-FINAL-ACCEPTANCE-CLAUDE-PROMPT.md
+ D P1-T7-CLAUDE-PROMPT.md
+ D P1-T7-R1-CLAUDE-PROMPT.md
+ D P1-T7-R2-FIX-CLAUDE-PROMPT.md
+ D P1-T7-REV2-CLAUDE-PROMPT.md
+ D P1-T8-EXECUTION-CLAUDE-PROMPT.md
+ D P1-T8-RESUME-CLAUDE-PROMPT.md
+?? AgentPlane_Requirements_and_Phased_Plan.docx
+?? P1-T8-LIVE-ACCEPTANCE-CLAUDE-PROMPT.md
+?? agents/runs/P1-T8/live-20261211T014743Z-4b2381ec/diagnostics/
+?? agents/runs/P1-T8/live2-fix/
+4fd070d60bebcddf22d8302b25fe0bbbaaf93166
+DONE

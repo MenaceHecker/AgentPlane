@@ -1,0 +1,5 @@
+Pulled: quay.io/cilium/charts/cilium:1.20.5
+Digest: sha256:873a782bf1064b08fbb05f64c4ed50fcb66d6f05f981f817bddd91f038b69935
+Error: INSTALLATION FAILED: resource DaemonSet/kube-system/cilium not ready. status: InProgress, message: Available: 0/3
+resource Deployment/kube-system/cilium-operator not ready. status: InProgress, message: Available: 0/1
+context deadline exceeded

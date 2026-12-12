@@ -1,0 +1,4 @@
+# mutation: post-readiness re-read identity check removed from create_pod
+FAIL: test_replacement_appearing_after_readiness_is_refused_by_the_reread (test_network_policy.CreatedIdentityTests.test_replacement_appearing_after_readiness_is_refused_by_the_reread)
+Ran 38 tests in 0.386s
+FAILED (failures=1)

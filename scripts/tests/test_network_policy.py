@@ -1,0 +1,1701 @@
+"""Offline tests for P1-T8 chart validation and NetworkPolicy test assumptions."""
+
+import os
+import sys
+import unittest
+import io
+import json
+import importlib.util
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "scripts"))
+import check_cilium_chart  # noqa: E402
+_SPEC = importlib.util.spec_from_file_location("test_network_policy_runner", os.path.join(REPO, "scripts", "test-network-policy.py"))
+runner = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(runner)
+FIXTURES = os.path.join(HERE, "fixtures", "network-policy")
+
+AGENT_IMAGE = next(image for image in check_cilium_chart.EXPECTED_IMAGES if "/cilium:" in image)
+OPERATOR_IMAGE = next(image for image in check_cilium_chart.EXPECTED_IMAGES if "/operator-generic:" in image)
+
+
+def rendered(agent_image=AGENT_IMAGE, operator_image=OPERATOR_IMAGE, extra_resource=""):
+    return """apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: cilium
+spec:
+  template:
+    spec:
+      containers:
+      - name: cilium-agent
+        image: %s
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cilium-operator
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+      - name: cilium-operator
+        image: %s
+%s
+""" % (agent_image, operator_image, extra_resource)
+
+
+class CiliumChartValidationTests(unittest.TestCase):
+    def test_accepts_the_two_exact_pinned_images_and_one_operator(self):
+        self.assertEqual(check_cilium_chart.validate(rendered()), [])
+
+    def test_rejects_an_unpinned_or_unapproved_image(self):
+        errors = check_cilium_chart.validate(rendered(agent_image="quay.io/cilium/cilium:v1.20.5"))
+        self.assertTrue(any("unapproved or unpinned" in error for error in errors), errors)
+
+    def test_rejects_missing_required_image(self):
+        errors = check_cilium_chart.validate(rendered(operator_image=AGENT_IMAGE))
+        self.assertTrue(any("required pinned image" in error for error in errors), errors)
+
+    def test_rejects_multiple_operator_replicas(self):
+        errors = check_cilium_chart.validate(rendered().replace("replicas: 1", "replicas: 2"))
+        self.assertTrue(any("exactly one replica" in error for error in errors), errors)
+
+    def test_rejects_standalone_hubble_or_envoy_resources(self):
+        extra = "---\napiVersion: apps/v1\nkind: DaemonSet\nmetadata:\n  name: cilium-envoy\n"
+        errors = check_cilium_chart.validate(rendered(extra_resource=extra))
+        self.assertTrue(any("standalone Hubble/Envoy" in error for error in errors), errors)
+
+    def test_rejects_empty_or_image_free_render(self):
+        errors = check_cilium_chart.validate("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: empty\n")
+        self.assertTrue(any("no image references" in error for error in errors), errors)
+
+
+class HarnessBoundaryTests(unittest.TestCase):
+    def test_cli_accepts_only_the_dedicated_cluster(self):
+        args = runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER])
+        self.assertEqual(args.cluster, "agentplane-p1-netpol")
+        for argv in ([], ["--cluster", "agentplane-p1"], ["--cluster", "agentplane-p1-exit"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                runner.build_parser().parse_args(argv)
+
+    def test_absent_gate_refuses_only_a_present_authorized_name(self):
+        runner.require_cluster_absent("agentplane\nagentplane-p1\nagentplane-p1-exit\n")
+        with self.assertRaisesRegex(runner.RunError, "already exists"):
+            runner.require_cluster_absent("agentplane-p1-netpol\n")
+
+    def test_private_kubeconfig_must_be_single_context_and_expected_name(self):
+        cfg = {"current-context": runner.CONTEXT,
+               "contexts": [{"name": runner.CONTEXT, "context": {"cluster": runner.CONTEXT, "user": "u"}}],
+               "clusters": [{"name": runner.CONTEXT, "cluster": {"server": "https://127.0.0.1:6443"}}],
+               "users": [{"name": "u", "user": {"token": "redacted"}}]}
+        self.assertEqual(runner.verify_private_kubeconfig_view(json.dumps(cfg)),
+                         {"context": runner.CONTEXT, "contexts": 1, "clusters": 1, "users": 1})
+        cfg["contexts"].append(dict(cfg["contexts"][0], name="foreign"))
+        with self.assertRaisesRegex(runner.RunError, "exactly one"):
+            runner.verify_private_kubeconfig_view(json.dumps(cfg))
+
+    def test_docker_endpoint_must_be_local_unix_socket(self):
+        self.assertTrue(runner.is_local_docker_endpoint("unix:///var/run/docker.sock"))
+        for endpoint in ("tcp://127.0.0.1:2375", "unix://remote/path", "unix:///tmp/../remote.sock", ""):
+            with self.subTest(endpoint=endpoint):
+                self.assertFalse(runner.is_local_docker_endpoint(endpoint))
+
+    def test_node_gate_checks_version_readiness_pool_labels_and_count(self):
+        with open(os.path.join(FIXTURES, "nodes.json"), encoding="utf-8") as stream:
+            doc = json.load(stream)
+        nodes = doc["items"]
+        self.assertEqual(set(runner.parse_nodes(json.dumps(doc))), {"control-plane", "system", "tenant"})
+        nodes[2]["status"]["conditions"][0]["status"] = "False"
+        with self.assertRaisesRegex(runner.RunError, "not Ready"):
+            runner.parse_nodes(json.dumps({"items": nodes}))
+        nodes[2]["status"]["conditions"][0]["status"] = "True"
+        nodes[2]["spec"]["taints"] = []
+        with self.assertRaisesRegex(runner.RunError, "NoSchedule taint"):
+            runner.parse_nodes(json.dumps({"items": nodes}))
+        with self.assertRaisesRegex(runner.RunError, "exactly three"):
+            runner.parse_nodes(json.dumps({"items": nodes[:2]}))
+        self.assertTrue(runner.kernel_at_least_510("6.12.1-linuxkit"))
+        self.assertTrue(runner.kernel_at_least_510("5.10.0"))
+        self.assertFalse(runner.kernel_at_least_510("5.9.99"))
+
+    def test_cilium_readiness_requires_pinned_spec_running_container_and_runtime_image_id(self):
+        # Runtime IDs are distinct from the pinned OCI index digests, as containerd reports them.
+        digest = "sha256:" + "a" * 64
+        operator_digest = "sha256:" + "b" * 64
+        self.assertNotIn(digest, runner.AGENT_IMAGE)
+        self.assertNotIn(operator_digest, runner.OPERATOR_IMAGE)
+        nodes = ["cp", "system", "tenant"]
+        daemonset = {"status": {"desiredNumberScheduled": 3, "numberReady": 3}}
+        agent_pods = {"items": [{"metadata": {"name": "cilium-" + node},
+                                 "spec": {"nodeName": node, "containers": [{"image": runner.AGENT_IMAGE}]},
+                                 "status": {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}],
+                                            "containerStatuses": [{"imageID": "containerd://" + digest, "state": {"running": {}}}]}}
+                                for node in nodes]}
+        operator = {"status": {"availableReplicas": 1, "readyReplicas": 1},
+                    "spec": {"selector": {"matchLabels": {"app": "cilium-operator"}}}}
+        operator_pods = {"items": [{"metadata": {"name": "cilium-operator-0"},
+                                    "spec": {"containers": [{"image": runner.OPERATOR_IMAGE}]},
+                                    "status": {"phase": "Running", "conditions": [{"type": "Ready", "status": "True"}],
+                                               "containerStatuses": [{"imageID": "containerd://" + operator_digest, "state": {"running": {}}}]}}]}
+
+        class CNIState(runner.NetworkPolicyRun):
+            def __init__(self):
+                super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]),
+                                 io.StringIO(), io.StringIO())
+                self.node_pools = {"control-plane": "cp", "system": "system", "tenant": "tenant"}
+                self.responses = [daemonset, agent_pods, operator, operator_pods]
+
+            def json_command(self, label, *args, **kwargs):
+                return self.responses.pop(0)
+
+        state = CNIState()
+        self.assertEqual(state.cilium_daemonset(), {"desired": 3, "ready": 3,
+                                                     "image_ids": ["containerd://" + digest] * 3})
+        self.assertEqual(state.cilium_operator(), {"available": 1,
+                                                    "image_ids": ["containerd://" + operator_digest]})
+
+        def agent_with(change):
+            doc = json.loads(json.dumps(agent_pods))
+            change(doc["items"][0])
+            state = CNIState()
+            state.responses = [daemonset, doc]
+            return state
+
+        def operator_with(change):
+            doc = json.loads(json.dumps(operator_pods))
+            change(doc["items"][0])
+            state = CNIState()
+            state.responses = [operator, doc]
+            return state
+
+        def wrong_spec(pod):
+            pod["spec"]["containers"][0]["image"] = "quay.io/cilium/cilium:v1.20.5"
+
+        def no_id(pod):
+            del pod["status"]["containerStatuses"][0]["imageID"]
+
+        def empty_id(pod):
+            pod["status"]["containerStatuses"][0]["imageID"] = " "
+
+        def not_running(pod):
+            pod["status"]["containerStatuses"][0]["state"] = {"waiting": {}}
+
+        for change, message in ((wrong_spec, "exact pinned image"), (no_id, "no runtime-reported imageID"),
+                                (empty_id, "no runtime-reported imageID"), (not_running, "not running")):
+            with self.assertRaisesRegex(runner.RunError, message):
+                agent_with(change).cilium_daemonset()
+            if change is not wrong_spec:
+                with self.assertRaisesRegex(runner.RunError, message):
+                    operator_with(change).cilium_operator()
+        with self.assertRaisesRegex(runner.RunError, "exact pinned image"):
+            operator_with(lambda pod: pod["spec"]["containers"][0].update(image="quay.io/cilium/operator-generic:v1.20.5")).cilium_operator()
+        # A runtime ID that equals the pinned index digest is not required and not special.
+        pinned = runner.AGENT_IMAGE.split("@", 1)[1]
+        agent_pods["items"][0]["status"]["containerStatuses"][0]["imageID"] = "containerd://" + pinned
+        state = CNIState()
+        state.responses = [daemonset, agent_pods]
+        self.assertEqual(state.cilium_daemonset()["image_ids"][0], "containerd://" + pinned)
+
+    def test_cleanup_refusal_stops_before_deleting_tenant_or_namespace(self):
+        args = runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER])
+
+        class RefusingCleanup(runner.NetworkPolicyRun):
+            def __init__(self):
+                super().__init__(args, io.StringIO(), io.StringIO())
+                self.run_id = "abcd1234"
+                self.kubeconfig = "/private/kubeconfig"
+                self.fixtures = [{"kind": "Tenant", "name": "p1t8-abcd1234-a", "namespace": "",
+                                  "uid": "tenant-uid", "run_label": self.run_id}]
+                self.calls = []
+
+            def command(self, tool, label, argv, **kwargs):
+                self.calls.append((tool, label, argv))
+                raise runner.RunError("refused UID mismatch")
+
+        run = RefusingCleanup()
+        with self.assertRaisesRegex(runner.RunError, "refused UID mismatch"):
+            run.cleanup_fixtures()
+        self.assertTrue(run.cleanup_refused)
+        self.assertEqual(len(run.calls), 1)
+        tool, label, argv = run.calls[0]
+        self.assertEqual((tool, label), ("cleanup", "cleanup-Tenant-p1t8-abcd1234-a"))
+        self.assertIn("--uid", argv)
+        self.assertIn("tenant-uid", argv)
+        self.assertIn("--run-id", argv)
+        self.assertIn("abcd1234", argv)
+
+    def test_denial_classification_requires_healthy_listener_and_positive_controls(self):
+        self.assertEqual(runner.classify_connectivity(1, "", "DIAL_CONNECT_FAILED: timeout", False, True, True), "PASS_DENY")
+        self.assertEqual(runner.classify_connectivity(0, "TCP_OK", "", True, True, True), "PASS_ALLOW")
+        with self.assertRaisesRegex(runner.RunError, "listener health"):
+            runner.classify_connectivity(1, "", "DIAL_CONNECT_FAILED: timeout", False, False, True)
+        with self.assertRaisesRegex(runner.RunError, "positive control"):
+            runner.classify_connectivity(1, "", "DIAL_CONNECT_FAILED: timeout", False, True, False)
+        with self.assertRaisesRegex(runner.RunError, "not a policy deny"):
+            runner.classify_connectivity(1, "", "DIAL_RESPONSE_FAILED: unexpected", False, True, True)
+
+    def test_dns_classification_does_not_accept_arbitrary_failures(self):
+        self.assertEqual(runner.classify_dns(1, "", "DNS_CONNECT_FAILED: timeout", False, True), "PASS_DENY")
+        self.assertEqual(runner.classify_dns(0, "DNS_TCP_OK", "", True, True), "PASS_ALLOW")
+        with self.assertRaisesRegex(runner.RunError, "not a policy deny"):
+            runner.classify_dns(1, "", "DNS_RESPONSE_FAILED: malformed", False, True)
+
+    def test_policy_gate_requires_controller_ownership_and_empty_default_deny(self):
+        with open(os.path.join(FIXTURES, "controller-policy.json"), encoding="utf-8") as stream:
+            obj = json.load(stream)
+        self.assertEqual(runner.verify_tenant_policy(obj, "tenant-a", "t-1")["uid"], "np-1")
+        bad = json.loads(json.dumps(obj))
+        bad["spec"]["egress"] = [{"to": []}]
+        with self.assertRaisesRegex(runner.RunError, "allow rules"):
+            runner.verify_tenant_policy(bad, "tenant-a", "t-1")
+        with self.assertRaisesRegex(runner.RunError, "ownership"):
+            runner.verify_tenant_policy(obj, "tenant-a", "wrong")
+
+    def test_fixture_creation_uses_create_and_refuses_name_collisions(self):
+        args = runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER])
+
+        class FixtureRun(runner.NetworkPolicyRun):
+            def __init__(self):
+                super().__init__(args, io.StringIO(), io.StringIO())
+                self.calls = []
+                self.run_id = "abcd1234"
+                self.fixtures = []
+                self.tenant_records = {}
+                self.pods = {}
+                self.control_namespace = None
+                self.evidence = tempfile.mkdtemp(prefix="p1t8-create-test-")
+
+            def kubectl(self, label, *argv, **kwargs):
+                self.calls.append((label, argv))
+                payload = json.loads(kwargs["stdin_bytes"])
+                if label.startswith("create-tenant-"):
+                    payload["metadata"]["uid"] = "tenant-uid"
+                elif label == "create-control-namespace":
+                    payload["metadata"]["uid"] = "control-uid"
+                elif label.startswith("create-pod-"):
+                    payload["metadata"]["uid"] = "pod-uid"
+                return runner.CommandResult(label, list(argv), 0, json.dumps(payload), "", 1, ())
+
+            def wait_until(self, label, predicate, **kwargs):
+                return True
+
+            def api_object(self, kind, name, namespace=None, *path):
+                if kind == "tenant":
+                    return {"metadata": {"name": name, "uid": "tenant-uid", "labels": {runner.RUN_LABEL: self.run_id}}}
+                if kind == "namespace":
+                    if name.endswith("-control"):
+                        return {"metadata": {"name": name, "uid": "control-uid", "labels": {runner.RUN_LABEL: self.run_id}}}
+                    return {"metadata": {"name": name, "uid": "namespace-uid",
+                                         "labels": {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "tenant-uid"}}}
+                if kind == "networkpolicy":
+                    return {"metadata": {"name": runner.NETWORK_POLICY_NAME, "namespace": namespace,
+                                         "uid": "policy-uid", "labels": {runner.LABEL_TENANT: namespace,
+                                         runner.LABEL_TENANT_UID: "tenant-uid"}},
+                            "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}}
+                if kind == "pod":
+                    return {"metadata": {"name": name, "uid": "pod-uid", "labels": {
+                                runner.RUN_LABEL: self.run_id}},
+                            "spec": {"nodeName": "worker"}, "status": {"podIP": "10.244.1.5"}}
+                raise AssertionError("unexpected object read: %s" % kind)
+
+        run = FixtureRun()
+        try:
+            tenant = run.create_tenant("a")
+            run.create_control_namespace()
+            run.create_pod("control-system", run.control_namespace, "system")
+            create_calls = [argv for _, argv in run.calls]
+            self.assertEqual(len(create_calls), 3)
+            self.assertTrue(all(argv[0] == "create" for argv in create_calls), create_calls)
+            self.assertEqual(tenant["uid"], "tenant-uid")
+        finally:
+            import shutil
+            shutil.rmtree(run.evidence)
+
+    def test_every_cluster_command_gets_private_kubeconfig_and_context(self):
+        self.assertEqual(runner.kubectl_argv("/private/run/kubeconfig", "get", "nodes"),
+                         ["kubectl", "--kubeconfig", "/private/run/kubeconfig", "--context", runner.CONTEXT, "get", "nodes"])
+        args = runner.helm_argv("/private/run/kubeconfig", "status", "cilium")
+        self.assertIn("--kubeconfig", args)
+        self.assertIn("--kube-context", args)
+        self.assertIn(runner.CONTEXT, args)
+
+    def test_cilium_install_digests_keep_sha256_prefix_and_match_values_file(self):
+        # Live attempt 2 failed because bare-hex digests rendered image@<hex>, an invalid reference.
+        import re
+        args = runner.cilium_install_set_args()
+        sets = dict(a.split("=", 1) for a in args if "=" in a)
+        with open(os.path.join(REPO, "deploy/kind/netpol/cilium-values.yaml"), encoding="utf-8") as handle:
+            values = handle.read()
+        for key, value_name in (("image.digest", "digest"), ("operator.image.genericDigest", "genericDigest")):
+            self.assertRegex(sets[key], r"^sha256:[0-9a-f]{64}$", key)
+            self.assertIn("%s: %s" % (value_name, sets[key]), values, key)
+        self.assertEqual("image@" + sets["image.digest"], "image@" + runner.AGENT_IMAGE.split("@", 1)[1])
+        self.assertEqual(sets["operator.image.genericDigest"], runner.OPERATOR_IMAGE.split("@", 1)[1])
+        self.assertEqual(sets["image.useDigest"], "true")
+        self.assertEqual(sets["operator.image.useDigest"], "true")
+
+    def test_probe_is_built_as_static_linux_binary_and_host_tools_are_not(self):
+        # Live attempt 3 failed: a host (Mach-O) probe in a Linux scratch image crash-looped with exit 255.
+        env = runner.probe_build_environment("arm64")
+        self.assertEqual((env["GOOS"], env["GOARCH"], env["CGO_ENABLED"]), ("linux", "arm64", "0"))
+        self.assertEqual(runner.probe_build_environment("x86_64")["GOARCH"], "amd64")
+        self.assertEqual(runner.probe_build_environment("aarch64")["GOARCH"], "arm64")
+        with self.assertRaises(runner.RunError):
+            runner.probe_build_environment("riscv64")
+        host = runner.go_build_environment()
+        for key in ("GOOS", "GOARCH", "CGO_ENABLED"):
+            self.assertNotIn(key, host, key)
+        self.assertEqual(env["GOWORK"], "off")
+        self.assertEqual(env["GOTOOLCHAIN"], "local")
+
+    def _build_run(self, inspect_arch):
+        import types
+        calls = []
+
+        class Result:
+            def __init__(self, out=""):
+                self.stdout = out
+
+        class BuildRun(runner.NetworkPolicyRun):
+            def __init__(self):
+                self.wd = types.SimpleNamespace(path=tempfile.mkdtemp(), adopt_file=lambda name: None)
+                self.image = "agentplane/p1-t8-probe:test"
+                self.calls = calls
+
+            def command(self, tool, label, args, env=None, **kw):
+                calls.append((tool, label, list(args), env))
+                if label == "go-build:probe" or label.startswith("go-build:"):
+                    with open(args[args.index("-o") + 1], "wb") as handle:
+                        handle.write(b"bin")
+                if label == "inspect-probe-image":
+                    return Result("sha256:" + "a" * 64 + " " + inspect_arch)
+                return Result()
+
+        return BuildRun(), calls
+
+    def test_build_passes_linux_env_only_to_probe_and_checks_image_architecture(self):
+        want = runner.probe_goarch()
+        run, calls = self._build_run(want)
+        run.build_tools_and_image()
+        builds = {label: env for tool, label, args, env in calls if tool == "go"}
+        self.assertEqual(builds["go-build:probe"]["GOOS"], "linux")
+        self.assertEqual(builds["go-build:probe"]["CGO_ENABLED"], "0")
+        for label in ("go-build:manager", "go-build:cleanup"):
+            self.assertNotIn("GOOS", builds[label], label)
+        wrong = "amd64" if want == "arm64" else "arm64"
+        run, _ = self._build_run(wrong)
+        with self.assertRaises(runner.RunError):
+            run.build_tools_and_image()
+
+    def test_child_environment_drops_ambient_cluster_credentials(self):
+        clean = runner.child_environment({"PATH": "/stub", "KUBECONFIG": "/foreign", "KUBERNETES_SERVICE_HOST": "x", "DOCKER_HOST": "tcp://remote", "DOCKER_CONTEXT": "remote", "HOME": "/h"})
+        self.assertEqual(clean, {"PATH": "/stub", "HOME": "/h"})
+
+    def test_go_build_environment_disables_workspace_and_user_go_flags(self):
+        env = runner.go_build_environment()
+        self.assertNotIn("GOFLAGS", env)
+        self.assertEqual(env["GOWORK"], "off")
+        self.assertEqual(env["GOENV"], "off")
+        self.assertEqual(env["GOTOOLCHAIN"], "local")
+
+    def test_tool_override_is_in_process_and_allowlisted(self):
+        args = runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER])
+        run = runner.NetworkPolicyRun(args, io.StringIO(), io.StringIO(), tool_overrides={"kubectl": "/stub/kubectl"})
+        self.assertEqual(run.argv("kubectl", "get", "nodes"), ["/stub/kubectl", "get", "nodes"])
+        with self.assertRaisesRegex(runner.RunError, "unsupported keys"):
+            runner.NetworkPolicyRun(args, io.StringIO(), io.StringIO(), tool_overrides={"shell": "/bin/sh"})
+        for forbidden in ("gcloud", "az", "terraform", "gator", "helmfile"):
+            with self.subTest(tool=forbidden), self.assertRaisesRegex(runner.RunError, "unsupported keys"):
+                runner.NetworkPolicyRun(args, io.StringIO(), io.StringIO(), tool_overrides={forbidden: "/stub"})
+
+    def test_owned_stub_command_is_reaped_and_cannot_inherit_ambient_cluster_or_docker_target(self):
+        args = runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER])
+        with tempfile.TemporaryDirectory(prefix="p1t8-offline-") as root:
+            run = runner.NetworkPolicyRun(args, io.StringIO(), io.StringIO(), tool_overrides={"kubectl": sys.executable})
+            run.owner = runner.op.Owner()
+            run.owner.install_signal_handlers()
+            run.wd = runner.ow.Workdir.create("p1t8-test", tmpdir=root)
+            run.evidence = os.path.join(root, "evidence")
+            os.mkdir(run.evidence, 0o700)
+            os.mkdir(os.path.join(run.evidence, "commands"), 0o700)
+            env = runner.child_environment({"PATH": os.environ.get("PATH", ""), "KUBECONFIG": "/foreign",
+                                           "KUBERNETES_SERVICE_HOST": "10.0.0.1", "DOCKER_HOST": "tcp://remote",
+                                           "DOCKER_CONTEXT": "cloud"})
+            result = run.run_command("kubectl", "stub-argv", [os.path.join(FIXTURES, "stub_echo.py"),
+                                       "--kubeconfig", "/private/run", "--context", runner.CONTEXT], env=env)
+            child = run.children[-1]
+            self.assertEqual(child.state, runner.op.State.REAPED)
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["argv"], ["--kubeconfig", "/private/run", "--context", runner.CONTEXT])
+            self.assertEqual(payload["ambient"], {"KUBECONFIG": None, "KUBERNETES_SERVICE_HOST": None,
+                                                   "DOCKER_HOST": None, "DOCKER_CONTEXT": None})
+            run.owner.close()
+            run.owner.restore_signal_handlers()
+            self.assertTrue(run.wd.cleanup().ok)
+
+    def test_manager_workdir_is_retained_until_stub_manager_is_reaped(self):
+        args = runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER])
+
+        class StubRun(runner.NetworkPolicyRun):
+            def manager_ready(self):
+                self.owner.poll(self.manager)
+                if self.manager.done:
+                    return False
+                return b"stub manager started" in self.owner.log_read(self.manager, 0, 1024, stream="stdout")
+
+        with tempfile.TemporaryDirectory(prefix="p1t8-manager-") as root:
+            run = StubRun(args, io.StringIO(), io.StringIO(), tool_overrides={
+                "manager": os.path.join(FIXTURES, "stub_manager.py")})
+            run.owner = runner.op.Owner()
+            run.owner.install_signal_handlers()
+            run.wd = runner.ow.Workdir.create("p1t8-manager", tmpdir=root)
+            run.evidence = os.path.join(root, "evidence")
+            os.mkdir(run.evidence, 0o700)
+            kube = run.wd.create_file("kubeconfig")
+            os.close(kube)
+            run.kubeconfig = run.wd.file_path("kubeconfig")
+            run.start_manager()
+            self.assertEqual(run.manager.state, runner.op.State.OWNED)
+            self.assertFalse(run.remove_workdir())
+            self.assertTrue(os.path.isdir(run.wd.path))
+            run.stop_manager()
+            self.assertEqual(run.manager.state, runner.op.State.REAPED)
+            self.assertEqual(run.manager.exit_code, 0)
+            self.assertTrue(os.path.isfile(os.path.join(run.evidence, "manager-01.out")))
+            self.assertTrue(run.remove_workdir())
+
+
+class FakeManager:
+    def __init__(self, state, exit_code=0):
+        self.state, self.exit_code, self.done, self.escalated = state, exit_code, True, False
+
+
+class LifecycleRun(runner.NetworkPolicyRun):
+    """Drives the real execute()/report()/teardown ordering with every live step replaced by a stub."""
+
+    def __init__(self, cluster_listing, matrix_error=None, cleanup_error=None, manager_state=None):
+        super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]),
+                         io.StringIO(), io.StringIO())
+        self.evidence = tempfile.mkdtemp(prefix="p1t8-lifecycle-test-")
+        self.run_id = "abcd1234"
+        self.cluster_listing = cluster_listing  # list of stdout values for successive `kind get clusters`
+        self.matrix_error, self.cleanup_error = matrix_error, cleanup_error
+        self.manager_state = manager_state or runner.op.State.REAPED
+        self.calls = []
+        self.workdir_removed = False
+
+    def preflight(self):
+        self.cluster_created = True
+        self.user_context_before = "ctx-hash"
+        self.fixtures = [{"kind": "Tenant", "name": "p1t8-abcd1234-a", "namespace": "", "uid": "tenant-uid"}]
+
+    def read_user_context(self):
+        return "ctx-hash"
+
+    def core_dns_ip(self):
+        return "10.96.0.10"
+
+    def health_check_listeners(self):
+        pass
+
+    def positive_controls(self):
+        pass
+
+    def run_policy_absent_control(self, dns_ip):
+        pass
+
+    def run_matrix(self, dns_ip):
+        if self.matrix_error:
+            raise runner.RunError(self.matrix_error)
+
+    def cleanup_fixtures(self):
+        if self.cleanup_error:
+            self.cleanup_refused = True
+            raise runner.RunError(self.cleanup_error)
+
+    def stop_manager(self):
+        self.manager = FakeManager(self.manager_state)
+
+    def remove_workdir(self):
+        self.workdir_removed = True
+        return True
+
+    def command(self, tool, label, args, **kwargs):
+        self.calls.append((tool, label, list(args)))
+        stdout = self.cluster_listing.pop(0) if (tool, args[:2]) == ("kind", ["get", "clusters"]) else ""
+        return runner.CommandResult(label, [tool] + list(args), 0, stdout, "", 1, ())
+
+    def deleted(self):
+        return [call for call in self.calls if call[0] == "kind" and call[2][:1] == ["delete"]]
+
+    def report_json(self):
+        with open(os.path.join(self.evidence, "report.json"), encoding="utf-8") as stream:
+            return json.load(stream)
+
+
+class LifecycleTests(unittest.TestCase):
+    PRESENT = runner.AUTHORIZED_CLUSTER + "\nagentplane-p1\n"
+    ABSENT = "agentplane-p1\n"
+
+    def run_lifecycle(self, **kwargs):
+        run = LifecycleRun(**kwargs)
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run, run.execute()
+
+    def test_cluster_presence_labels_both_branches_without_type_errors(self):
+        for expected, listing, label in ((True, self.PRESENT, "cluster-inventory-present"),
+                                         (False, self.ABSENT, "cluster-inventory-absent")):
+            run = LifecycleRun([listing])
+            run.cluster_presence(expected)
+            self.assertEqual(run.calls, [("kind", label, ["get", "clusters"])])
+            with open(os.path.join(run.evidence, "cluster-checks.jsonl"), encoding="utf-8") as stream:
+                record = json.loads(stream.read())
+            self.assertEqual(record, {"cluster": runner.AUTHORIZED_CLUSTER, "expected_present": expected,
+                                      "observed_present": expected, "passed": True})
+            self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+
+    def test_cluster_presence_mismatch_and_bad_expectation_raise(self):
+        for expected, listing in ((True, self.ABSENT), (False, self.PRESENT)):
+            run = LifecycleRun([listing])
+            self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+            with self.assertRaisesRegex(runner.RunError, "presence was"):
+                run.cluster_presence(expected)
+        run = LifecycleRun([self.PRESENT])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        with self.assertRaisesRegex(runner.RunError, "must be a bool"):
+            run.cluster_presence("present")
+        # Only the exact authorized name counts; a longer or foreign name is not a match.
+        run = LifecycleRun([runner.AUTHORIZED_CLUSTER + "-exit\nagentplane-p1\n"])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.cluster_presence(False)
+
+    def test_old_boolean_concatenation_would_have_failed_both_branches(self):
+        old_label = lambda expected: "cluster-inventory-" + expected  # noqa: E731  (the defective expression)
+        for expected in (True, False):
+            with self.assertRaises(TypeError):
+                old_label(expected)
+
+    def test_complete_run_reports_before_teardown_and_deletes_only_the_exact_cluster(self):
+        seen_at_delete = []
+
+        class Inspecting(LifecycleRun):
+            def command(self, tool, label, args, **kwargs):
+                if tool == "kind" and args[:1] == ["delete"]:
+                    # The evidence report must already exist, complete, when the delete is issued.
+                    seen_at_delete.append(self.report_json())
+                return super().command(tool, label, args, **kwargs)
+
+        run = Inspecting([self.PRESENT, self.ABSENT])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        code = run.execute()
+        self.assertEqual(code, 0)
+        labels = [call[1] for call in run.calls]
+        self.assertEqual(labels, ["cluster-inventory-present", "delete-authorized-cluster", "cluster-inventory-absent"])
+        self.assertEqual(run.deleted(), [("kind", "delete-authorized-cluster",
+                                          ["delete", "cluster", "--name", runner.AUTHORIZED_CLUSTER])])
+        self.assertEqual(len(seen_at_delete), 1)
+        before = seen_at_delete[0]
+        self.assertTrue(before["matrix_complete"])
+        self.assertTrue(before["cleanup_complete"])
+        self.assertFalse(before["cluster_deleted"])
+        self.assertEqual(before["manager_state"], runner.op.State.REAPED)
+        self.assertEqual(before["manager_exit"], 0)
+        final = run.report_json()
+        self.assertEqual((final["status"], final["matrix_complete"], final["cleanup_complete"], final["cluster_deleted"]),
+                         ("PASS", True, True, True))
+        self.assertTrue(run.workdir_removed)
+
+    def test_post_delete_presence_failure_never_reports_overall_pass(self):
+        run, code = self.run_lifecycle(cluster_listing=[self.PRESENT, self.PRESENT])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(run.deleted()), 1)
+        final = run.report_json()
+        self.assertNotEqual(final["status"], "PASS")
+        self.assertFalse(final["cluster_deleted"])
+
+    def test_failed_matrix_retains_cluster_and_evidence_and_reports_failed(self):
+        run, code = self.run_lifecycle(cluster_listing=[], matrix_error="matrix path failed")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.deleted(), [])
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["matrix_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertIn("matrix path failed", report["failure"])
+        self.assertFalse(run.workdir_removed)
+
+    def test_cleanup_refusal_never_deletes_the_cluster(self):
+        run, code = self.run_lifecycle(cluster_listing=[], cleanup_error="UID mismatch")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.deleted(), [])
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertFalse(run.workdir_removed)
+
+    def test_unreaped_manager_blocks_teardown_report_and_deletion(self):
+        run, code = self.run_lifecycle(cluster_listing=[], manager_state=runner.op.State.OWNED)
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.deleted(), [])
+        self.assertEqual(run.calls, [])
+        report = run.report_json()
+        self.assertNotEqual(report["status"], "PASS")
+        self.assertIn("manager is not REAPED", report["failure"])
+        self.assertFalse(run.workdir_removed)
+
+    def test_teardown_guard_names_each_missing_condition(self):
+        run = LifecycleRun([])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        with self.assertRaisesRegex(runner.RunError, "not created.*matrix.*cleanup.*manager"):
+            run.require_teardown_ready()
+        run.cluster_created, run.matrix_complete, run.cleanup_complete = True, True, True
+        run.manager = FakeManager(runner.op.State.REAPED)
+        run.require_teardown_ready()
+        for change in (lambda r: setattr(r, "matrix_complete", False), lambda r: setattr(r, "cleanup_complete", False),
+                       lambda r: setattr(r, "cleanup_refused", True), lambda r: setattr(r, "cluster_created", False),
+                       lambda r: setattr(r, "manager", FakeManager(runner.op.State.LOST)),
+                       lambda r: setattr(r, "manager", FakeManager(runner.op.State.REAPED, 1))):
+            other = LifecycleRun([])
+            self.addCleanup(__import__("shutil").rmtree, other.evidence, True)
+            other.cluster_created, other.matrix_complete, other.cleanup_complete = True, True, True
+            other.manager = FakeManager(runner.op.State.REAPED)
+            change(other)
+            with self.assertRaisesRegex(runner.RunError, "refusing teardown"):
+                other.require_teardown_ready()
+
+
+class CreatedIdentityTests(unittest.TestCase):
+    """A same-name replacement between CREATE and the later GET must never be adopted, probed or deleted."""
+
+    def make(self, kind, replace_on_read=True, replace_after_ready=False):
+        test = self
+
+        class Run(runner.NetworkPolicyRun):
+            def __init__(self):
+                super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]),
+                                 io.StringIO(), io.StringIO(), mono=self.clock, sleep=lambda _s: None)
+                self.run_id = "abcd1234"
+                self.kubeconfig = "/private/kubeconfig"
+                self.fixtures, self.pods, self.tenant_records = [], {}, {}
+                self.control_namespace = None
+                self.evidence = tempfile.mkdtemp(prefix="p1t8-identity-test-")
+                self.calls, self.reads, self.t = [], [], 0.0
+                self.namespaces = {"tenant-ns": {"uid": "ns-uid", "tenant": None, "run_id": None},
+                                   "control-ns": {"uid": "ns-uid", "tenant": None, "run_id": None}}
+
+            def clock(self):
+                self.t += 1.0
+                return self.t
+
+            def uid_on_read(self):
+                return "replacement-uid" if replace_on_read else "created-uid"
+
+            def kubectl(self, label, *argv, **kwargs):
+                payload = json.loads(kwargs["stdin_bytes"])
+                payload["metadata"]["uid"] = "created-uid"
+                return runner.CommandResult(label, list(argv), 0, json.dumps(payload), "", 1, ())
+
+            def command(self, tool, label, argv, **kwargs):
+                self.calls.append((tool, label, list(argv)))
+                if label.startswith("tenant-readiness-") or label.startswith("pod-readiness-"):
+                    name = label.split("-", 2)[2]
+                    ready_uid = "created-uid" if replace_after_ready else self.uid_on_read()
+                    doc = {"metadata": {"name": name, "uid": ready_uid, "labels": {runner.RUN_LABEL: self.run_id}},
+                           "status": {"phase": "Running", "podIP": "10.9.9.9",
+                                      "conditions": [{"type": "Ready", "status": "True"}]}}
+                    return runner.CommandResult(label, list(argv), 0, json.dumps(doc), "", 1, ())
+                return runner.CommandResult(label, list(argv), 0, "", "", 1, ())
+
+            def api_object(self, kind_, name, namespace=None, *path):
+                if kind_ == "namespace" and name in ("tenant-ns", "control-ns"):
+                    return {"metadata": {"name": name, "uid": "ns-uid", "labels": {}}}
+                self.reads.append(kind_)
+                if kind_ == "tenant":
+                    return {"metadata": {"name": name, "uid": self.uid_on_read(), "labels": {runner.RUN_LABEL: self.run_id}}}
+                if kind_ == "pod":
+                    return {"metadata": {"name": name, "uid": self.uid_on_read(), "labels": {runner.RUN_LABEL: self.run_id}},
+                            "spec": {"nodeName": "replacement-node"}, "status": {"podIP": "10.9.9.9"}}
+                raise AssertionError("unexpected read after an identity mismatch: %s" % kind_)
+
+        run = Run()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_pod_replacement_is_refused_before_its_ip_is_read_or_stored(self):
+        run = self.make("pod")
+        with self.assertRaisesRegex(runner.IdentityMismatch, "not the object this run created"):
+            run.create_pod("a-system", "tenant-ns", "system")
+        self.assertEqual(run.pods, {})
+        self.assertNotIn("pod", run.reads)  # the replacement's IP/node were never read
+        self.assertEqual([f["uid"] for f in run.fixtures], ["created-uid"])
+        self.assertNotIn("replacement-uid", json.dumps(run.fixtures))
+
+    def test_replacement_appearing_after_readiness_is_refused_by_the_reread(self):
+        for kind, call in (("pod", lambda r: r.create_pod("a-system", "tenant-ns", "system")),
+                           ("tenant", lambda r: r.create_tenant("a"))):
+            run = self.make(kind, replace_after_ready=True)
+            with self.assertRaisesRegex(runner.IdentityMismatch, "not the object this run created"):
+                call(run)
+            self.assertEqual(run.pods, {})
+            self.assertIn(kind, run.reads)  # the re-read happened and was what refused the replacement
+
+    def test_tenant_replacement_ready_condition_is_not_accepted(self):
+        run = self.make("tenant")
+        with self.assertRaisesRegex(runner.IdentityMismatch, "not the object this run created"):
+            run.create_tenant("a")
+        self.assertEqual(run.tenant_records["a"]["uid"], "created-uid")
+        self.assertEqual([(f["kind"], f["uid"]) for f in run.fixtures], [("Tenant", "created-uid")])
+        self.assertEqual(run.reads, [])  # no namespace/policy was read or recorded from a replacement
+
+    def test_cleanup_after_a_replacement_still_carries_the_original_uid(self):
+        run = self.make("pod")
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_pod("control-system", "control-ns", "system")
+        run.fixtures = [dict(f, kind="Pod") for f in run.fixtures]
+        run.cleanup_refused = False
+        run.wait_until = lambda *a, **k: True
+        run.object_absent = lambda *a, **k: True
+        run.cleanup_fixtures()
+        cleanup_calls = [c for c in run.calls if c[0] == "cleanup"]
+        self.assertTrue(cleanup_calls)
+        for _, _, argv in cleanup_calls:
+            self.assertEqual(argv[argv.index("--uid") + 1], "created-uid")
+            self.assertNotIn("replacement-uid", argv)
+
+    def test_unchanged_objects_are_accepted_and_the_created_uid_is_stored(self):
+        run = self.make("pod", replace_on_read=False)
+        run.create_pod("a-system", "tenant-ns", "system")
+        self.assertEqual(run.pods["a-system"]["uid"], "created-uid")
+        self.assertEqual(run.pods["a-system"]["ip"], "10.9.9.9")
+        self.assertEqual(run.fixtures[0]["uid"], "created-uid")
+
+    def test_identity_helper_checks_uid_and_run_label(self):
+        good = {"metadata": {"uid": "u", "labels": {runner.RUN_LABEL: "r"}}}
+        runner.require_created_identity(good, "Pod", "p", "u", "r")
+        with self.assertRaises(runner.IdentityMismatch):
+            runner.require_created_identity(good, "Pod", "p", "other", "r")
+        with self.assertRaises(runner.IdentityMismatch):
+            runner.require_created_identity(good, "Pod", "p", "u", "other-run")
+        with self.assertRaises(runner.IdentityMismatch):
+            runner.require_created_identity({"metadata": {"uid": "u"}}, "Pod", "p", "u", "r")
+        # A mismatch must not be retried as an ordinary wait observation.
+        run = LifecycleRun([])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.wait_until("x", lambda: runner.require_created_identity(good, "Pod", "p", "other", "r"), timeout=60)
+
+
+class IdentityStoreRun(runner.NetworkPolicyRun):
+    """In-memory API for the Namespace/Pod identity gates: every read comes from `store`, every exec is recorded."""
+
+    TENANT = {"name": "p1t8-abcd1234-a", "uid": "tenant-uid"}
+
+    def __init__(self):
+        super().__init__(runner.build_parser().parse_args(["--cluster", runner.AUTHORIZED_CLUSTER]),
+                         io.StringIO(), io.StringIO(), sleep=lambda _s: None)
+        self.run_id = "abcd1234"
+        self.kubeconfig = "/private/kubeconfig"
+        self.evidence = tempfile.mkdtemp(prefix="p1t8-ident-store-")
+        self.store, self.reads, self.kubectl_calls, self.commands, self.hooks = {}, [], [], [], []
+        tenant_ns = self.TENANT["name"]
+        control_ns = "p1t8-abcd1234-control"
+        self.control_namespace = control_ns
+        self.tenant_records = {"a": {"name": tenant_ns, "uid": "tenant-uid", "namespace": tenant_ns}}
+        self.namespaces = {tenant_ns: {"uid": "ns-a", "tenant": dict(self.TENANT), "run_id": None},
+                           control_ns: {"uid": "ns-c", "tenant": None, "run_id": self.run_id}}
+        self.store[("namespace", tenant_ns)] = self.ns_obj(tenant_ns, "ns-a", tenant=self.TENANT)
+        self.store[("namespace", control_ns)] = self.ns_obj(control_ns, "ns-c", run=True)
+        self.pods = {}
+        for key, namespace, ip in (("a-system", tenant_ns, "10.0.0.1"), ("a-tenant", tenant_ns, "10.0.0.2"),
+                                   ("control-system", control_ns, "10.0.1.1"), ("control-tenant", control_ns, "10.0.1.2")):
+            name = "p1t8-abcd1234-" + key
+            self.pods[key] = {"name": name, "namespace": namespace, "uid": "uid-" + key, "ip": ip, "node": "n", "tenant": None}
+            self.store[("pod", namespace, name)] = self.pod_obj(name, "uid-" + key, ip)
+        self.fixtures = [{"kind": "NetworkPolicy", "name": runner.NETWORK_POLICY_NAME, "namespace": tenant_ns, "uid": "policy-uid",
+                          "tenant_name": tenant_ns, "tenant_uid": "tenant-uid", "run_label": self.run_id}]
+
+    def ns_obj(self, name, uid, tenant=None, run=False):
+        labels = {}
+        if tenant:
+            labels.update({runner.LABEL_TENANT: tenant["name"], runner.LABEL_TENANT_UID: tenant["uid"]})
+        if run:
+            labels[runner.RUN_LABEL] = self.run_id
+        return {"metadata": {"name": name, "uid": uid, "labels": labels}}
+
+    def pod_obj(self, name, uid, ip):
+        return {"metadata": {"name": name, "uid": uid, "labels": {runner.RUN_LABEL: self.run_id}}, "status": {"podIP": ip}}
+
+    def replace_namespace(self, name, uid="ns-replacement"):
+        obj = dict(self.store[("namespace", name)])
+        obj["metadata"] = dict(obj["metadata"], uid=uid)
+        self.store[("namespace", name)] = obj
+
+    def replace_pod(self, key, uid="uid-replacement"):
+        pod = self.pods[key]
+        self.store[("pod", pod["namespace"], pod["name"])] = self.pod_obj(pod["name"], uid, "10.9.9.9")
+
+    def api_object(self, kind, name, namespace=None, *path):
+        self.reads.append((kind, name, namespace))
+        key = (kind, name) if kind == "namespace" else (kind, namespace, name)
+        if key not in self.store:
+            raise runner.RunError("%s %s not found" % (kind, name))
+        return json.loads(json.dumps(self.store[key]))
+
+    def kubectl(self, label, *argv, **kwargs):
+        self.kubectl_calls.append((label, argv))
+        if argv and argv[0] == "exec":
+            for hook in list(self.hooks):
+                hook(self)
+        return runner.CommandResult(label, list(argv), 0, "TCP_OK DNS_TCP_OK", "", 1, ())
+
+    def execs(self):
+        return [c for c in self.kubectl_calls if c[1] and c[1][0] == "exec"]
+
+    def creates(self):
+        return [c for c in self.kubectl_calls if c[1] and c[1][0] == "create"]
+
+
+class NamespaceAndExecIdentityTests(unittest.TestCase):
+    def run_obj(self):
+        run = IdentityStoreRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    # -- Tenant namespace --------------------------------------------------------------------
+    def tenant_run(self, namespace_obj):
+        """A run whose Tenant create/ready/read flow succeeds up to the controller-created Namespace read."""
+        run = self.run_obj()
+        name = "p1t8-abcd1234-a"
+        run.namespaces, run.tenant_records, run.fixtures, run.pods = {}, {}, [], {}
+        tenant = {"metadata": {"name": name, "uid": "tenant-uid", "labels": {runner.RUN_LABEL: run.run_id}}}
+        run.store = {("tenant", None, name): tenant, ("namespace", name): namespace_obj,
+                     ("networkpolicy", name, runner.NETWORK_POLICY_NAME): {
+                         "metadata": {"name": runner.NETWORK_POLICY_NAME, "namespace": name, "uid": "policy-uid",
+                                      "labels": {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "tenant-uid"}},
+                         "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}}}
+
+        def kubectl(label, *argv, **kwargs):
+            run.kubectl_calls.append((label, argv))
+            return runner.CommandResult(label, list(argv), 0, json.dumps(tenant), "", 1, ())
+        run.kubectl = kubectl
+        run.wait_until = lambda *a, **k: True
+        return run, name
+
+    def test_tenant_namespace_without_exact_ownership_markers_is_refused(self):
+        name = "p1t8-abcd1234-a"
+        good = {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "tenant-uid"}
+        cases = {"missing tenant label": {runner.LABEL_TENANT_UID: "tenant-uid"},
+                 "missing tenant-uid label": {runner.LABEL_TENANT: name},
+                 "wrong tenant-uid label": {runner.LABEL_TENANT: name, runner.LABEL_TENANT_UID: "other-uid"},
+                 "wrong tenant label": {runner.LABEL_TENANT: "someone-else", runner.LABEL_TENANT_UID: "tenant-uid"}}
+        for label, labels in cases.items():
+            run, _ = self.tenant_run({"metadata": {"name": name, "uid": "ns-1", "labels": labels}})
+            with self.assertRaises(runner.IdentityMismatch, msg=label):
+                run.create_tenant("a")
+            self.assertEqual(run.namespaces, {}, label)
+            self.assertFalse([f for f in run.fixtures if f["kind"] in ("Namespace", "NetworkPolicy")], label)
+            self.assertNotIn(("networkpolicy", runner.NETWORK_POLICY_NAME, name), run.reads, label)
+        run, _ = self.tenant_run({"metadata": {"name": name, "uid": "", "labels": good}})
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_tenant("a")
+        self.assertEqual(run.namespaces, {})
+        run, _ = self.tenant_run({"metadata": {"name": name, "uid": "ns-1", "labels": good}})
+        record = run.create_tenant("a")
+        self.assertEqual(run.namespaces[name]["uid"], "ns-1")
+        self.assertEqual(record["namespace_uid"], "ns-1")
+
+    def test_tenant_namespace_replacement_stops_fixture_creation_and_policy_logic(self):
+        run = self.run_obj()
+        name = run.TENANT["name"]
+        run.replace_namespace(name)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_pod("a-extra", name, "system", dict(run.TENANT))
+        self.assertEqual(run.creates(), [])
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(run.kubectl_calls, [])
+        self.assertEqual(run.commands, [])
+        self.assertEqual(run.namespaces[name]["uid"], "ns-a")  # the original UID is retained, never adopted
+
+    # -- control Namespace -------------------------------------------------------------------
+    def test_control_namespace_create_response_must_carry_uid_and_run_label(self):
+        for label, obj in (("missing run label", {"metadata": {"uid": "ns-c", "labels": {}}}),
+                           ("wrong run label", {"metadata": {"uid": "ns-c", "labels": {runner.RUN_LABEL: "other"}}}),
+                           ("empty uid", {"metadata": {"uid": "", "labels": {runner.RUN_LABEL: "abcd1234"}}})):
+            run = self.run_obj()
+            run.namespaces, run.fixtures, run.control_namespace = {}, [], None
+            run.kubectl = lambda lbl, *argv, _o=obj, **kw: runner.CommandResult(lbl, list(argv), 0, json.dumps(_o), "", 1, ())
+            with self.assertRaises(runner.IdentityMismatch, msg=label):
+                run.create_control_namespace()
+            self.assertEqual(run.namespaces, {}, label)
+            self.assertEqual(run.fixtures, [], label)
+            self.assertIsNone(run.control_namespace, label)
+
+    def test_control_namespace_replacement_blocks_pod_creation_and_probes(self):
+        run = self.run_obj()
+        run.replace_namespace(run.control_namespace)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.create_pod("control-extra", run.control_namespace, "system")
+        self.assertEqual(run.creates(), [])
+        with self.assertRaises(runner.IdentityMismatch):
+            run.exec_probe("control-system", "dial", run.pods["a-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+        self.assertEqual(run.namespaces[run.control_namespace]["uid"], "ns-c")
+
+    # -- Pod identity before every exec -------------------------------------------------------
+    def test_unchanged_pods_are_probed_and_the_exec_is_issued_after_the_identity_reads(self):
+        run = self.run_obj()
+        run.health_check_listeners()
+        self.assertEqual(len(run.execs()), 4)
+        run.exec_probe("control-system", "dial", run.pods["a-system"]["ip"], 1)
+        self.assertEqual(len(run.execs()), 5)
+
+    def test_pod_replaced_before_listener_health_is_never_exec_d(self):
+        run = self.run_obj()
+        run.replace_pod("a-tenant")
+        with self.assertRaises(runner.IdentityMismatch):
+            run.health_check_listeners()
+        replaced = run.pods["a-tenant"]["name"]
+        self.assertFalse([c for c in run.execs() if replaced in c[1]])
+        self.assertEqual(run.pods["a-tenant"]["uid"], "uid-a-tenant")
+        self.assertEqual(run.pods["a-tenant"]["ip"], "10.0.0.2")
+
+    def test_source_or_target_pod_replaced_before_a_normal_probe_is_never_exec_d(self):
+        run = self.run_obj()
+        run.replace_pod("a-system")
+        with self.assertRaises(runner.IdentityMismatch):
+            run.exec_probe("a-system", "dial", run.pods["control-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+        run = self.run_obj()
+        run.replace_pod("a-system")  # destination of this dial: its recorded IP belongs to the original Pod
+        with self.assertRaises(runner.IdentityMismatch):
+            run.exec_probe("control-system", "dial", run.pods["a-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+
+    def test_pod_whose_address_changed_is_not_probed_even_with_the_same_uid(self):
+        run = self.run_obj()
+        pod = run.pods["a-system"]
+        run.store[("pod", pod["namespace"], pod["name"])] = run.pod_obj(pod["name"], pod["uid"], "10.9.9.9")
+        with self.assertRaisesRegex(runner.IdentityMismatch, "recorded IP"):
+            run.exec_probe("a-system", "dial", run.pods["control-system"]["ip"], 1)
+        self.assertEqual(run.execs(), [])
+
+    def test_probe_trial_records_failure_and_never_counts_a_replaced_pod(self):
+        run = self.run_obj()
+        run.replace_pod("a-system")
+        with self.assertRaises(runner.RunError):
+            run.probe_trial("t", "control-system", "dial", run.pods["a-system"]["ip"], "deny")
+        self.assertEqual(run.execs(), [])
+        self.assertEqual(run.trials[-1]["result"], "FAIL")
+        self.assertIn("IdentityMismatch", run.trials[-1]["attempts"][0]["error"])
+
+    # -- policy-absent control path ------------------------------------------------------------
+    def sensitivity_run(self):
+        run = self.run_obj()
+        run.stop_manager = lambda: run.commands.append("stop-manager")
+        run.start_manager = lambda: run.commands.append("start-manager")
+        run.command = lambda tool, label, args, **kw: (run.commands.append(label),
+                                                       runner.CommandResult(label, list(args), 0, "", "", 1, ()))[1]
+        run.wait_until = lambda label, predicate, **kw: predicate() or True
+        run.object_absent = lambda *a, **k: True
+        run.policy_present = lambda recorded: {"uid": "new-policy-uid", "name": recorded["name"], "namespace": recorded["namespace"]}
+        run.health_check_listeners = lambda: run.commands.append("listener-health")
+        run.positive_controls = lambda: run.commands.append("positive-controls")
+        run.probe_trial = lambda *a, **k: run.commands.append("trial:" + a[0])
+        return run
+
+    def test_sensitivity_control_runs_to_completion_when_identities_hold(self):
+        run = self.sensitivity_run()
+        run.run_policy_absent_control("10.96.0.10")
+        self.assertIn("sensitivity-delete-policy", run.commands)
+        self.assertEqual(len(run.execs()), 2)
+        self.assertTrue(os.path.isfile(os.path.join(run.evidence, "policy-restored.json")))
+
+    def test_pod_replaced_during_the_sensitivity_control_stops_it_before_the_next_exec(self):
+        run = self.sensitivity_run()
+        run.hooks.append(lambda r: r.replace_pod("a-system") if len(r.execs()) == 1 else None)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(len(run.execs()), 1)  # the second path (from the replaced Pod) was never exec'd
+        self.assertNotIn("start-manager", run.commands)
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "policy-restored.json")))
+
+    def test_namespace_replaced_after_restore_stops_before_any_restored_policy_probe(self):
+        run = self.sensitivity_run()
+        original = run.policy_present
+        run.policy_present = lambda recorded: (run.replace_namespace(recorded["namespace"]), original(recorded))[1]
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertNotIn("listener-health", run.commands)
+        self.assertNotIn("positive-controls", run.commands)
+        self.assertFalse([c for c in run.commands if c.startswith("trial:")])
+        self.assertEqual(run.namespaces[run.TENANT["name"]]["uid"], "ns-a")
+
+
+class PolicyReadSiteRun(IdentityStoreRun):
+    """Real policy_present()/policy_absent()/object_absent() over a fake `kubectl get` and cleanup seam."""
+
+    def __init__(self):
+        super().__init__()
+        self.issued = []           # (label, argv) of every command that reached the fake seam
+        self.policy_polls = 0
+        self.after_delete = []     # callbacks run when the sensitivity delete command is seen
+        self.after_poll = []       # callbacks run after each restoration poll (poll number passed)
+        self.policy_uids = ["policy-uid"]  # uid served by successive restoration polls; None = NotFound
+        self.stop_manager = lambda: self.issued.append(("stop-manager", []))
+        self.start_manager = lambda: self.issued.append(("start-manager", []))
+
+    def policy_json(self, uid):
+        ns = self.TENANT["name"]
+        return json.dumps({"metadata": {"name": runner.NETWORK_POLICY_NAME, "namespace": ns, "uid": uid,
+                                        "labels": {runner.LABEL_TENANT: ns, runner.LABEL_TENANT_UID: "tenant-uid"}},
+                           "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}})
+
+    def command(self, tool, label, args, **kwargs):
+        self.issued.append((label, list(args)))
+        if label == "sensitivity-delete-policy":
+            for callback in self.after_delete:
+                callback(self)
+            return runner.CommandResult(label, list(args), 0, "", "", 1, ())
+        if label == "policy-restoration-read":
+            index = min(self.policy_polls, len(self.policy_uids) - 1)
+            self.policy_polls += 1
+            uid = self.policy_uids[index]
+            result = (runner.CommandResult(label, list(args), 1, "", "NotFound", 1, ()) if uid is None
+                      else runner.CommandResult(label, list(args), 0, self.policy_json(uid), "", 1, ()))
+            for callback in self.after_poll:
+                callback(self, self.policy_polls)
+            return result
+        if label.startswith("absence-check-"):
+            return runner.CommandResult(label, list(args), 1, "", "NotFound", 1, ())
+        return runner.CommandResult(label, list(args), 0, "", "", 1, ())
+
+    def labels(self):
+        return [label for label, _ in self.issued]
+
+
+class PolicyReadSiteTests(unittest.TestCase):
+    def make(self):
+        run = PolicyReadSiteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.health_check_listeners = lambda: run.issued.append(("listener-health", []))
+        run.positive_controls = lambda: run.issued.append(("positive-controls", []))
+        run.probe_trial = lambda *a, **k: run.issued.append(("trial:" + a[0], []))
+        return run
+
+    def test_a_clean_restoration_is_accepted_after_verifying_the_namespace_on_every_poll(self):
+        run = self.make()
+        run.policy_uids = [None, None, "new-policy-uid"]
+        run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(run.policy_polls, 3)
+        ns_reads = [r for r in run.reads if r[0] == "namespace" and r[1] == run.TENANT["name"]]
+        self.assertGreaterEqual(len(ns_reads), 1 + 3 + 1)  # before delete, each poll, after restore (plus absence reads)
+        self.assertTrue(os.path.isfile(os.path.join(run.evidence, "policy-restored.json")))
+
+    def test_namespace_replaced_between_restoration_polls_is_never_accepted(self):
+        run = self.make()
+        run.policy_uids = [None, "new-policy-uid", "new-policy-uid"]
+        run.after_poll.append(lambda r, n: r.replace_namespace(r.TENANT["name"]) if n == 1 else None)
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertEqual(run.policy_polls, 1)  # the second poll's GET was never issued
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "policy-restored.json")))
+        labels = run.labels()
+        self.assertEqual(labels.count("policy-restoration-read"), 1)
+        for later in ("listener-health", "positive-controls"):
+            self.assertNotIn(later, labels)
+        self.assertFalse([l for l in labels if l.startswith("trial:")])
+        self.assertEqual(run.namespaces[run.TENANT["name"]]["uid"], "ns-a")
+
+    def test_namespace_replaced_before_the_policy_absence_read_stops_the_control(self):
+        run = self.make()
+        run.after_delete.append(lambda r: r.replace_namespace(r.TENANT["name"]))
+        with self.assertRaises(runner.IdentityMismatch):
+            run.run_policy_absent_control("10.96.0.10")
+        labels = run.labels()
+        self.assertEqual(labels[-1], "sensitivity-delete-policy")  # nothing was issued after the mismatch
+        self.assertFalse([l for l in labels if l.startswith("absence-check-")])
+        self.assertEqual(run.execs(), [])
+        self.assertNotIn("start-manager", labels)
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "sensitivity.json")))
+
+    def test_the_restored_policy_must_have_a_new_uid(self):
+        run = self.make()
+        run.policy_uids = ["policy-uid"]  # the recorded original UID comes back: not a recreation
+        with self.assertRaisesRegex(runner.RunError, "not recreated"):
+            run.run_policy_absent_control("10.96.0.10")
+        self.assertFalse(os.path.exists(os.path.join(run.evidence, "policy-restored.json")))
+        self.assertNotIn("listener-health", run.labels())
+
+
+class FailureCleanupRun(IdentityStoreRun):
+    """execute() with real health/identity code and real cleanup_fixtures(), over a fake UID-preconditioned helper."""
+
+    def __init__(self, live_overrides=None):
+        super().__init__()
+        self.issued, self.kind_calls = [], []
+        self.cluster_listing = []
+        t = self.TENANT["name"]
+        self.fixtures = [
+            {"kind": "Tenant", "name": t, "namespace": "", "uid": "tenant-uid", "run_label": self.run_id},
+            {"kind": "Namespace", "name": t, "namespace": "", "uid": "ns-a", "run_label": self.run_id,
+             "tenant_name": t, "tenant_uid": "tenant-uid", "tenant_owned": True},
+            {"kind": "Pod", "name": self.pods["a-system"]["name"], "namespace": t, "uid": "uid-a-system",
+             "run_label": self.run_id, "tenant_name": t, "tenant_uid": "tenant-uid"},
+            {"kind": "Pod", "name": self.pods["a-tenant"]["name"], "namespace": t, "uid": "uid-a-tenant",
+             "run_label": self.run_id, "tenant_name": t, "tenant_uid": "tenant-uid"},
+            {"kind": "Namespace", "name": self.control_namespace, "namespace": "", "uid": "ns-c", "run_label": self.run_id},
+            {"kind": "Pod", "name": self.pods["control-system"]["name"], "namespace": self.control_namespace,
+             "uid": "uid-control-system", "run_label": self.run_id},
+            {"kind": "Pod", "name": self.pods["control-tenant"]["name"], "namespace": self.control_namespace,
+             "uid": "uid-control-tenant", "run_label": self.run_id}]
+        # What really exists in the fake API (kind, namespace, name) -> UID, as the helper's precondition sees it.
+        self.live = {("Tenant", "", t): "tenant-uid", ("Namespace", "", t): "ns-a",
+                     ("Namespace", "", self.control_namespace): "ns-c"}
+        for pod in self.pods.values():
+            self.live[("Pod", pod["namespace"], pod["name"])] = pod["uid"]
+        self.live.update(live_overrides or {})
+        self.cleanup_requests = []
+        self.workdir_removed = False
+        self.kubeconfig = "/private/kubeconfig"
+
+    def preflight(self):
+        self.cluster_created = True
+        self.user_context_before = "ctx-hash"
+
+    def read_user_context(self):
+        return "ctx-hash"
+
+    def core_dns_ip(self):
+        return "10.96.0.10"
+
+    def start_manager(self):
+        self.manager = FakeManager(runner.op.State.REAPED)
+
+    def stop_manager(self):
+        self.issued.append("stop-manager")
+
+    def wait_until(self, label, predicate, **kwargs):
+        return True
+
+    def object_absent(self, *args, **kwargs):
+        return True
+
+    def remove_workdir(self):
+        self.workdir_removed = True
+        return True
+
+    def command(self, tool, label, args, **kwargs):
+        self.issued.append(label)
+        args = list(args)
+        if tool == "cleanup":
+            def value(flag):
+                return args[args.index(flag) + 1] if flag in args else ""
+            request = {"kind": value("--kind"), "name": value("--name"), "namespace": value("--namespace"),
+                       "uid": value("--uid"), "run_id": value("--run-id"), "argv": args}
+            self.cleanup_requests.append(request)
+            key = (request["kind"], request["namespace"], request["name"])
+            if key in self.live and self.live[key] != request["uid"]:
+                raise runner.RunError("refused: live UID %s does not match recorded UID %s" % (self.live[key], request["uid"]))
+            self.live.pop(key, None)
+            return runner.CommandResult(label, args, 0, "", "", 1, ())
+        if tool == "kind":
+            self.kind_calls.append(args)
+        return runner.CommandResult(label, args, 0, "", "", 1, ())
+
+    def report_json(self):
+        with open(os.path.join(self.evidence, "report.json"), encoding="utf-8") as stream:
+            return json.load(stream)
+
+
+class FailureCleanupTests(unittest.TestCase):
+    def run_failure(self, mutate, live_overrides=None):
+        run = FailureCleanupRun(live_overrides)
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        mutate(run)
+        return run, run.execute()
+
+    def assert_no_forced_cleanup(self, run):
+        for label in run.issued:
+            self.assertNotIn("finalizer", label)
+            self.assertNotIn("patch", label)
+        for request in run.cleanup_requests:
+            self.assertEqual(request["run_id"], run.run_id)
+            self.assertNotIn("--force", request["argv"])
+            self.assertFalse([a for a in request["argv"] if "finalizer" in a])
+        self.assertEqual(run.kind_calls, [])  # no `kind get`, no `kind delete`: the cluster was retained
+
+    def test_pod_replaced_mid_run_refuses_cleanup_of_the_replacement_and_retains_everything(self):
+        name = "p1t8-abcd1234-a-system"
+        tenant = IdentityStoreRun.TENANT["name"]
+        run, code = self.run_failure(lambda r: r.replace_pod("a-system"),
+                                     live_overrides={("Pod", tenant, name): "uid-replacement"})
+        self.assertNotEqual(code, 0)
+        self.assertEqual(run.execs(), [])  # the identity gate fired before any exec
+        replaced = [q for q in run.cleanup_requests if q["name"] == name]
+        self.assertEqual([q["uid"] for q in replaced], ["uid-a-system"])  # only the recorded UID, never the replacement's
+        self.assertEqual(run.live[("Pod", tenant, name)], "uid-replacement")  # the replacement was not deleted
+        for request in run.cleanup_requests:
+            self.assertNotIn("uid-replacement", request["argv"])
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertTrue(run.cleanup_refused)
+        self.assertFalse(run.workdir_removed)
+        self.assertIn("fixture cleanup refused/failed", report["failure"])
+        self.assert_no_forced_cleanup(run)
+
+    def test_control_namespace_replaced_refuses_the_namespace_delete_and_keeps_the_cluster(self):
+        run, code = self.run_failure(lambda r: r.replace_namespace(r.control_namespace),
+                                     live_overrides={("Namespace", "", "p1t8-abcd1234-control"): "ns-replacement"})
+        self.assertNotEqual(code, 0)
+        namespace_requests = [q for q in run.cleanup_requests if q["kind"] == "Namespace"]
+        self.assertEqual([q["uid"] for q in namespace_requests], ["ns-c"])
+        self.assertEqual(run.live[("Namespace", "", "p1t8-abcd1234-control")], "ns-replacement")
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertFalse(run.workdir_removed)
+        self.assert_no_forced_cleanup(run)
+
+    def test_successful_cleanup_removes_only_the_recorded_originals_and_never_passes_the_failed_run(self):
+        # The replacement was only visible to the identity read (a stale or racing view); every original is still
+        # safely removable, so cleanup may complete -- but the run that tripped the gate must still not pass.
+        run, code = self.run_failure(lambda r: r.replace_pod("a-system"))
+        self.assertNotEqual(code, 0)
+        removed = sorted((q["kind"], q["name"], q["uid"]) for q in run.cleanup_requests)
+        recorded = sorted((f["kind"], f["name"], f["uid"]) for f in run.fixtures if f["kind"] in ("Pod", "Tenant", "Namespace"))
+        self.assertTrue(set(removed) <= set(recorded))
+        self.assertFalse(any(q["uid"] == "uid-replacement" for q in run.cleanup_requests))
+        report = run.report_json()
+        self.assertNotEqual(report["status"], "PASS")
+        self.assertFalse(report["matrix_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assert_no_forced_cleanup(run)
+
+
+class FakeClock:
+    def __init__(self):
+        self.t = 0.0
+
+    def now(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.t += seconds
+
+
+OK_TCP = (0, "TCP_OK 10.0.0.9:18080\n", "")
+OK_DNS = (0, "DNS_TCP_OK 10.96.0.10:53\n", "")
+DENY_TCP = (1, "", "netpol-probe: DIAL_CONNECT_FAILED: dial tcp 10.0.0.9:18080: i/o timeout\ncommand terminated with exit code 1\n")
+DENY_DNS = (1, "", "netpol-probe: DNS_CONNECT_FAILED: dial tcp 10.96.0.10:53: i/o timeout\ncommand terminated with exit code 1\n")
+
+
+class ScriptedExecuteRun(PolicyReadSiteRun):
+    """The real execute(), run_matrix(), probe_trial(), health/positive controls, sensitivity control and
+    cleanup_fixtures() over a scripted fake API and `kubectl exec` seam. Only the cluster is fake.
+
+    `script[key]` maps a 1-based call number to an outcome (a (code, stdout, stderr) tuple, or an exception
+    to raise as a command timeout). Keys: (source, mode, target) for probes, ("health", pod) for listener checks.
+    """
+
+    DNS_IP = "10.96.0.10"
+
+    def __init__(self):
+        super().__init__()
+        clock = FakeClock()
+        self.mono, self.sleep = clock.now, clock.sleep
+        self.script, self.calls, self.policy_deleted = {}, {}, False
+        self.policy_mutation = None
+        self.delete_error = None
+        self.workdir_removed = False
+        self.policy_uids = [None, "policy-new"]
+        b = "p1t8-abcd1234-b"
+        b_tenant = {"name": b, "uid": "tenant-b-uid"}
+        self.namespaces[b] = {"uid": "ns-b", "tenant": b_tenant, "run_id": None}
+        self.store[("namespace", b)] = self.ns_obj(b, "ns-b", tenant=b_tenant)
+        name = "p1t8-abcd1234-b-tenant"
+        self.pods["b-tenant"] = {"name": name, "namespace": b, "uid": "uid-b-tenant", "ip": "10.0.2.1", "node": "n", "tenant": None}
+        self.store[("pod", b, name)] = self.pod_obj(name, "uid-b-tenant", "10.0.2.1")
+        t = self.TENANT["name"]
+        self.fixtures += [
+            {"kind": "Tenant", "name": t, "namespace": "", "uid": "tenant-uid", "run_label": self.run_id},
+            {"kind": "Namespace", "name": self.control_namespace, "namespace": "", "uid": "ns-c", "run_label": self.run_id}]
+        for key, pod in self.pods.items():
+            owner = ({"tenant_name": t, "tenant_uid": "tenant-uid"} if key.startswith("a-")
+                     else {"tenant_name": b, "tenant_uid": "tenant-b-uid"} if key == "b-tenant" else {})
+            self.fixtures.append(dict({"kind": "Pod", "name": pod["name"], "namespace": pod["namespace"],
+                                       "uid": pod["uid"], "run_label": self.run_id}, **owner))
+        self.after_delete.append(lambda run: setattr(run, "policy_deleted", True))
+        self.after_poll.append(lambda run, n: setattr(run, "policy_deleted", run.policy_deleted and run.last_uid is None))
+        self.last_uid = None
+        self.start_manager = self._start_manager
+        self.stop_manager = self._stop_manager
+
+    # --- stubbed cluster-lifecycle seams (everything below them is production code) ---
+    def _start_manager(self):
+        self.issued.append(("start-manager", []))
+        self.manager = FakeManager("RUNNING")
+
+    def _stop_manager(self):
+        self.issued.append(("stop-manager", []))
+        self.manager = FakeManager(runner.op.State.REAPED)
+
+    def preflight(self):
+        self.cluster_created = True
+        self.user_context_before = "ctx-hash"
+
+    def read_user_context(self):
+        return "ctx-hash"
+
+    def core_dns_ip(self):
+        return self.DNS_IP
+
+    def remove_workdir(self):
+        self.workdir_removed = True
+        return True
+
+    def policy_json(self, uid):
+        obj = json.loads(super().policy_json(uid))
+        if self.policy_mutation:
+            self.policy_mutation(obj)
+        return json.dumps(obj)
+
+    def command(self, tool, label, args, **kwargs):
+        if tool == "kind":
+            self.issued.append((label, list(args)))
+            out = runner.AUTHORIZED_CLUSTER + "\n" if label == "cluster-inventory-present" else ""
+            return runner.CommandResult(label, list(args), 0, out, "", 1, ())
+        if label == "sensitivity-delete-policy" and self.delete_error:
+            self.issued.append((label, list(args)))
+            raise runner.RunError(self.delete_error)
+        result = super().command(tool, label, args, **kwargs)
+        if label == "policy-restoration-read" and result.code == 0:
+            self.last_uid = json.loads(result.stdout)["metadata"]["uid"]
+            self.policy_deleted = False
+        return result
+
+    # --- the scripted `kubectl exec` seam ---
+    def default_outcome(self, key, mode, target):
+        if mode == "dns":
+            return OK_DNS if key == "control-system" else DENY_DNS
+        if key == "control-system" and target == self.pods["control-tenant"]["ip"]:
+            return OK_TCP
+        if self.policy_deleted and {key, self.pod_key_for(target)} == {"control-system", "a-system"}:
+            return OK_TCP
+        return DENY_TCP
+
+    def pod_key_for(self, ip):
+        return next((k for k, p in self.pods.items() if p["ip"] == ip), None)
+
+    def kubectl(self, label, *argv, **kwargs):
+        self.kubectl_calls.append((label, argv))
+        if not (argv and argv[0] == "exec"):
+            return runner.CommandResult(label, list(argv), 0, "", "", 1, ())
+        pod_key = next(k for k, p in self.pods.items() if p["name"] == argv[3])
+        tail = argv[argv.index("/netpol-probe") + 1:]
+        mode, target = tail[0], tail[tail.index("--address") + 1]
+        if label.startswith("listener-health-"):
+            key, outcome_default = ("health", pod_key), OK_TCP
+        else:
+            key, outcome_default = (pod_key, mode, target), None
+        self.calls[key] = self.calls.get(key, 0) + 1
+        outcome = self.script.get(key, {}).get(self.calls[key])
+        if outcome is None:
+            outcome = outcome_default or self.default_outcome(*key)
+        if isinstance(outcome, Exception):
+            raise outcome
+        code, stdout, stderr = outcome
+        if code not in kwargs.get("allowed", (0,)):
+            raise runner.RunError("%s exited %s" % (label, code))
+        return runner.CommandResult(label, list(argv), code, stdout, stderr, 1, ())
+
+    # --- helpers for assertions ---
+    def labels_issued(self):
+        return [label for label, _ in self.issued]
+
+    def planned_matrix(self):
+        ip = lambda key: self.pods[key]["ip"]
+        dns = self.DNS_IP + ":53"
+        return [("same-tenant-pod-to-pod", "a-system", ip("a-tenant"), "deny", "PASS_DENY"),
+                ("cross-tenant-pod-to-pod", "a-system", ip("b-tenant"), "deny", "PASS_DENY"),
+                ("control-to-tenant", "control-system", ip("a-system"), "deny", "PASS_DENY"),
+                ("tenant-to-control", "a-system", ip("control-system"), "deny", "PASS_DENY"),
+                ("tenant-to-coredns-tcp", "a-system", dns, "deny", "PASS_DENY"),
+                ("control-to-coredns-tcp", "control-system", dns, "allow", "PASS_ALLOW"),
+                ("control-cross-worker-tcp", "control-system", ip("control-tenant"), "allow", "PASS_ALLOW")]
+
+    def matrix_rows(self):
+        return [(t["name"], t["source"], t["destination"], t["expected"], t["result"])
+                for t in self.trials if t["phase"] == "acceptance-matrix"]
+
+    def report_json(self):
+        with open(os.path.join(self.evidence, "report.json"), encoding="utf-8") as stream:
+            return json.load(stream)
+
+
+def assert_planned_matrix(case, run):
+    """The acceptance assertions a complete run must satisfy: exactly the seven planned rows, one attempt each."""
+    case.assertEqual(run.matrix_rows(), run.planned_matrix())
+    for trial in run.trials:
+        case.assertEqual(len(trial["attempts"]), 1, trial["name"])
+        case.assertEqual(trial["protocol"], "TCP")
+
+
+class BehavioralMatrixTests(unittest.TestCase):
+    """Real run_matrix()/probe_trial() over a scripted exec seam (r5 finding 2)."""
+
+    def make(self):
+        run = ScriptedExecuteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_all_seven_planned_rows_run_with_their_source_target_protocol_and_expectation(self):
+        run = self.make()
+        run.run_matrix(run.DNS_IP)
+        assert_planned_matrix(self, run)
+        self.assertEqual(len(run.trials), 7)
+        with open(os.path.join(run.evidence, "trials.jsonl"), encoding="utf-8") as stream:
+            self.assertEqual(len(stream.readlines()), 7)
+
+    # name, key, call number of the matrix row, outcome, rows executed before the run stops, error text
+    FAILURES = [
+        ("reachable expected-deny", ("control-system", "dial", "10.0.0.1"), 1, OK_TCP, 3, "expected TCP deny, but the probe connected"),
+        ("reachable expected-deny DNS", ("a-system", "dns", "10.96.0.10:53"), 1, OK_DNS, 5, "expected DNS deny, but the exchange succeeded"),
+        ("failed expected-allow TCP", ("control-system", "dial", "10.0.1.2"), 2, DENY_TCP, 7, "expected TCP allow did not complete"),
+        ("failed expected-allow DNS", ("control-system", "dns", "10.96.0.10:53"), 2, DENY_DNS, 6, "expected TCP DNS exchange did not succeed"),
+        ("TCP response failure", ("a-system", "dial", "10.0.0.2"), 1,
+         (1, "", "netpol-probe: DIAL_RESPONSE_FAILED: read: reset\n"), 1, "listener response was unhealthy"),
+        ("DNS response failure", ("a-system", "dns", "10.96.0.10:53"), 1,
+         (1, "", "netpol-probe: DNS_RESPONSE_FAILED: short read\n"), 5, "DNS TCP connected but response failed"),
+        ("command timeout", ("a-system", "dial", "10.0.2.1"), 1, runner.RunError("kubectl probe timed out after 3.0s"), 2, "probe command failed"),
+    ]
+
+    def test_each_failure_fails_the_row_without_retry_and_stops_the_matrix(self):
+        for name, key, call_no, outcome, rows_run, text in self.FAILURES:
+            with self.subTest(name):
+                run = self.make()
+                run.script[key] = {call_no: outcome}
+                with self.assertRaisesRegex(runner.RunError, "trial .* failed"):
+                    run.run_matrix(run.DNS_IP)
+                self.assertEqual(len(run.trials), rows_run)
+                last = run.trials[-1]
+                self.assertEqual(last["result"], "FAIL")
+                self.assertIn(text, last["failure"] or "expected deny was reachable")
+                self.assertEqual(len(last["attempts"]), 1)          # never retried away
+                self.assertEqual(run.calls[key], call_no)           # exactly one exec for the failing row
+                self.assertNotIn("PASS", [t["result"] for t in run.trials if t["name"] == last["name"]])
+
+    def test_unhealthy_listener_or_failed_positive_control_runs_no_matrix_row(self):
+        cases = [("unhealthy listener", ("health", "a-tenant"), 1, (0, "", ""), "listener health failed"),
+                 ("failed cross-worker positive control", ("control-system", "dial", "10.0.1.2"), 1, DENY_TCP, "expected TCP allow"),
+                 ("failed DNS positive control", ("control-system", "dns", "10.96.0.10:53"), 1, DENY_DNS, "expected TCP DNS")]
+        for name, key, call_no, outcome, text in cases:
+            with self.subTest(name):
+                run = self.make()
+                run.script[key] = {call_no: outcome}
+                with self.assertRaisesRegex(runner.RunError, text):
+                    run.run_matrix(run.DNS_IP)
+                self.assertEqual(run.trials, [])
+                self.assertFalse(run.matrix_complete)
+
+    def test_a_denied_probe_is_not_a_pass_when_a_positive_control_failed_first(self):
+        run = self.make()
+        run.script[("control-system", "dns", "10.96.0.10:53")] = {1: DENY_DNS}
+        with self.assertRaises(runner.RunError):
+            run.run_matrix(run.DNS_IP)
+        self.assertFalse(any(t["result"] == "PASS_DENY" for t in run.trials))
+
+
+class ExecuteBehaviorTests(unittest.TestCase):
+    """The real execute() flow end to end over ScriptedExecuteRun: completion, teardown and failure retention."""
+
+    def make(self):
+        run = ScriptedExecuteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def test_a_complete_run_executes_nine_planned_trials_and_deletes_only_the_exact_cluster(self):
+        run = self.make()
+        self.assertEqual(run.execute(), 0)
+        assert_planned_matrix(self, run)
+        self.assertEqual([t["name"] for t in run.trials[:2]], ["restored-control-to-tenant-deny", "restored-tenant-to-control-deny"])
+        self.assertEqual(len(run.trials), 9)
+        report = run.report_json()
+        self.assertEqual((report["status"], report["matrix_complete"], report["cluster_deleted"]), ("PASS", True, True))
+        self.assertTrue(report["restoration_verified"])
+        deletes = [argv for label, argv in run.issued if label == "delete-authorized-cluster"]
+        self.assertEqual(deletes, [["delete", "cluster", "--name", runner.AUTHORIZED_CLUSTER]])
+        # The sensitivity control saw both formerly denied paths reachable.
+        with open(os.path.join(run.evidence, "sensitivity.json"), encoding="utf-8") as stream:
+            sensitivity = json.load(stream)
+        self.assertEqual([p["exit"] for p in sensitivity["paths"]], [0, 0])
+        self.assertFalse(sensitivity["counted_as_acceptance"])
+
+    def test_every_matrix_failure_blocks_completion_and_teardown_but_still_cleans_up_a_restored_run(self):
+        # call numbers differ from the direct tests: initial controls, the sensitivity control and the restored
+        # baselines also use some of these probe keys before the matrix row runs.
+        execute_call = {("control-system", "dial", "10.0.0.1"): 3, ("control-system", "dial", "10.0.1.2"): 4,
+                        ("control-system", "dns", "10.96.0.10:53"): 4}
+        for name, key, call_no, outcome, rows_run, text in BehavioralMatrixTests.FAILURES:
+            with self.subTest(name):
+                run = self.make()
+                run.script[key] = {execute_call.get(key, call_no): outcome}
+                self.assertNotEqual(run.execute(), 0)
+                report = run.report_json()
+                self.assertEqual(report["status"], "FAILED")
+                self.assertFalse(report["matrix_complete"])
+                self.assertFalse(report["cluster_deleted"])
+                labels = run.labels_issued()
+                self.assertNotIn("delete-authorized-cluster", labels)
+                self.assertNotIn("cluster-inventory-present", labels)   # teardown was never reached
+                self.assertTrue(report["restoration_verified"])
+                self.assertTrue(report["cleanup_complete"])            # restored: cleanup of fixtures is safe
+                self.assertFalse(run.workdir_removed)
+
+    def test_failed_listener_or_positive_control_in_the_matrix_stops_before_any_row(self):
+        for key, call_no, outcome in ((("health", "a-tenant"), 3, (0, "", "")),
+                                       (("control-system", "dial", "10.0.1.2"), 3, DENY_TCP),
+                                       (("control-system", "dns", "10.96.0.10:53"), 3, DENY_DNS)):
+            with self.subTest(key):
+                run = self.make()
+                run.script[key] = {call_no: outcome}
+                self.assertNotEqual(run.execute(), 0)
+                self.assertEqual(run.matrix_rows(), [])
+                self.assertFalse(run.report_json()["matrix_complete"])
+                self.assertNotIn("delete-authorized-cluster", run.labels_issued())
+
+    def test_a_noop_or_row_omitting_matrix_would_pass_execute_but_fails_the_planned_matrix_assertions(self):
+        class NoOpMatrix(ScriptedExecuteRun):
+            def run_matrix(self, dns_ip):
+                pass
+
+        class OmitsLastRow(ScriptedExecuteRun):
+            def run_matrix(self, dns_ip):
+                real = self.probe_trial
+                self.probe_trial = lambda name, *a, **k: None if name == "control-cross-worker-tcp" else real(name, *a, **k)
+                super().run_matrix(dns_ip)
+
+        class MiswiredRow(ScriptedExecuteRun):
+            def run_matrix(self, dns_ip):
+                real = self.probe_trial
+                def probe(name, source, mode, target, expected, *a, **k):
+                    if name == "cross-tenant-pod-to-pod":
+                        target = self.pods["a-tenant"]["ip"]   # points at the wrong Pod
+                    return real(name, source, mode, target, expected, *a, **k)
+                self.probe_trial = probe
+                super().run_matrix(dns_ip)
+
+        for broken in (NoOpMatrix, OmitsLastRow, MiswiredRow):
+            with self.subTest(broken.__name__):
+                run = broken()
+                self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                self.assertEqual(run.execute(), 0)         # execute() alone cannot tell
+                with self.assertRaises(AssertionError):    # the new planned-matrix assertions can
+                    assert_planned_matrix(self, run)
+
+
+class RestorationFailureRetentionTests(unittest.TestCase):
+    """r5 finding 1: after the sensitivity control deletes the policy, an unproved restoration retains everything."""
+
+    def make(self):
+        run = ScriptedExecuteRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        return run
+
+    def assert_retained(self, run, text):
+        self.assertNotEqual(run.exit_code, 0)
+        labels = run.labels_issued()
+        report = run.report_json()
+        self.assertEqual(report["status"], "FAILED")
+        self.assertTrue(report["sensitivity_policy_deleted"])
+        self.assertFalse(report["restoration_verified"])
+        self.assertFalse(report["cleanup_complete"])
+        self.assertFalse(report["matrix_complete"])
+        self.assertFalse(report["cluster_deleted"])
+        self.assertIn(text, report["failure"])
+        self.assertIn("restoration is unproved", report["failure"])
+        # no fixture-delete (UID-preconditioned helper) and no cluster-delete command after the policy deletion
+        self.assertEqual([l for l in labels if l.startswith("cleanup-")], [])
+        self.assertNotIn("delete-authorized-cluster", labels)
+        self.assertNotIn("cluster-inventory-present", labels)
+        self.assertEqual(labels.count("sensitivity-delete-policy"), 1)
+        self.assertEqual([l for l in labels if "finalizer" in l or "patch" in l], [])
+        # evidence and the private workdir are retained; the owned manager was collected
+        self.assertFalse(run.workdir_removed)
+        self.assertTrue(os.path.isdir(run.evidence))
+        self.assertTrue(os.path.exists(os.path.join(run.evidence, "report.json")))
+        self.assertTrue(os.path.exists(os.path.join(run.evidence, "trials.jsonl")) or run.trials == [])
+        self.assertEqual(run.manager.state, runner.op.State.REAPED)
+        with self.assertRaisesRegex(runner.RunError, "restoration is not verified"):
+            run.cleanup_complete = True
+            run.matrix_complete = True
+            run.require_teardown_ready()
+
+    def run_and_check(self, run, text):
+        run.exit_code = run.execute()
+        self.assert_retained(run, text)
+
+    def test_restoration_timeout_retains_fixtures_and_forbids_teardown(self):
+        run = self.make()
+        run.policy_uids = [None]            # the controller never recreates the policy
+        self.run_and_check(run, "timed out waiting for controller restores Tenant A policy")
+
+    def test_restored_policy_with_wrong_ownership_labels_retains_everything(self):
+        run = self.make()
+        run.policy_mutation = lambda obj: obj["metadata"]["labels"].pop(runner.LABEL_TENANT_UID)
+        self.run_and_check(run, "ownership labels do not match")
+
+    def test_restored_policy_with_a_non_default_deny_spec_retains_everything(self):
+        run = self.make()
+        run.policy_mutation = lambda obj: obj["spec"].update(ingress=[{}])
+        self.run_and_check(run, "unexpectedly contains allow rules")
+
+    def test_restored_policy_with_an_unchanged_uid_retains_everything(self):
+        run = self.make()
+        run.policy_uids = ["policy-uid"]    # the same API identity as the deleted policy
+        self.run_and_check(run, "was not recreated with a new API identity")
+
+    def test_enforcement_off_path_that_stays_denied_retains_everything(self):
+        run = self.make()
+        run.script[("control-system", "dial", "10.0.0.1")] = {1: DENY_TCP}
+        self.run_and_check(run, "enforcement-off")
+
+    def test_a_refused_or_failed_policy_delete_is_also_treated_as_unproved(self):
+        run = self.make()
+        run.delete_error = "refused: live UID does not match recorded UID"
+        self.run_and_check(run, "refused: live UID")
+
+    def test_verified_restoration_followed_by_a_later_failure_still_cleans_up(self):
+        # Discrimination: the retention must not be unconditional.
+        run = self.make()
+        run.script[("a-system", "dial", "10.0.0.2")] = {1: OK_TCP}
+        self.assertNotEqual(run.execute(), 0)
+        labels = run.labels_issued()
+        self.assertTrue(run.report_json()["restoration_verified"])
+        self.assertTrue(any(l.startswith("cleanup-") for l in labels))
+        self.assertTrue(run.report_json()["cleanup_complete"])
+        self.assertNotIn("delete-authorized-cluster", labels)
+
+    def test_teardown_guard_names_an_unverified_restoration(self):
+        run = LifecycleRun([])
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.cluster_created, run.matrix_complete, run.cleanup_complete = True, True, True
+        run.manager = FakeManager(runner.op.State.REAPED)
+        run.require_teardown_ready()
+        run.sensitivity_mutated = True
+        with self.assertRaisesRegex(runner.RunError, "restoration is not verified"):
+            run.require_teardown_ready()
+        run.restoration_verified = True
+        run.require_teardown_ready()
+
+
+if __name__ == "__main__":
+    unittest.main()

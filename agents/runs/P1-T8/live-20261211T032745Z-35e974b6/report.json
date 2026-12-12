@@ -1,0 +1,98 @@
+{
+  "cleanup_complete": true,
+  "cluster": "agentplane-p1-netpol",
+  "cluster_deleted": false,
+  "commands_jsonl": "commands.jsonl",
+  "context": "kind-agentplane-p1-netpol",
+  "failure": "RunError: timed out waiting for Pod p1t8-35e974b6-a-system Ready; last observation: False",
+  "fixtures": [
+    {
+      "kind": "Tenant",
+      "name": "p1t8-35e974b6-a",
+      "namespace": "",
+      "run_label": "35e974b6",
+      "uid": "a9df7099-49b8-46de-ac14-56bd43aa3361"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-35e974b6-a",
+      "namespace": "",
+      "run_label": "35e974b6",
+      "tenant_name": "p1t8-35e974b6-a",
+      "tenant_owned": true,
+      "tenant_uid": "a9df7099-49b8-46de-ac14-56bd43aa3361",
+      "uid": "83f8f72f-37a9-4f0f-b8e8-1d422ad39fa7"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-35e974b6-a",
+      "run_label": "35e974b6",
+      "tenant_name": "p1t8-35e974b6-a",
+      "tenant_uid": "a9df7099-49b8-46de-ac14-56bd43aa3361",
+      "uid": "4815c6d6-415a-430a-aebf-047922695198"
+    },
+    {
+      "kind": "Tenant",
+      "name": "p1t8-35e974b6-b",
+      "namespace": "",
+      "run_label": "35e974b6",
+      "uid": "13277d29-21c2-4445-96cd-a8977f43c591"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-35e974b6-b",
+      "namespace": "",
+      "run_label": "35e974b6",
+      "tenant_name": "p1t8-35e974b6-b",
+      "tenant_owned": true,
+      "tenant_uid": "13277d29-21c2-4445-96cd-a8977f43c591",
+      "uid": "3c828432-9588-471a-ace2-0cef1eb3f6c9"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-35e974b6-b",
+      "run_label": "35e974b6",
+      "tenant_name": "p1t8-35e974b6-b",
+      "tenant_uid": "13277d29-21c2-4445-96cd-a8977f43c591",
+      "uid": "f824dfc0-9c6a-425f-b279-db40b5aef0b5"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-35e974b6-control",
+      "namespace": "",
+      "run_label": "35e974b6",
+      "uid": "a4a5d33e-a366-4a1d-a42a-504d53e88cb5"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-35e974b6-a-system",
+      "namespace": "p1t8-35e974b6-a",
+      "run_label": "35e974b6",
+      "tenant_name": "p1t8-35e974b6-a",
+      "tenant_uid": "a9df7099-49b8-46de-ac14-56bd43aa3361",
+      "uid": "f72af86b-a0d1-476e-a005-d68fd14604a8"
+    }
+  ],
+  "limitations": [
+    "local kind with Cilium v1.20.5 only",
+    "enumerated TCP and TCP DNS paths only",
+    "no AKS/production or universal-isolation claim",
+    "no ICMP or gateway-egress claim"
+  ],
+  "manager_exit": 0,
+  "manager_state": "REAPED",
+  "matrix_complete": false,
+  "probe_image": "agentplane/p1-t8-probe:35e974b6",
+  "probe_image_id": "sha256:5130e3f4741f951194ca2b6269c311e99e604be446189097ce0eabcfe8c79cba",
+  "run_id": "35e974b6",
+  "started_utc_ns": 1796959665938357000,
+  "status": "FAILED",
+  "task": "P1-T8",
+  "trial_count": 0,
+  "trials_jsonl": "trials.jsonl",
+  "user_context_sha256_after": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_sha256_before": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_unchanged": true
+}

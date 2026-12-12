@@ -1,0 +1,3 @@
+$ go test -count=1 ./internal/kindshape
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	0.354s
+exit=0

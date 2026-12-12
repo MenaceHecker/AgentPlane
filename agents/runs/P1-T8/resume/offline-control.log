@@ -1,0 +1,18 @@
+# Offline enforcement-off control in a disposable clean clone at 6544cb7 (stub/fixture level only; no cluster, Docker, kind or network)
+# Baseline: harness suite on the unmodified clone
+Ran 23 tests in 0.446s
+
+OK
+# Mutation 1: Tenant NetworkPolicy omitted (fixture spec emptied)
+test_network_policy_runner.RunError: controller policy is not the empty all-Pod selector
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.428s
+
+FAILED (errors=1)
+# Restored fixture; git status:
+(empty above = byte-identical restore)
+# Mutation 2: classification when a path expected to be denied is reachable (policy absent)
+tcp deny expected, dial succeeded -> RunError: expected TCP deny, but the probe connected successfully
+dns deny expected, exchange succeeded -> RunError: expected DNS deny, but the exchange succeeded
+policy gate: policy object absent -> RunError: controller policy has an unexpected name or namespace

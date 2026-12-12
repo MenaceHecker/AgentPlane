@@ -1,0 +1,12 @@
+# new tests against the previous (defective) harness at HEAD=93ce046
+ERROR: test_cluster_presence_labels_both_branches_without_type_errors (test_network_policy.LifecycleTests.test_cluster_presence_labels_both_branches_without_type_errors)
+TypeError: can only concatenate str (not "bool") to str
+ERROR: test_cluster_presence_mismatch_and_bad_expectation_raise (test_network_policy.LifecycleTests.test_cluster_presence_mismatch_and_bad_expectation_raise)
+TypeError: can only concatenate str (not "bool") to str
+ERROR: test_teardown_guard_names_each_missing_condition (test_network_policy.LifecycleTests.test_teardown_guard_names_each_missing_condition)
+AttributeError: 'LifecycleRun' object has no attribute 'require_teardown_ready'
+FAIL: test_complete_run_reports_before_teardown_and_deletes_only_the_exact_cluster (test_network_policy.LifecycleTests.test_complete_run_reports_before_teardown_and_deletes_only_the_exact_cluster)
+FAIL: test_unreaped_manager_blocks_teardown_report_and_deletion (test_network_policy.LifecycleTests.test_unreaped_manager_blocks_teardown_report_and_deletion)
+AssertionError: 'manager is not REAPED' not found in 'TypeError: can only concatenate str (not "bool") to str'
+Ran 31 tests in 0.456s
+FAILED (failures=2, errors=3)

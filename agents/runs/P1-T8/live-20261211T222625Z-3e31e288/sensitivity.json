@@ -1,0 +1,21 @@
+{
+  "counted_as_acceptance": false,
+  "label": "enforcement-off",
+  "paths": [
+    {
+      "elapsed_ns": 86146209,
+      "exit": 0,
+      "name": "control-to-tenant",
+      "stderr": "",
+      "stdout": "TCP_OK 10.244.3.21:18080\n"
+    },
+    {
+      "elapsed_ns": 90224625,
+      "exit": 0,
+      "name": "tenant-to-control",
+      "stderr": "",
+      "stdout": "TCP_OK 10.244.3.195:18080\n"
+    }
+  ],
+  "policy_uid": "343e3987-f6b4-4d85-aa2a-2ce54e20aaad"
+}

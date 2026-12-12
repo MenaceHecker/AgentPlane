@@ -1,0 +1,6 @@
+mock-smoke: handlers installed
+mock-smoke: building
+mock-smoke: children: build=REAPED(0), main=REAPED(1)
+mock-smoke: FAIL: main exited early (status 1): mockmodel: cannot listen on 127.0.0.1:0: listen tcp 127.0.0.1:0: bind: operation not permitted
+mock-smoke: FAIL: main: exited with status 1, want 0
+make: *** [mock-smoke] Error 1

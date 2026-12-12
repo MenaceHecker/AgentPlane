@@ -1,0 +1,27 @@
+go-netpol exit=0
+python-network-policy exit=0
+make-netpol-harness-test exit=0
+netpol-chart-check exit=0
+kind-config-test exit=0
+kindshape-test exit=0
+fmt-check exit=0
+lint exit=0
+test exit=0
+contracts-check exit=0
+check-generated exit=0
+build exit=0
+envtest-1.35.0 exit=0
+envtest-1.37.0 exit=0
+controller-coverage exit=0
+drift-harness-test exit=0
+supervisor-test exit=0
+smoke-cleanup-test exit=0
+make-args-test exit=0
+mock-smoke exit=0
+secrets exit=0
+secrets-history exit=0
+secrets-selftest exit=0
+git-diff-check exit=0
+status:
+6544cb7d7deccacf6a15a8a9fde1dc605d63e0a9
+DONE

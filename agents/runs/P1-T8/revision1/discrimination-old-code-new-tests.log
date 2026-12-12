@@ -1,0 +1,12 @@
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane/scripts/tests/test_network_policy.py", line 156, in test_cilium_readiness_requires_pinned_spec_running_container_and_runtime_image_id
+    self.assertEqual(state.cilium_daemonset(), {"desired": 3, "ready": 3,
+                     ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/Users/tm2508/Dev/AgentPlane/scripts/test-network-policy.py", line 586, in cilium_daemonset
+    raise RunError("Cilium agent image ID does not match the pinned digest")
+test_network_policy_runner.RunError: Cilium agent image ID does not match the pinned digest
+
+----------------------------------------------------------------------
+Ran 23 tests in 0.407s
+
+FAILED (errors=1)

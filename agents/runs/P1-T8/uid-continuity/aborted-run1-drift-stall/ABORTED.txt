@@ -1,0 +1,1 @@
+ABORTED by the executor: drift-harness-test stalled for ~32 min (3 prior runs took ~4 min); the executor sent SIGTERM then SIGKILL to the stalled python child and killed offline.sh. Results after controller-coverage are absent. Not an acceptance result.

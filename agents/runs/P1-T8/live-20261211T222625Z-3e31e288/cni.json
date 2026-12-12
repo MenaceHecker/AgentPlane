@@ -1,0 +1,44 @@
+{
+  "agent_image": "quay.io/cilium/cilium:v1.20.5@sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526",
+  "chart_digest": "sha256:873a782bf1064b08fbb05f64c4ed50fcb66d6f05f981f817bddd91f038b69935",
+  "chart_version": "1.20.5",
+  "daemonset": {
+    "desired": 3,
+    "image_ids": [
+      "quay.io/cilium/cilium@sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526",
+      "quay.io/cilium/cilium@sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526",
+      "quay.io/cilium/cilium@sha256:aa72499f075ad729947ea91b026218aceba24f1a8e4534bf36b8368c7c561526"
+    ],
+    "ready": 3
+  },
+  "ipam": "kubernetes",
+  "kernels": {
+    "agentplane-p1-netpol-control-plane": "7.0.14-linuxkit",
+    "agentplane-p1-netpol-worker": "7.0.14-linuxkit",
+    "agentplane-p1-netpol-worker2": "7.0.14-linuxkit"
+  },
+  "kube_proxy_replacement": "false",
+  "nodes": {
+    "control-plane": "agentplane-p1-netpol-control-plane",
+    "system": "agentplane-p1-netpol-worker",
+    "tenant": "agentplane-p1-netpol-worker2"
+  },
+  "operator": {
+    "available": 1,
+    "image_ids": [
+      "quay.io/cilium/operator-generic@sha256:c6e7de6665aa9701db86c4fe46828a75a0d167afe084a9ffb5bce34b2c4fa8c4"
+    ]
+  },
+  "operator_image": "quay.io/cilium/operator-generic:v1.20.5@sha256:c6e7de6665aa9701db86c4fe46828a75a0d167afe084a9ffb5bce34b2c4fa8c4",
+  "pod_cidrs": {
+    "agentplane-p1-netpol-control-plane": [
+      "10.244.0.0/24"
+    ],
+    "agentplane-p1-netpol-worker": [
+      "10.244.3.0/24"
+    ],
+    "agentplane-p1-netpol-worker2": [
+      "10.244.1.0/24"
+    ]
+  }
+}

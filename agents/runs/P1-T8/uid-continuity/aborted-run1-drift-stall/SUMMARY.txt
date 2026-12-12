@@ -1,0 +1,15 @@
+go-netpol exit=0
+python-network-policy exit=0
+make-netpol-harness-test exit=0
+netpol-chart-check exit=0
+kind-config-test exit=0
+kindshape-test exit=0
+fmt-check exit=0
+lint exit=0
+test exit=0
+contracts-check exit=0
+check-generated exit=0
+build exit=0
+envtest-1.35.0 exit=0
+envtest-1.37.0 exit=0
+controller-coverage exit=0

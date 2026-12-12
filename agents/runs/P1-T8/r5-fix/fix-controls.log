@@ -1,0 +1,38 @@
+# P1-T8 r5 FRESH offline controls for the earlier live-defect fixes (4fd070d digest prefix, 288b441 probe build). The original runs' terminal output was not retained; these are new runs, not reconstructions. Each mutation is applied to scripts/test-network-policy.py in place, the suite is run with python3 -B -I, and the file is restored; sha256 of the source is checked before and after each.
+# command: python3 -B -I -m unittest discover -s scripts/tests -p test_network_policy.py
+baseline source sha256: f2fd756a95a81f5b7de7aa729e8988a1168317ca85c479e3eb3e28e5df97e462
+
+== F1 bare-hex Cilium digests again (attempt-2 defect)
+exit=1 restored_sha_matches=True
+  FAIL: test_cilium_install_digests_keep_sha256_prefix_and_match_values_file (test_network_policy.HarnessBoundaryTests.test_cilium_install_digests_keep_sha256_prefix_and_match_values_file)
+  Ran 76 tests in 0.437s
+  FAILED (failures=1)
+
+== F2 bare-hex operator digest again (attempt-2 defect)
+exit=1 restored_sha_matches=True
+  FAIL: test_cilium_install_digests_keep_sha256_prefix_and_match_values_file (test_network_policy.HarnessBoundaryTests.test_cilium_install_digests_keep_sha256_prefix_and_match_values_file)
+  Ran 76 tests in 0.428s
+  FAILED (failures=1)
+
+== F3 probe built without GOOS=linux (attempt-3 defect)
+exit=1 restored_sha_matches=True
+  ERROR: test_build_passes_linux_env_only_to_probe_and_checks_image_architecture (test_network_policy.HarnessBoundaryTests.test_build_passes_linux_env_only_to_probe_and_checks_image_architecture)
+  ERROR: test_probe_is_built_as_static_linux_binary_and_host_tools_are_not (test_network_policy.HarnessBoundaryTests.test_probe_is_built_as_static_linux_binary_and_host_tools_are_not)
+  Ran 76 tests in 0.441s
+  FAILED (errors=2)
+
+== F4 probe built with the host environment (attempt-3 defect)
+exit=1 restored_sha_matches=True
+  ERROR: test_build_passes_linux_env_only_to_probe_and_checks_image_architecture (test_network_policy.HarnessBoundaryTests.test_build_passes_linux_env_only_to_probe_and_checks_image_architecture)
+  Ran 76 tests in 0.432s
+  FAILED (errors=1)
+
+== F5 image architecture no longer required to equal the built GOARCH
+exit=1 restored_sha_matches=True
+  FAIL: test_build_passes_linux_env_only_to_probe_and_checks_image_architecture (test_network_policy.HarnessBoundaryTests.test_build_passes_linux_env_only_to_probe_and_checks_image_architecture)
+  Ran 76 tests in 0.442s
+  FAILED (failures=1)
+
+== restored baseline
+exit=0 OK
+undetected_or_unrestored=0

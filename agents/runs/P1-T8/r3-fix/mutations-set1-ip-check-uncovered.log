@@ -1,0 +1,44 @@
+# mutation: tenant namespace marker check removed
+FAIL: test_tenant_namespace_without_exact_ownership_markers_is_refused (test_network_policy.NamespaceAndExecIdentityTests.test_tenant_namespace_without_exact_ownership_ma
+Ran 49 tests in 0.424s
+FAILED (failures=1)
+# mutation: control namespace create-response check removed
+FAIL: test_control_namespace_create_response_must_carry_uid_and_run_label (test_network_policy.NamespaceAndExecIdentityTests.test_control_namespace_create_response_must_c
+Ran 49 tests in 0.389s
+FAILED (failures=1)
+# mutation: namespace re-check before pod creation removed
+ERROR: test_control_namespace_replacement_blocks_pod_creation_and_probes (test_network_policy.NamespaceAndExecIdentityTests.test_control_namespace_replacement_blocks_pod_
+ERROR: test_tenant_namespace_replacement_stops_fixture_creation_and_policy_logic (test_network_policy.NamespaceAndExecIdentityTests.test_tenant_namespace_replacement_stop
+Ran 49 tests in 0.395s
+FAILED (errors=2)
+# mutation: pod identity check before exec_probe removed
+FAIL: test_control_namespace_replacement_blocks_pod_creation_and_probes (test_network_policy.NamespaceAndExecIdentityTests.test_control_namespace_replacement_blocks_pod_c
+FAIL: test_pod_replaced_during_the_sensitivity_control_stops_it_before_the_next_exec (test_network_policy.NamespaceAndExecIdentityTests.test_pod_replaced_during_the_sensi
+FAIL: test_probe_trial_records_failure_and_never_counts_a_replaced_pod (test_network_policy.NamespaceAndExecIdentityTests.test_probe_trial_records_failure_and_never_count
+FAIL: test_source_or_target_pod_replaced_before_a_normal_probe_is_never_exec_d (test_network_policy.NamespaceAndExecIdentityTests.test_source_or_target_pod_replaced_befor
+Ran 49 tests in 0.386s
+FAILED (failures=4)
+# mutation: target pod identity (by IP) removed from exec_probe
+FAIL: test_probe_trial_records_failure_and_never_counts_a_replaced_pod (test_network_policy.NamespaceAndExecIdentityTests.test_probe_trial_records_failure_and_never_count
+FAIL: test_source_or_target_pod_replaced_before_a_normal_probe_is_never_exec_d (test_network_policy.NamespaceAndExecIdentityTests.test_source_or_target_pod_replaced_befor
+Ran 49 tests in 0.389s
+FAILED (failures=2)
+# mutation: pod identity check before listener health removed
+FAIL: test_pod_replaced_before_listener_health_is_never_exec_d (test_network_policy.NamespaceAndExecIdentityTests.test_pod_replaced_before_listener_health_is_never_exec_d
+Ran 49 tests in 0.393s
+FAILED (failures=1)
+# mutation: namespace check in require_pod_identity removed
+FAIL: test_control_namespace_replacement_blocks_pod_creation_and_probes (test_network_policy.NamespaceAndExecIdentityTests.test_control_namespace_replacement_blocks_pod_c
+Ran 49 tests in 0.464s
+FAILED (failures=1)
+# mutation: namespace check before sensitivity delete removed
+ERROR: test_tenant_namespace_replacement_stops_fixture_creation_and_policy_logic (test_network_policy.NamespaceAndExecIdentityTests.test_tenant_namespace_replacement_stop
+Ran 49 tests in 0.392s
+FAILED (errors=1)
+# mutation: namespace check after restore removed
+FAIL: test_namespace_replaced_after_restore_stops_before_any_restored_policy_probe (test_network_policy.NamespaceAndExecIdentityTests.test_namespace_replaced_after_restor
+Ran 49 tests in 0.459s
+FAILED (failures=1)
+# mutation: recorded-IP check removed from require_pod_identity
+Ran 49 tests in 0.386s
+OK
