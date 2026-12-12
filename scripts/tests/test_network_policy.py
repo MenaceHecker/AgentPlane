@@ -2805,7 +2805,11 @@ class Phase1DriftAndCleanupTests(unittest.TestCase):
                  ("repair replaced the Service (refused while polling)", lambda r: setattr(r, "repair_replaces_service", True), "differs from the recorded"),
                  ("repair left the wrong selector", lambda r: setattr(r, "repair_wrong_selector", True), "not restored within"),
                  ("readiness lost after the repair", lambda r: r.after_repair.append(lose_readiness), "not Running and Ready"),
-                 ("Agent Pod replaced after the repair", lambda r: r.after_repair.append(replace_pod), "was replaced")]
+                 ("Agent Pod replaced after the repair", lambda r: r.after_repair.append(replace_pod), "was replaced"),
+                 ("ServiceAccount replaced after the repair", lambda r: r.after_repair.append(
+                     lambda x: x.store[("serviceaccount", x.ns, x.AGENT)]["metadata"].update(uid="new-sa-uid")), "was replaced"),
+                 ("Deployment replaced after the repair", lambda r: r.after_repair.append(
+                     lambda x: x.store[("deployment", x.ns, x.AGENT)]["metadata"].update(uid="new-dep-uid")), "was replaced")]
         for name, setup, text in cases:
             with self.subTest(name):
                 run = self.make()
@@ -2990,6 +2994,120 @@ class WorkloadHardeningExecuteTests(unittest.TestCase):
                 self.assertNotIn("sensitivity-delete-policy", run.labels_issued())
                 self.assertNotIn("delete-authorized-cluster", run.labels_issued())
                 self.assertFalse(run.workdir_removed)
+
+    def test_a_defect_appearing_after_acceptance_is_refused_before_the_next_exec(self):
+        for name, mutate in self.DEFECTS:
+            with self.subTest(name):
+                run = AgentLineageRun()
+                self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                run.accept()
+                mutate(run)
+                with self.assertRaises(runner.IdentityMismatch):
+                    run.exec_probe("agent", "dial", run.pods["control-system"]["ip"], 1, port=18080)
+                self.assertEqual(run.execs(), [])
+
+
+def workload_changes():
+    """Post-acceptance changes the pre-use validation must refuse: status, labels, imageID, generations, children."""
+    key = lambda r: (runner.KIND_AGENT, r.ns, r.AGENT)
+    return [
+        ("Pod no longer Ready", lambda r: r.pod()["status"].update(conditions=[{"type": "Ready", "status": "False"}])),
+        ("Pod no longer Running", lambda r: r.pod()["status"].update(phase="Pending")),
+        ("container imageID blanked", lambda r: r.pod()["status"]["containerStatuses"][0].update(imageID="")),
+        ("container no longer running", lambda r: r.pod()["status"]["containerStatuses"][0].update(state={"waiting": {}})),
+        ("Agent generation advanced (stale status)", lambda r: r.store[key(r)]["metadata"].update(generation=2)),
+        ("Agent Ready False", lambda r: r.store[key(r)]["status"]["conditions"][1].update(status="False")),
+        ("Agent status generation stale", lambda r: r.store[key(r)]["status"].update(observedGeneration=0)),
+        ("Agent loses its run label", lambda r: r.store[key(r)]["metadata"].update(labels={})),
+        ("Deployment availableReplicas 0", lambda r: r.store[("deployment", r.ns, r.AGENT)]["status"].update(availableReplicas=0)),
+        ("Deployment generation stale", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(generation=2)),
+        ("Deployment labels removed", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(labels={})),
+        ("ReplicaSet labels removed", lambda r: r.store[("replicaset", r.ns, r.RS)]["metadata"].update(labels={})),
+        ("Service labels removed", lambda r: r.store[("service", r.ns, r.AGENT)]["metadata"].update(labels={})),
+        ("Service edited outside the drift path", lambda r: r.store[("service", r.ns, r.AGENT)]["spec"]["ports"][0].update(port=18081)),
+        ("Service replaced", lambda r: r.store[("service", r.ns, r.AGENT)]["metadata"].update(uid="new-svc-uid")),
+        ("ServiceAccount replaced", lambda r: r.store[("serviceaccount", r.ns, r.AGENT)]["metadata"].update(uid="new-sa-uid")),
+        ("ServiceAccount token automount enabled", lambda r: r.store[("serviceaccount", r.ns, r.AGENT)].update(automountServiceAccountToken=True)),
+        ("Deployment replaced", lambda r: r.store[("deployment", r.ns, r.AGENT)]["metadata"].update(uid="new-dep-uid")),
+        ("ReplicaSet replaced", lambda r: r.store[("replicaset", r.ns, r.RS)]["metadata"].update(uid="new-rs-uid")),
+        ("a stray Pod carrying the Agent labels", lambda r: r.put("pod", "stray", metadata={
+            "name": "stray", "namespace": r.ns, "uid": "stray-uid", "labels": r.labels()}, spec={}, status={})),
+        ("a second active ReplicaSet", lambda r: r.put("replicaset", "second", metadata={
+            "name": "second", "namespace": r.ns, "uid": "rs2", "labels": r.labels(),
+            "ownerReferences": r.own_ref("Deployment", r.AGENT, "dep-uid")}, spec={"replicas": 1})),
+    ]
+
+
+class GeneratedWorkloadReproofTests(unittest.TestCase):
+    """r1 finding 2: the accepted workload is fully re-proved before every use and before restoration is verified."""
+
+    def test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination(self):
+        for name, mutate in workload_changes():
+            for role in ("source", "destination"):
+                with self.subTest("%s as %s" % (name, role)):
+                    run = AgentLineageRun()
+                    self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                    run.accept()
+                    recorded = json.loads(json.dumps(run.pods["agent"]))
+                    snapshot = json.loads(json.dumps(run.agent))
+                    mutate(run)
+                    with self.assertRaises(runner.IdentityMismatch):
+                        if role == "source":
+                            run.exec_probe("agent", "dial", run.pods["control-system"]["ip"], 1, port=18080)
+                        else:
+                            run.exec_probe("control-system", "dial", recorded["ip"], 1, port=8080)
+                    self.assertEqual(run.execs(), [])                        # no affected exec was issued
+                    self.assertEqual(run.pods["agent"], recorded)            # nothing silently re-recorded
+                    self.assertEqual(run.agent, snapshot)
+
+    def test_the_listener_health_check_also_re_proves_the_workload(self):
+        run = AgentLineageRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.accept()
+        run.pod()["status"]["conditions"] = [{"type": "Ready", "status": "False"}]
+        with self.assertRaises(runner.IdentityMismatch):
+            run.health_check_listeners()
+        self.assertEqual([c for c in run.execs() if "agent" in c[1][3]], [])
+
+    def test_a_healthy_workload_is_still_accepted_by_the_pre_use_check_with_the_original_uids(self):
+        run = AgentLineageRun()
+        self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+        run.accept()
+        before = json.loads(json.dumps(run.agent))
+        run.exec_probe("agent", "dial", run.pods["control-system"]["ip"], 1, port=18080)
+        run.exec_probe("control-system", "dial", run.pods["agent"]["ip"], 1, port=8080)
+        self.assertEqual(len(run.execs()), 2)
+        self.assertEqual(run.agent, before)
+
+    def test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved(self):
+        for name, mutate in workload_changes():
+            with self.subTest(name):
+                run = Phase1ScriptedRun()
+                self.addCleanup(__import__("shutil").rmtree, run.evidence, True)
+                done = []
+
+                def hook(r, poll, mutate=mutate):
+                    uids = r.policy_uids
+                    if uids[min(poll - 1, len(uids) - 1)] is not None and not done:
+                        done.append(True)
+                        mutate(r)
+                run.after_poll.append(hook)
+                code = run.execute()
+                self.assertNotEqual(code, 0)
+                report = run.report_json()
+                labels = run.labels_issued()
+                self.assertEqual((report["sensitivity_policy_deleted"], report["restoration_verified"]), (True, False))
+                self.assertFalse(report["cleanup_complete"])
+                self.assertEqual([l for l in labels if l.startswith("cleanup-")], [])        # every fixture-delete path suppressed
+                self.assertNotIn("delete-authorized-cluster", labels)
+                self.assertNotIn("cluster-inventory-present", labels)
+                self.assertFalse(run.workdir_removed)
+                self.assertEqual(run.manager.state, runner.op.State.REAPED)                   # the manager was still collected
+                # No exec of any kind was issued after the restoration read: no restored health, control or trial.
+                later = [e for e in run.exec_log if e[4].startswith(("trial:", "control-2", "control-3"))]
+                self.assertEqual(later, [])
+                self.assertEqual(run.health_rounds.get("agent"), 1)
+                self.assertEqual(run.trials, [])
 
 
 if __name__ == "__main__":

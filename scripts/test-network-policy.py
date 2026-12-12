@@ -1166,14 +1166,14 @@ class NetworkPolicyRun:
             raise RunError("Agent status has not observed generation %s" % generation)
 
         account = self.api_object("serviceaccount", name, ns)
-        require_identity(account, "ServiceAccount", name, None, ns)
+        require_identity(account, "ServiceAccount", name, expect["serviceaccount"]["uid"] if expect else None, ns)
         require_controller_owner(account, "ServiceAccount", "Agent", name, uid)
         require_labels(account, "ServiceAccount", labels)
         if account.get("automountServiceAccountToken") is not False:
             raise IdentityMismatch("the Agent ServiceAccount does not disable token automount")
 
         service = self.api_object("service", name, ns)
-        require_identity(service, "Service", name, None, ns)
+        require_identity(service, "Service", name, expect["service"]["uid"] if expect else None, ns)
         require_controller_owner(service, "Service", "Agent", name, uid)
         require_labels(service, "Service", labels)
         ports = [{k: p.get(k) for k in ("name", "port", "protocol", "targetPort")} for p in (service.get("spec") or {}).get("ports") or []]
@@ -1182,7 +1182,7 @@ class NetworkPolicyRun:
             raise IdentityMismatch("the Agent Service does not have its managed port and selector")
 
         deployment = self.api_object("deployment", name, ns)
-        require_identity(deployment, "Deployment", name, None, ns)
+        require_identity(deployment, "Deployment", name, expect["deployment"]["uid"] if expect else None, ns)
         require_controller_owner(deployment, "Deployment", "Agent", name, uid)
         require_labels(deployment, "Deployment", labels)
         dspec, dstatus = deployment.get("spec") or {}, deployment.get("status") or {}
@@ -1266,31 +1266,25 @@ class NetworkPolicyRun:
         self.agent_verified = True
 
     def require_generated_pod_identity(self, recorded):
-        """Re-read the namespace and the whole recorded lineage before the generated Pod is used as a source or
-        destination. A replacement (even a Ready one) is refused; nothing is adopted or silently re-recorded."""
+        """Re-prove the whole accepted workload before the generated Pod is used as a source or destination.
+
+        This is the same read-only validation as the initial acceptance, bound to the accepted snapshot: namespace
+        identity, Agent and Deployment generations and availability, parent labels and owner chain, the Service
+        and ServiceAccount, current Pod readiness, running container and runtime imageID, hardening, and the
+        recorded UID of every child. A replacement is refused and never adopted or re-recorded; a state that is
+        merely not valid right now is refused too. (The check-to-exec interval is still not atomic.) The explicit
+        Service drift edit is a separate, scoped path and never goes through this check while the Service is edited."""
         if self.agent is None:
             raise IdentityMismatch("no accepted Agent workload is recorded")
-        snapshot, ns = self.agent, self.agent["agent"]["namespace"]
-        name, uid = snapshot["agent"]["name"], snapshot["agent"]["uid"]
-        labels = agent_label_set(snapshot["created"]["tenant"], name, uid)
-        self.require_namespace(ns)
-        agent = self.api_object(KIND_AGENT, name, ns)
-        require_identity(agent, "Agent", name, uid, ns)
-        require_labels(agent, "Agent", {RUN_LABEL: self.run_id})
-        deployment = self.api_object("deployment", name, ns)
-        require_identity(deployment, "Deployment", name, snapshot["deployment"]["uid"], ns)
-        require_controller_owner(deployment, "Deployment", "Agent", name, uid)
-        replicaset = self.api_object("replicaset", snapshot["replicaset"]["name"], ns)
-        require_identity(replicaset, "ReplicaSet", snapshot["replicaset"]["name"], snapshot["replicaset"]["uid"], ns)
-        require_controller_owner(replicaset, "ReplicaSet", "Deployment", name, snapshot["deployment"]["uid"])
-        pod = self.api_object("pod", recorded["name"], ns)
-        require_identity(pod, "generated Pod", recorded["name"], recorded["uid"], ns)
-        require_controller_owner(pod, "generated Pod", "ReplicaSet", snapshot["replicaset"]["name"], snapshot["replicaset"]["uid"])
-        require_labels(pod, "generated Pod", labels)
-        if (pod.get("status") or {}).get("podIP") != recorded["ip"]:
-            raise IdentityMismatch("the generated Pod no longer has its recorded IP")
-        if (pod.get("spec") or {}).get("nodeName") != recorded["node"]:
-            raise IdentityMismatch("the generated Pod moved from its recorded node")
+        try:
+            current = self.observe_agent_workload(self.agent["created"], expect=self.agent)
+        except IdentityMismatch:
+            raise
+        except RunError as exc:
+            raise IdentityMismatch("the accepted Agent workload is no longer valid: %s" % exc)
+        pod = current["pod"]
+        if (pod["uid"], pod["name"], pod["ip"], pod["node"]) != (recorded["uid"], recorded["name"], recorded["ip"], recorded["node"]):
+            raise IdentityMismatch("the generated Pod no longer matches its recorded identity")
 
     def exec_probe(self, source_key, mode, target, attempt, allowed=(0, 1), port=MANUAL_PROBE_PORT):
         # The source, and any recorded Pod whose IP is the target, must still be the Pods this run created.
