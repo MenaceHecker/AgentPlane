@@ -1,0 +1,13 @@
+bash-n exit=0 wall_seconds=0.020
+python-secret-scan exit=0 wall_seconds=5.305
+secrets-selftest exit=0 wall_seconds=12.867
+secrets exit=0 wall_seconds=22.768
+secrets-history exit=0 wall_seconds=0.423
+fmt-check exit=0 wall_seconds=0.142
+lint exit=0 wall_seconds=2.166
+test exit=0 wall_seconds=1.334
+contracts-check exit=0 wall_seconds=2.240
+build exit=0 wall_seconds=5.990
+git-diff-check exit=0 wall_seconds=0.035
+product-boundary exit=0 wall_seconds=0.032
+DONE

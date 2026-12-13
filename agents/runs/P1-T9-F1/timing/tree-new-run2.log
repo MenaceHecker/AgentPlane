@@ -1,0 +1,2 @@
+secrets: detail listed=2911 scanned=2911 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.078 scan_seconds=21.542
+secrets: scanned 2911 tracked files, exit 0

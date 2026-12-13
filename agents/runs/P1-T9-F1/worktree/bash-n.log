@@ -1,0 +1,2 @@
+$ bash -n scripts/scan-secrets.sh scripts/test-secrets.sh
+exit=0
