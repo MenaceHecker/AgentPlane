@@ -26,7 +26,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7 | `phase-1/restart-safety` | MERGED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (`1383736`) | 2026-12-12 |
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
-| P1-T9 | `phase-1/exit-acceptance` | CHANGES_REQUESTED (r2: Pod owner-reference name validation; Stage B NOT RUN, not authorized) | — | 2026-12-12 |
+| P1-T9 | `phase-1/exit-acceptance` | READY_FOR_REVIEW (r2 fixes pushed; awaiting Codex re-review; Stage B NOT RUN, not authorized) | — | 2026-12-12 |
 
 ## Task evidence and notes
 
@@ -233,3 +233,5 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P1-T9 Stage A review r2 — CHANGES_REQUESTED (2026-12-12):** [review](../agents/reviews/P1-T9-r2.md), head `bbe2225`, fixed source `2799dfb`. R1 fixes and reporting corrections are substantially verified. One major remains: Pod-to-ReplicaSet validation omits the owner-reference name; a wrong name with the accepted UID passes the full scripted lifecycle. Add exact-name validation and behavioral refusal controls offline. Reviewer ran 142 stub-only tests (zero failures/errors/skips), detected all eight requested in-memory mutations and both redundancy-pinning mutations, restored methods immediately and confirmed unchanged source hashes. Both recorded 25-command acceptance trees pass; Tenant coverage is 196/206 (95.1%) in both, Agent 222/229 (96.9%). Branch pushed; no PR exists and exact-head CI remains pending. No cluster, kind, Docker, Helm-install, cloud/provider/model command ran. Stage B is NOT RUN and not authorized; no merge, Phase 1 sign-off or Phase 2 permission.
+
+**P1-T9 r2 fixes (executor, offline only; no self-approval):** [run report](../agents/runs/P1-T9.md#review-r2-fixes-appended-original-sections-and-raw-evidence-above-are-unchanged), evidence `agents/runs/P1-T9/r2-fix/`. `d654af2` binds the generated Pod's controller reference to the accepted ReplicaSet's exact name, `apps/v1` and UID; `6d4121c` adds behavioral refusal tests (initial observation, source use, destination use, final check before restoration is verified); `018514f` removes a redundant owner extraction and `00cdbc5` pins rollout handling. Tested source `00cdbc5`: all 25 offline commands exit 0 in the worktree and a clean clone, 148 harness tests with 0 skips, envtest 1.35.0 and 1.37.0 with 0 skips, product-boundary diff empty, Agent 96.9% and Tenant 95.1% in both trees; 71 of 71 mutation controls detected; removing only the name check makes the new tests fail. No PR exists and exact-head CI is pending. Stage B was NOT RUN and is NOT authorized; no Phase 1 sign-off; Phase 2 blocked; P1-T9 is not APPROVED or MERGED.
