@@ -69,7 +69,7 @@ cand_modfield() { printf 'api_key=%s v1.2.3 h1:%s=' "$(rand 40)" "$(rand 43)"; }
 newrepo() {
   local d="$work/$1"
   mkdir -p "$d/scripts"
-  cp "$repo/scripts/scan-secrets.sh" "$d/scripts/scan-secrets.sh"
+  cp "$repo/scripts/scan-secrets.sh" "$repo/scripts/scan_secrets.py" "$d/scripts/"
   ( cd "$d" && git init -q && git config user.email t@example.invalid && git config user.name selftest )
   printf '%s' "$d"
 }
@@ -164,7 +164,7 @@ d="$(newrepo empty-repo)"
 ( cd "$d" && bash scripts/scan-secrets.sh ) >"$work/out" 2>&1; rc=$?
 if [ "$rc" -eq 0 ]; then bad "a scan that read zero files passed"; elif grep -q "no tracked files were scanned" "$work/out"; then ok "a scan of zero tracked files fails instead of passing"; else bad "zero-file scan failed for the wrong reason (exit $rc)"; fi
 
-d="$(newrepo not-a-repo)"; mkdir -p "$d/scripts"; cp "$repo/scripts/scan-secrets.sh" "$d/scripts/"; rm -rf "$d/.git"
+d="$(newrepo not-a-repo)"; mkdir -p "$d/scripts"; cp "$repo/scripts/scan-secrets.sh" "$repo/scripts/scan_secrets.py" "$d/scripts/"; rm -rf "$d/.git"
 ( cd "$d" && bash scripts/scan-secrets.sh ) >"$work/out" 2>&1; rc=$?
 if [ "$rc" -ne 0 ]; then ok "an unreadable file list fails the scan"; else bad "scan outside a git repository passed (exit $rc)"; fi
 
@@ -199,7 +199,7 @@ done
 d="$(newrepo hist-no-gosum)"; echo hi >"$d/a.txt"; ( cd "$d" && git add -A && git commit -q -m a )
 hist "$d"; if [ "$rc" -eq 0 ]; then ok "a repository with no go.sum history passes the history scan"; else bad "no-go.sum history failed (exit $rc)"; fi
 
-d="$(newrepo hist-not-a-repo)"; mkdir -p "$d/scripts"; cp "$repo/scripts/scan-secrets.sh" "$d/scripts/"; rm -rf "$d/.git"
+d="$(newrepo hist-not-a-repo)"; mkdir -p "$d/scripts"; cp "$repo/scripts/scan-secrets.sh" "$repo/scripts/scan_secrets.py" "$d/scripts/"; rm -rf "$d/.git"
 hist "$d"; if [ "$rc" -ne 0 ]; then ok "the history scan outside a git repository fails"; else bad "history scan outside a repository passed"; fi
 
 # --- coverage and failure contracts of the tracked-file scan (P1-T9-F1). A
@@ -241,9 +241,9 @@ printf '*.log\n' >"$d/.gitignore"
 ( cd "$d" && git add -A >/dev/null && git add -f ignored.log && git commit -q -m inv )
 echo "$(canary)" >"$d/untracked.txt"
 scan_shim "$d"
-want="$(qsorted .gitignore plain.txt "sp ace.txt" "$tab_name" "$uni_name" "$nl_name" dir/nested.txt ignored.log scripts/scan-secrets.sh)"
+want="$(qsorted .gitignore plain.txt "sp ace.txt" "$tab_name" "$uni_name" "$nl_name" dir/nested.txt ignored.log scripts/scan-secrets.sh scripts/scan_secrets.py)"
 got="$(LC_ALL=C sort "$work/shimlog")"
-if [ "$rc" -eq 0 ] && [ "$got" = "$want" ] && [ "$(wc -l <"$work/shimlog" | tr -d ' ')" -eq 9 ] && grep -q "scanned 9 tracked files" "$work/out"; then ok "every tracked path (spaces, tab, Unicode, newline, nested, ignored-but-tracked) reaches the detector once and the untracked file is excluded"; else bad "tracked inventory mismatch (exit $rc)"; sed 's/^/        /' "$work/out" | head -5; diff <(echo "$want") <(echo "$got") | head -6; fi
+if [ "$rc" -eq 0 ] && [ "$got" = "$want" ] && [ "$(wc -l <"$work/shimlog" | tr -d ' ')" -eq 10 ] && grep -q "scanned 10 tracked files" "$work/out"; then ok "every tracked path (spaces, tab, Unicode, newline, nested, ignored-but-tracked) reaches the detector once and the untracked file is excluded"; else bad "tracked inventory mismatch (exit $rc)"; sed 's/^/        /' "$work/out" | head -5; diff <(echo "$want") <(echo "$got") | head -6; fi
 
 # odd filenames holding a secret are each reported, and the scan fails
 d="$(newrepo cov-odd-names)"; mkshim "$d"
@@ -251,7 +251,7 @@ for n in plain.txt "sp ace.txt" "$tab_name" "$uni_name" "$nl_name"; do canary >"
 echo clean >"$d/zz-clean.txt"
 ( cd "$d" && git add -A >/dev/null )
 scan_shim "$d"
-if [ "$rc" -ne 0 ] && [ "$(failed_count)" -eq 5 ] && grep -q "scanned 7 tracked files, exit 1" "$work/out"; then ok "a secret in each of five oddly named files is reported (five failures) and the clean file beside them does not hide them"; else bad "odd-name detection (exit $rc, failures $(failed_count))"; sed 's/^/        /' "$work/out" | head -5; fi
+if [ "$rc" -ne 0 ] && [ "$(failed_count)" -eq 5 ] && grep -q "scanned 8 tracked files, exit 1" "$work/out"; then ok "a secret in each of five oddly named files is reported (five failures) and the clean file beside them does not hide them"; else bad "odd-name detection (exit $rc, failures $(failed_count))"; sed 's/^/        /' "$work/out" | head -5; fi
 
 # the working-tree bytes are what is scanned, not the index
 d="$(newrepo wt-modified)"; echo clean >"$d/f.txt"; ( cd "$d" && git add -A && git commit -q -m c )
@@ -284,6 +284,40 @@ if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: bad1.txt" "$work/out" && grep
 d="$(newrepo wrong-version)"; echo clean >"$d/a.txt"; ( cd "$d" && git add -A >/dev/null )
 ( cd "$d" && GITLEAKS_VERSION=0.0.1 bash scripts/scan-secrets.sh ) >"$work/out" 2>&1; rc=$?
 if [ "$rc" -ne 0 ] && grep -q "gitleaks 0.0.1 required" "$work/out"; then ok "a detector whose version is not the pinned one fails the scan"; else bad "wrong detector version did not fail (exit $rc)"; fi
+
+# --- cases the bounded-concurrency scanner closes (P1-T9-F1)
+# a leading dash is a file name, not a gitleaks flag
+d="$(newrepo dash-clean)"; echo clean >"$d/-dash.txt"
+expect_pass "a clean file whose name starts with a dash is scanned, not read as a flag" "$d"
+d="$(newrepo dash-secret)"; canary >"$d/-dash.txt"
+expect_detect "a secret in a file whose name starts with a dash is detected" "$d" "dash.txt"
+
+# an unreadable tracked file is a failure, not a silent skip
+if [ "$(id -u)" -ne 0 ]; then
+  d="$(newrepo unreadable)"; echo clean >"$d/ok.txt"; canary >"$d/locked.txt"; ( cd "$d" && git add -A >/dev/null ); chmod 000 "$d/locked.txt"
+  ( cd "$d" && bash scripts/scan-secrets.sh ) >"$work/out" 2>&1; rc=$?
+  if [ "$rc" -ne 0 ] && grep -q "cannot read locked.txt" "$work/out"; then ok "an unreadable tracked file fails the scan instead of being skipped"; else bad "unreadable file did not fail (exit $rc)"; fi
+  chmod 600 "$d/locked.txt"
+else
+  bad "the unreadable-file case needs an unprivileged user"
+fi
+
+# a tracked symlink is reported as not scanned, never claimed as scanned
+d="$(newrepo symlink-note)"; echo clean >"$d/real.txt"; ln -s real.txt "$d/link.txt"
+scan "$d"
+if [ "$rc" -eq 0 ] && grep -q "tracked symlink not scanned" "$work/out" && grep -q "symlinks=1" "$work/out"; then ok "a tracked symlink is reported as not scanned (its target is not followed)"; else bad "symlink handling (exit $rc)"; fi
+
+# a status line cannot be forged through a file name
+d="$(newrepo forged-name)"; fname="$(printf 'x\nsecrets: scanned 99 tracked files, exit 0')"; canary >"$d/$fname"
+scan "$d"
+if [ "$rc" -ne 0 ] && [ "$(grep -c '^secrets: scanned' "$work/out")" -eq 1 ] && grep -q "secrets: scanned 3 tracked files, exit 1" "$work/out"; then ok "a file name cannot forge the scan summary line"; else bad "forged summary line (exit $rc)"; sed 's/^/        /' "$work/out" | head -4; fi
+
+# the Python helper's own tests run as part of this self-test, so the CI job exercises them
+if ( cd "$repo" && python3 -B -I -m unittest discover -s scripts/tests -p test_secret_scan.py ) >"$work/pytests" 2>&1; then
+  ok "the scanner helper's unit tests pass ($(grep -E '^Ran ' "$work/pytests"))"
+else
+  bad "the scanner helper's unit tests failed"; tail -20 "$work/pytests" | sed 's/^/        /'
+fi
 
 echo
 if [ "$fails" -ne 0 ]; then echo "secrets self-test: $fails FAILED"; exit 1; fi
