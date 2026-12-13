@@ -1,0 +1,24 @@
+# P1-T9 r2 finding 1: the new tests fail when ONLY the Pod owner-reference name check is removed (run on the final fixed source).
+# Mutation: the Pod controller-reference check passes name=None (kind, apiVersion and UID are still checked).
+# Command: python3 -B -I -m unittest discover -s scripts/tests -p test_network_policy.py
+baseline source sha256 (final fixed source): a08878f1eef4ef4b3cf02ec104cf0e5c8114a4a230dbb6c05fe05b444215d642
+
+== before mutation
+exit=0 ['Ran 148 tests in 0.945s', 'OK']
+
+== with ONLY the name check removed
+mutated source sha256: 79ad870d492b77604de5ee94952037de8fd5b07f39b88b96bad7755822c698f2
+exit=1 ['Ran 148 tests in 0.937s', 'FAILED (failures=8)']
+distinct failing test names (7):
+  test_1_initial_observation_refuses_the_wrong_replicaset_name
+  test_1b_the_real_execute_flow_stops_at_acceptance_with_no_exec_or_mutation
+  test_2_a_name_change_after_acceptance_is_refused_before_a_generated_pod_source_exec
+  test_3_a_name_change_after_acceptance_is_refused_before_a_generated_pod_destination_exec
+  test_4_a_name_change_at_the_final_lineage_check_leaves_restoration_unproved_and_retains_everything
+  test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+
+== after restore
+source sha256: a08878f1eef4ef4b3cf02ec104cf0e5c8114a4a230dbb6c05fe05b444215d642
+restored_sha_matches=True
+exit=0 ['Ran 148 tests in 0.964s', 'OK']

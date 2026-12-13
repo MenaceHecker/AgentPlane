@@ -1,0 +1,4 @@
+go version go1.27.4 darwin/arm64
+Python 3.14.7
+version.BuildInfo{Version:"v4.2.0", GitCommit:"06468084e85c244c712834933d25ea232a4c2093", GitTreeState:"clean", GoVersion:"go1.26.3", KubeClientVersion:"v1.36"}
+8.30.1
