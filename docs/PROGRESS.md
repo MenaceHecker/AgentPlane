@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current phase: Phase 1 — P1-T1–P1-T8 and Stage A of P1-T9 are on main (Stage A PR #32, `caa243a`). P1-T9 Stage B ran once at `cc818ff` with recorded PASS; review r4 approves the bounded live evidence and maps it to earlier reviewed requirements evidence. The owner has stated approval of the Phase 1 exit gate in the review handoff. The evidence PR and successful exact-head CI remain pending; record that owner decision against an identified main SHA after merge. This tracker does not declare Phase 1 complete or authorize Phase 2. Phase 0 owner sign-off remains at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58`.
+Current work: security/CI follow-up P1-T9-F1 is DRAFT. The owner reports the evidence PR merged; GitHub confirms P1-T9 Stage B PR #33 merged at main `f153b13dcb008f5291fac56cfbee30557c5dd735`. The owner's previously stated Phase 1 exit-gate approval is recorded against that evidence-bearing main SHA, with the limitations in review r4. The exposed gitleaks CI job remains canceled/timed out; neither merge nor owner gate approval is represented as green CI. Repairing that gate is the next task before gateway implementation. No Phase 2 implementation is authorized by this planning handoff. Phase 0 owner sign-off remains at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58`.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -26,7 +26,8 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7 | `phase-1/restart-safety` | MERGED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (`1383736`) | 2026-12-12 |
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
-| P1-T9 | `phase-1/exit-acceptance` | READY_FOR_REVIEW (r4 APPROVE; owner approved evidence merge; exact-head CI pending) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (Stage B); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
+| P1-T9 | `phase-1/exit-acceptance` | MERGED (owner-directed; r4 APPROVE; canceled secret CI remains historical) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (`f153b13`); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
+| P1-T9-F1 | `phase-1/secret-scan-performance` | DRAFT (scanner performance; implementation awaiting owner approval) | — | 2026-12-13 |
 
 ## Task evidence and notes
 
@@ -252,3 +253,6 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P1-T9 evidence merge handoff (2026-12-13):** The owner explicitly approved committing, pushing and merging the reviewed Stage B evidence. Review `76f8e92` is pushed and [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) is open against main. This supersedes the earlier no-evidence-PR statements; exact-head CI, including full secret checks on the evidence tree, must pass before merge. The owner-stated Phase 1 exit-gate approval still needs its main-SHA record after merge. No new live run or Phase 2 implementation is authorized by this merge handoff.
+
+
+**Owner merge reconciliation and next task (2026-12-13):** The owner states “okay I merged it”; GitHub confirms PR #33 merged at `f153b13dcb008f5291fac56cfbee30557c5dd735` (2026-12-13T22:20:08Z). This supersedes earlier pending-merge statements. The owner's previously stated Phase 1 technical exit-gate approval is attached to that evidence-bearing main SHA and [r4's requirement map/limits](../agents/reviews/P1-T9-r4.md); this is a record of the owner's decision, not an agent phase-completion declaration. Exact-head run 49138149563 remains nine successful CI jobs plus canceled gitleaks; GitGuardian passed. The earlier-head run also timed out, so no fully green security-CI result is claimed. Next is [P1-T9-F1](../agents/plans/P1-T9-F1.md), a narrow bounded-concurrency scanner-performance plan preserving detector/file/history coverage, redaction and fail-closed behavior; no timeout bump or exclusions. It is DRAFT pending owner implementation approval. The gateway skeleton follows this security follow-up; no Phase 2 product code, live command, cloud/provider/model command or product change ran during planning.
