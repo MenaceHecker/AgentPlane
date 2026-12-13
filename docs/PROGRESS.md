@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current phase: Phase 1 — implementation tasks P1-T1–P1-T8 and their merged follow-ups are on main. P1-T7 merged through PR #28 (`1383736`), P1-T7-F1 through PR #30 (`fe88279`), and P1-T8 through PR #31 (`ed156db`); the owner's merge instruction and verified GitHub merge state establish those lifecycle statuses. P1-T6's live-evidence approval remains retrospective to its owner-directed merge. The Phase 1 exit gate has not been signed off: P1-T8 tested manual probe Pods, while an actual running Agent-controller-created Pod and its integrated deletion evidence remain to be demonstrated. P1-T9 Stage A was owner-approved for offline acceptance-harness work; review r3 approves the Stage A offline fix only; Stage B remains unauthorized. Live acceptance remains unrun and separately gated. Do not start Phase 2 before the owner accepts the Phase 1 gate. Phase 0 owner sign-off remains at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58`.
+Current phase: Phase 1 — implementation tasks P1-T1–P1-T8 and their merged follow-ups are on main. P1-T7 merged through PR #28 (`1383736`), P1-T7-F1 through PR #30 (`fe88279`), and P1-T8 through PR #31 (`ed156db`); the owner's merge instruction and verified GitHub merge state establish those lifecycle statuses. P1-T6's live-evidence approval remains retrospective to its owner-directed merge. The Phase 1 exit gate has not been signed off: P1-T8 tested manual probe Pods, while an actual running Agent-controller-created Pod and its integrated deletion evidence remain to be demonstrated. P1-T9 Stage A was owner-approved for offline acceptance-harness work; Stage A merged through PR #32 (`caa243a`); Stage B remains unrun and unauthorized. Live acceptance remains unrun and separately gated. Do not start Phase 2 before the owner accepts the Phase 1 gate. Phase 0 owner sign-off remains at `f25fc65e17aae84ea1bfd3acfcd9ed088b8cbd58`.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -26,7 +26,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7 | `phase-1/restart-safety` | MERGED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (`1383736`) | 2026-12-12 |
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
-| P1-T9 | `phase-1/exit-acceptance` | READY_FOR_REVIEW (Stage A approved; owner requested merge; Stage B NOT RUN, not authorized) | [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) | 2026-12-12 |
+| P1-T9 | `phase-1/exit-acceptance` | IN_PROGRESS (Stage A merged; Stage B plan DRAFT, NOT RUN, not authorized) | [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A merge `caa243a`) | 2026-12-13 |
 
 ## Task evidence and notes
 
@@ -241,3 +241,6 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P1-T9 Stage A merge handoff (2026-12-12):** The owner requested commit, push and merge of Stage A after review r3. Review commit `9e63deb` is pushed and [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) is open against main. This supersedes the earlier no-PR statements; exact-head CI is pending at this commit and must pass before a normal merge. Authorization covers Stage A merge only. Stage B remains NOT RUN and requires fresh explicit owner authorization; the Phase 1 exit gate remains unsigned and Phase 2 blocked. P1-T9 as a whole is not complete.
+
+
+**P1-T9 Stage B planning (2026-12-13):** [execution addendum](../agents/plans/P1-T9-stage-b.md). GitHub now confirms Stage A PR #32 merged at `caa243a1ce5c18e5abcba824bdc867cb9fd7d46a` (2026-12-13 UTC); runtime inputs are unchanged from reviewed source `00cdbc5`. This supersedes the earlier pending-merge statements. The exposed exact-head CI run 49044044009 still records nine successful jobs and canceled gitleaks after three timeout attempts; GitGuardian passed. No later successful run was found for that head, and merge is not represented as a scanner waiver. The Stage B addendum requires fresh unchanged offline secret checks to pass before any live command, plus one separately owner-authorized exact-cluster attempt. No cluster/Docker/Helm-install/cloud/provider/model command ran during planning. Stage B remains NOT RUN and not authorized; the complete P1-T9 task is not MERGED/completed. Codex evidence review and owner Phase 1 exit sign-off remain outstanding; Phase 2 stays blocked.
