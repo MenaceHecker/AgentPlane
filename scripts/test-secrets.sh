@@ -202,6 +202,89 @@ hist "$d"; if [ "$rc" -eq 0 ]; then ok "a repository with no go.sum history pass
 d="$(newrepo hist-not-a-repo)"; mkdir -p "$d/scripts"; cp "$repo/scripts/scan-secrets.sh" "$d/scripts/"; rm -rf "$d/.git"
 hist "$d"; if [ "$rc" -ne 0 ]; then ok "the history scan outside a git repository fails"; else bad "history scan outside a repository passed"; fi
 
+# --- coverage and failure contracts of the tracked-file scan (P1-T9-F1). A
+# --- gitleaks shim (kept outside the scanned repository) records every path the scanner hands to `gitleaks dir` and can
+# --- be told to fail (exit 2) for paths that contain a marker. Everything else is
+# --- forwarded to the real, pinned detector.
+REAL_GITLEAKS="$(command -v gitleaks)"; export REAL_GITLEAKS
+mkshim() {
+  mkdir -p "$work/shim-$(basename "$1")"
+  cat >"$work/shim-$(basename "$1")/gitleaks" <<'SHIM'
+#!/bin/bash
+if [ "${1:-}" = dir ]; then
+  last="${*: -1}"
+  [ -n "${SHIM_LOG:-}" ] && printf '%q\n' "$last" >>"$SHIM_LOG"
+  if [ -n "${SHIM_EXIT2:-}" ] && [ "${last#*"$SHIM_EXIT2"}" != "$last" ]; then echo "shim: simulated detector failure" >&2; exit 2; fi
+fi
+exec "$REAL_GITLEAKS" "$@"
+SHIM
+  chmod +x "$work/shim-$(basename "$1")/gitleaks"
+}
+# scan_shim DIR [EXIT2-MARKER]: real scanner, PATH shim, invocation log in $work/shimlog
+scan_shim() {
+  : >"$work/shimlog"
+  ( cd "$1" && PATH="$work/shim-$(basename "$1"):$PATH" SHIM_LOG="$work/shimlog" SHIM_EXIT2="${2:-}" bash scripts/scan-secrets.sh ) >"$work/out" 2>&1
+  rc=$?
+}
+canary() { printf 'token = "ghp_%s"\n' "$(rand 36)"; }
+failed_count() { grep -c "SECRET SCAN FAILED" "$work/out" || true; }
+# q NAME...: the shim's %q rendering of each name, sorted, one per line
+qsorted() { for n in "$@"; do printf '%q\n' "$n"; done | LC_ALL=C sort; }
+
+tab_name="$(printf 't\tab.txt')"; nl_name="$(printf 'nl\nname.txt')"; uni_name="ünï-ñame.txt"
+
+# every eligible tracked path reaches the detector exactly once; untracked is excluded
+d="$(newrepo cov-inventory)"; mkshim "$d"
+mkdir -p "$d/dir"
+for n in plain.txt "sp ace.txt" "$tab_name" "$uni_name" "$nl_name" dir/nested.txt ignored.log; do echo clean >"$d/$n"; done
+printf '*.log\n' >"$d/.gitignore"
+( cd "$d" && git add -A >/dev/null && git add -f ignored.log && git commit -q -m inv )
+echo "$(canary)" >"$d/untracked.txt"
+scan_shim "$d"
+want="$(qsorted .gitignore plain.txt "sp ace.txt" "$tab_name" "$uni_name" "$nl_name" dir/nested.txt ignored.log scripts/scan-secrets.sh)"
+got="$(LC_ALL=C sort "$work/shimlog")"
+if [ "$rc" -eq 0 ] && [ "$got" = "$want" ] && [ "$(wc -l <"$work/shimlog" | tr -d ' ')" -eq 9 ] && grep -q "scanned 9 tracked files" "$work/out"; then ok "every tracked path (spaces, tab, Unicode, newline, nested, ignored-but-tracked) reaches the detector once and the untracked file is excluded"; else bad "tracked inventory mismatch (exit $rc)"; sed 's/^/        /' "$work/out" | head -5; diff <(echo "$want") <(echo "$got") | head -6; fi
+
+# odd filenames holding a secret are each reported, and the scan fails
+d="$(newrepo cov-odd-names)"; mkshim "$d"
+for n in plain.txt "sp ace.txt" "$tab_name" "$uni_name" "$nl_name"; do canary >"$d/$n"; done
+echo clean >"$d/zz-clean.txt"
+( cd "$d" && git add -A >/dev/null )
+scan_shim "$d"
+if [ "$rc" -ne 0 ] && [ "$(failed_count)" -eq 5 ] && grep -q "scanned 7 tracked files, exit 1" "$work/out"; then ok "a secret in each of five oddly named files is reported (five failures) and the clean file beside them does not hide them"; else bad "odd-name detection (exit $rc, failures $(failed_count))"; sed 's/^/        /' "$work/out" | head -5; fi
+
+# the working-tree bytes are what is scanned, not the index
+d="$(newrepo wt-modified)"; echo clean >"$d/f.txt"; ( cd "$d" && git add -A && git commit -q -m c )
+canary >"$d/f.txt"
+( cd "$d" && bash scripts/scan-secrets.sh ) >"$work/out" 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: f.txt" "$work/out"; then ok "an unstaged modification that adds a secret to a tracked file is detected"; else bad "unstaged secret not detected (exit $rc)"; fi
+d="$(newrepo wt-index-only)"; canary >"$d/f.txt"; ( cd "$d" && git add -A && git commit -q -m c ); echo clean >"$d/f.txt"
+( cd "$d" && bash scripts/scan-secrets.sh ) >"$work/out" 2>&1; rc=$?
+if [ "$rc" -eq 0 ]; then ok "(control) a secret only in committed bytes, absent from the working tree, is not a working-tree finding"; else bad "working-tree scan reported committed-only bytes (exit $rc)"; fi
+
+# ignored-but-tracked is scanned
+d="$(newrepo ignored-tracked)"; printf '*.log\n' >"$d/.gitignore"; canary >"$d/app.log"
+( cd "$d" && git add .gitignore && git add -f app.log )
+expect_detect "a secret in an ignored-but-tracked file is detected" "$d" "app.log"
+
+# a detector error is a failure, not a pass; one failing scan beside clean files fails
+d="$(newrepo det-error)"; mkshim "$d"; echo clean >"$d/a.txt"; echo clean >"$d/boom.txt"; echo clean >"$d/z.txt"
+( cd "$d" && git add -A >/dev/null )
+scan_shim "$d" boom
+if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: boom.txt" "$work/out" && [ "$(failed_count)" -eq 1 ]; then ok "a detector error (exit 2) on one file fails the scan beside clean files"; else bad "detector error not failing (exit $rc)"; sed 's/^/        /' "$work/out" | head -5; fi
+
+# several failures are all reported and a later clean file cannot overwrite them
+d="$(newrepo multi-fail)"; mkshim "$d"
+echo clean >"$d/bad1.txt"; echo clean >"$d/bad2.txt"; canary >"$d/canary.txt"; echo clean >"$d/zz-clean.txt"
+( cd "$d" && git add -A >/dev/null )
+scan_shim "$d" bad
+if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: bad1.txt" "$work/out" && grep -q "SECRET SCAN FAILED: bad2.txt" "$work/out" && grep -q "SECRET SCAN FAILED: canary.txt" "$work/out" && [ "$(failed_count)" -eq 3 ]; then ok "two detector errors and a finding are all reported; the later clean file does not overwrite them"; else bad "multiple failures not all reported (exit $rc, failures $(failed_count))"; sed 's/^/        /' "$work/out" | head -6; fi
+
+# the pinned version is enforced
+d="$(newrepo wrong-version)"; echo clean >"$d/a.txt"; ( cd "$d" && git add -A >/dev/null )
+( cd "$d" && GITLEAKS_VERSION=0.0.1 bash scripts/scan-secrets.sh ) >"$work/out" 2>&1; rc=$?
+if [ "$rc" -ne 0 ] && grep -q "gitleaks 0.0.1 required" "$work/out"; then ok "a detector whose version is not the pinned one fails the scan"; else bad "wrong detector version did not fail (exit $rc)"; fi
+
 echo
 if [ "$fails" -ne 0 ]; then echo "secrets self-test: $fails FAILED"; exit 1; fi
 echo "secrets self-test: all passed"

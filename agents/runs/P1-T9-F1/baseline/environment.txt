@@ -1,0 +1,8 @@
+HEAD=e9ce8c9f9081f543e7760825d8db5944aa9e2a6a
+ecc7ee2ab6d6d9fbed4f3e9b27562def985c44a13672f81571bee68f2875a33e  scripts/scan-secrets.sh (sha256, baseline)
+978d89f9f671246b53c6211d31a2be508dce5ca2836e086e69218bdcb8eb1872  scripts/test-secrets.sh (sha256, baseline)
+8.30.1
+Python 3.14.7
+ncpu=11
+Darwin arm64
+tracked_files=2901

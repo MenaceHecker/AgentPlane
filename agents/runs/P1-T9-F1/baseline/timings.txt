@@ -1,0 +1,7 @@
+enumerate exit=0 wall_seconds=0.033
+make-secrets exit=0 wall_seconds=82.687
+make-secrets-history exit=0 wall_seconds=0.406
+make-secrets-selftest exit=0 wall_seconds=3.789
+per-file-detector-sample files=30 total_seconds=0.797 mean_seconds=0.0266
+fixture-1000-files exit=0 wall_seconds=20.167
+DONE
