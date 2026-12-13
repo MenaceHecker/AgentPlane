@@ -68,6 +68,18 @@ make mock-smoke                                    # builds and runs a disposabl
 make tools && make test-controller-coverage        # Tenant and Agent controller statement coverage gate (below)
 ```
 
+### Secret scan scope and bounded workers (P1-T9-F1)
+`make secrets` scans the **working-tree bytes** of every path in `git ls-files --cached` (staged or not, ignored-but-tracked included; untracked files are not scanned) with the pinned gitleaks. `scripts/scan-secrets.sh` keeps the version check and the `--go-sum-history` mode; the tracked-file scan runs in `scripts/scan_secrets.py` (standard library only), which starts the same per-file `gitleaks` command as the earlier serial scanner but **at most four at a time**. There is no option, argument or environment variable that changes that number or the command it runs.
+
+- Only detector exit status 0 is clean. 1 is a finding; anything else (an error, a crash, a signal, an executable that cannot start) fails the scan. Findings and errors from all files are reported together, and the count printed as `scanned N tracked files` counts files whose detector run actually completed (exit 0 or 1), not files that were merely scheduled.
+- The scan fails on a failed or truncated `git ls-files`, on zero scanned files, on a tracked file that cannot be read, on a path that resolves outside the checkout, and on an entry that is not a regular file, a symlink or a directory. A name that starts with `-` is passed as `./-name`, so it is never read as a flag.
+- Not scanned, and reported rather than hidden: tracked entries deleted from the working tree, **tracked symlinks (the target is not followed)** and submodule directories. They are counted on the `secrets: detail` line and the symlinks and submodules are named.
+- go.sum is unchanged: the root `go.sum` is scanned through stdin after removing only exact checksum entries, any other `go.sum` is scanned in full, and `make secrets-history` still scans every historical line of the root `go.sum`. gitleaks' built-in config skips the path `go.sum`, which is why stdin is used.
+- Diagnostics of different files do not interleave, file names are printed with control characters escaped, and each detector child is stopped and collected on an interrupt or an error.
+- `make secrets-selftest` runs the scanner against throwaway repositories with real gitleaks and also runs `scripts/tests/test_secret_scan.py`.
+
+Measured timings for this change are in `agents/runs/P1-T9-F1.md`; nothing here is a performance promise, and hosted-runner (CI) behavior is recorded there separately from local timings.
+
 ### Measured controller drift correction (live, owner-authorized)
 
 `make test-drift KIND_CLUSTER_NAME=agentplane-p1` measures how long the Tenant and Agent controllers take to
