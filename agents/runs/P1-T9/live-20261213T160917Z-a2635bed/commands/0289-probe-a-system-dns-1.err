@@ -1,0 +1,2 @@
+netpol-probe: DNS_CONNECT_FAILED: dial tcp 10.96.0.10:53: i/o timeout
+command terminated with exit code 1

@@ -1,0 +1,46 @@
+{
+  "agent": {
+    "generation": 1,
+    "name": "p1t9-a2635bed-agent",
+    "namespace": "p1t8-a2635bed-a",
+    "uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87"
+  },
+  "created": {
+    "name": "p1t9-a2635bed-agent",
+    "namespace": "p1t8-a2635bed-a",
+    "tenant": {
+      "name": "p1t8-a2635bed-a",
+      "uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+    },
+    "uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87"
+  },
+  "deployment": {
+    "generation": 1,
+    "name": "p1t9-a2635bed-agent",
+    "uid": "aea0f867-af38-44d5-b2ea-fdc6ffe7270d"
+  },
+  "pod": {
+    "image": "agentplane/p1-t9-agent:a2635bed",
+    "ip": "10.244.1.102",
+    "name": "p1t9-a2635bed-agent-6689f54f9-kpttf",
+    "node": "agentplane-p1-netpol-worker2",
+    "runtime_image_ids": [
+      "sha256:e11c80eacfd135d322070d6317ef3fe409571266161a40145b9115ac83dcae04"
+    ],
+    "uid": "639c4a77-2d01-400c-9fa2-218bc30d318d"
+  },
+  "replicaset": {
+    "name": "p1t9-a2635bed-agent-6689f54f9",
+    "uid": "6f0ec054-be5a-43f6-ac54-f15066c41a18"
+  },
+  "service": {
+    "cluster_ip": "10.96.149.134",
+    "name": "p1t9-a2635bed-agent",
+    "resource_version": "993",
+    "uid": "65023bb9-5369-4427-ba1c-17ee1b7586e7"
+  },
+  "serviceaccount": {
+    "name": "p1t9-a2635bed-agent",
+    "uid": "fc916ee2-03ad-4859-8194-e71fde2c486f"
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "elapsed_seconds": 0.1079240000108257,
+  "limit_seconds": 30.0,
+  "passed": true,
+  "patch": [
+    {
+      "op": "test",
+      "path": "/metadata/uid",
+      "value": "65023bb9-5369-4427-ba1c-17ee1b7586e7"
+    },
+    {
+      "op": "test",
+      "path": "/metadata/resourceVersion",
+      "value": "993"
+    },
+    {
+      "op": "test",
+      "path": "/spec/ports/0/port",
+      "value": 8080
+    },
+    {
+      "op": "replace",
+      "path": "/spec/ports/0/port",
+      "value": 18081
+    }
+  ],
+  "patch_response": {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "creationTimestamp": "2026-12-13T16:10:47Z",
+      "labels": {
+        "agentplane.io/agent": "p1t9-a2635bed-agent",
+        "agentplane.io/agent-uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87",
+        "agentplane.io/tenant": "p1t8-a2635bed-a",
+        "agentplane.io/tenant-uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+      },
+      "name": "p1t9-a2635bed-agent",
+      "namespace": "p1t8-a2635bed-a",
+      "ownerReferences": [
+        {
+          "apiVersion": "agentplane.io/v1alpha1",
+          "blockOwnerDeletion": false,
+          "controller": true,
+          "kind": "Agent",
+          "name": "p1t9-a2635bed-agent",
+          "uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87"
+        }
+      ],
+      "resourceVersion": "1160",
+      "uid": "65023bb9-5369-4427-ba1c-17ee1b7586e7"
+    },
+    "spec": {
+      "clusterIP": "10.96.149.134",
+      "clusterIPs": [
+        "10.96.149.134"
+      ],
+      "internalTrafficPolicy": "Cluster",
+      "ipFamilies": [
+        "IPv4"
+      ],
+      "ipFamilyPolicy": "SingleStack",
+      "ports": [
+        {
+          "name": "http",
+          "port": 18081,
+          "protocol": "TCP",
+          "targetPort": 8080
+        }
+      ],
+      "selector": {
+        "agentplane.io/agent": "p1t9-a2635bed-agent",
+        "agentplane.io/agent-uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87",
+        "agentplane.io/tenant": "p1t8-a2635bed-a",
+        "agentplane.io/tenant-uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+      },
+      "sessionAffinity": "None",
+      "type": "ClusterIP"
+    },
+    "status": {
+      "loadBalancer": {}
+    }
+  },
+  "polls": [
+    {
+      "elapsed_seconds": 0.1079240000108257,
+      "port": 8080
+    }
+  ],
+  "post_check": {
+    "pod_ip": "10.244.1.102",
+    "pod_uid": "639c4a77-2d01-400c-9fa2-218bc30d318d",
+    "ready": true
+  },
+  "restored_object": {
+    "apiVersion": "v1",
+    "kind": "Service",
+    "metadata": {
+      "creationTimestamp": "2026-12-13T16:10:47Z",
+      "labels": {
+        "agentplane.io/agent": "p1t9-a2635bed-agent",
+        "agentplane.io/agent-uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87",
+        "agentplane.io/tenant": "p1t8-a2635bed-a",
+        "agentplane.io/tenant-uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+      },
+      "name": "p1t9-a2635bed-agent",
+      "namespace": "p1t8-a2635bed-a",
+      "ownerReferences": [
+        {
+          "apiVersion": "agentplane.io/v1alpha1",
+          "blockOwnerDeletion": false,
+          "controller": true,
+          "kind": "Agent",
+          "name": "p1t9-a2635bed-agent",
+          "uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87"
+        }
+      ],
+      "resourceVersion": "1161",
+      "uid": "65023bb9-5369-4427-ba1c-17ee1b7586e7"
+    },
+    "spec": {
+      "clusterIP": "10.96.149.134",
+      "clusterIPs": [
+        "10.96.149.134"
+      ],
+      "internalTrafficPolicy": "Cluster",
+      "ipFamilies": [
+        "IPv4"
+      ],
+      "ipFamilyPolicy": "SingleStack",
+      "ports": [
+        {
+          "name": "http",
+          "port": 8080,
+          "protocol": "TCP",
+          "targetPort": 8080
+        }
+      ],
+      "selector": {
+        "agentplane.io/agent": "p1t9-a2635bed-agent",
+        "agentplane.io/agent-uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87",
+        "agentplane.io/tenant": "p1t8-a2635bed-a",
+        "agentplane.io/tenant-uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+      },
+      "sessionAffinity": "None",
+      "type": "ClusterIP"
+    },
+    "status": {
+      "loadBalancer": {}
+    }
+  },
+  "service": {
+    "name": "p1t9-a2635bed-agent",
+    "namespace": "p1t8-a2635bed-a",
+    "resource_version": "993",
+    "uid": "65023bb9-5369-4427-ba1c-17ee1b7586e7"
+  }
+}

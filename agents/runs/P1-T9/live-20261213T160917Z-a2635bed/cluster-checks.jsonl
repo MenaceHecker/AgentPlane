@@ -1,0 +1,3 @@
+{"cluster":"agentplane-p1-netpol","expected_present":true,"observed_present":true,"passed":true}
+{"cluster":"agentplane-p1-netpol","expected_present":true,"observed_present":true,"passed":true}
+{"cluster":"agentplane-p1-netpol","expected_present":false,"observed_present":false,"passed":true}

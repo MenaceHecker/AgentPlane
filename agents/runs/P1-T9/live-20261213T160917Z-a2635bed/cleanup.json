@@ -1,0 +1,111 @@
+{
+  "complete": true,
+  "fixtures_verified_absent": true,
+  "objects": [
+    {
+      "kind": "Tenant",
+      "name": "p1t8-a2635bed-a",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-a2635bed-a",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_owned": true,
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "26d06606-a8b0-4b30-b575-4ec7bcfa5152"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-a2635bed-a",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "961d1763-1e9b-4554-953d-4408759f3f67"
+    },
+    {
+      "kind": "Tenant",
+      "name": "p1t8-a2635bed-b",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "uid": "14e92768-33d7-4cc5-8462-20d27556f05a"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-a2635bed-b",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-b",
+      "tenant_owned": true,
+      "tenant_uid": "14e92768-33d7-4cc5-8462-20d27556f05a",
+      "uid": "68eb9beb-b840-475c-b2db-12bdfb7b18cb"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-a2635bed-b",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-b",
+      "tenant_uid": "14e92768-33d7-4cc5-8462-20d27556f05a",
+      "uid": "9f6d2358-55f7-471b-bf77-cfedfeef7d9f"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-a2635bed-control",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "uid": "ee0d1281-2e97-4a34-969e-af551fea836e"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-a-system",
+      "namespace": "p1t8-a2635bed-a",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "a1b10afd-a0b9-4680-b1b9-75ac65fa6f33"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-a-tenant",
+      "namespace": "p1t8-a2635bed-a",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "24c41a13-4bf6-41a7-999f-d4db6a3a7467"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-b-tenant",
+      "namespace": "p1t8-a2635bed-b",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-b",
+      "tenant_uid": "14e92768-33d7-4cc5-8462-20d27556f05a",
+      "uid": "acc7f1ee-8309-4ef0-aa2e-76d8a6802c4e"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-control-system",
+      "namespace": "p1t8-a2635bed-control",
+      "run_label": "a2635bed",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "a4ff92d2-358b-4a49-8b10-156fa198e882"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-control-tenant",
+      "namespace": "p1t8-a2635bed-control",
+      "run_label": "a2635bed",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "52149e80-70cb-4482-8425-ae561df3c49e"
+    }
+  ],
+  "refused": false
+}

@@ -1,0 +1,20 @@
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load remote build context
+#1 DONE 0.0s
+
+#2 copy /context /
+#2 DONE 0.0s
+
+#3 [1/1] COPY bin/netpol-probe /netpol-probe
+#3 CACHED
+
+#4 exporting to image
+#4 exporting layers done
+#4 exporting manifest sha256:d9a8372a7265552f984e271904dbe2ec446fc5edbf7f46cb44463e17ecc8400e done
+#4 exporting config sha256:e11c80eacfd135d322070d6317ef3fe409571266161a40145b9115ac83dcae04 done
+#4 exporting attestation manifest sha256:1ab845ca0600c47a3c43b81048e8c5765d5f7cbb159ccb5875bb4731932fce6d done
+#4 exporting manifest list sha256:af27a726413ec3d88d910bdf0e98eb772fc0938f85ee10d35a31872c2c369be2 done
+#4 naming to docker.io/agentplane/p1-t9-agent:a2635bed done
+#4 unpacking to docker.io/agentplane/p1-t9-agent:a2635bed done
+#4 DONE 0.0s

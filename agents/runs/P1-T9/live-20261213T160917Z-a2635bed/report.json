@@ -1,0 +1,146 @@
+{
+  "agent_cleanup_verified": true,
+  "agent_verified": true,
+  "cleanup_complete": true,
+  "cluster": "agentplane-p1-netpol",
+  "cluster_deleted": true,
+  "commands_jsonl": "commands.jsonl",
+  "context": "kind-agentplane-p1-netpol",
+  "drift_verified": true,
+  "failure": null,
+  "fixtures": [
+    {
+      "kind": "Tenant",
+      "name": "p1t8-a2635bed-a",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-a2635bed-a",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_owned": true,
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "26d06606-a8b0-4b30-b575-4ec7bcfa5152"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-a2635bed-a",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "961d1763-1e9b-4554-953d-4408759f3f67"
+    },
+    {
+      "kind": "Tenant",
+      "name": "p1t8-a2635bed-b",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "uid": "14e92768-33d7-4cc5-8462-20d27556f05a"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-a2635bed-b",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-b",
+      "tenant_owned": true,
+      "tenant_uid": "14e92768-33d7-4cc5-8462-20d27556f05a",
+      "uid": "68eb9beb-b840-475c-b2db-12bdfb7b18cb"
+    },
+    {
+      "kind": "NetworkPolicy",
+      "name": "default-deny-all",
+      "namespace": "p1t8-a2635bed-b",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-b",
+      "tenant_uid": "14e92768-33d7-4cc5-8462-20d27556f05a",
+      "uid": "9f6d2358-55f7-471b-bf77-cfedfeef7d9f"
+    },
+    {
+      "kind": "Namespace",
+      "name": "p1t8-a2635bed-control",
+      "namespace": "",
+      "run_label": "a2635bed",
+      "uid": "ee0d1281-2e97-4a34-969e-af551fea836e"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-a-system",
+      "namespace": "p1t8-a2635bed-a",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "a1b10afd-a0b9-4680-b1b9-75ac65fa6f33"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-a-tenant",
+      "namespace": "p1t8-a2635bed-a",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-a",
+      "tenant_uid": "405b99d5-341a-4f79-a305-51dbe4b384fd",
+      "uid": "24c41a13-4bf6-41a7-999f-d4db6a3a7467"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-b-tenant",
+      "namespace": "p1t8-a2635bed-b",
+      "run_label": "a2635bed",
+      "tenant_name": "p1t8-a2635bed-b",
+      "tenant_uid": "14e92768-33d7-4cc5-8462-20d27556f05a",
+      "uid": "acc7f1ee-8309-4ef0-aa2e-76d8a6802c4e"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-control-system",
+      "namespace": "p1t8-a2635bed-control",
+      "run_label": "a2635bed",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "a4ff92d2-358b-4a49-8b10-156fa198e882"
+    },
+    {
+      "kind": "Pod",
+      "name": "p1t8-a2635bed-control-tenant",
+      "namespace": "p1t8-a2635bed-control",
+      "run_label": "a2635bed",
+      "tenant_name": null,
+      "tenant_uid": null,
+      "uid": "52149e80-70cb-4482-8425-ae561df3c49e"
+    }
+  ],
+  "limitations": [
+    "local kind with Cilium v1.20.5 only",
+    "enumerated TCP and TCP DNS paths only",
+    "no AKS/production or universal-isolation claim",
+    "no ICMP or gateway-egress claim",
+    "the Agent workload is a synthetic TCP listener, not an inference agent or gateway test",
+    "one local Service drift edit only, not a drift SLO or distribution"
+  ],
+  "manager_exit": 0,
+  "manager_state": "REAPED",
+  "matrix_complete": true,
+  "mode": "phase1-exit",
+  "probe_image": "agentplane/p1-t8-probe:a2635bed",
+  "probe_image_id": "sha256:de6f5c21a9e3b73649f2001693177beb68fbd8183b5474ebbe38d47c29a227c1",
+  "restoration_verified": true,
+  "run_id": "a2635bed",
+  "sensitivity_policy_delete_attempted": true,
+  "sensitivity_policy_delete_confirmed": true,
+  "sensitivity_policy_deleted": true,
+  "started_utc_ns": 1797178157176147000,
+  "status": "PASS",
+  "task": "P1-T9",
+  "trial_count": 13,
+  "trials_jsonl": "trials.jsonl",
+  "user_context_sha256_after": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_sha256_before": "c7aa6c09416089afb249d6789a19d71686cb0236eb1611ee88e016aa2219500c",
+  "user_context_unchanged": true,
+  "workload_image": "agentplane/p1-t9-agent:a2635bed",
+  "workload_image_id": "sha256:af27a726413ec3d88d910bdf0e98eb772fc0938f85ee10d35a31872c2c369be2"
+}
