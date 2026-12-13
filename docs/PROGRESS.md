@@ -26,7 +26,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7 | `phase-1/restart-safety` | MERGED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (`1383736`) | 2026-12-12 |
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
-| P1-T9 | `phase-1/exit-acceptance` | READY_FOR_REVIEW (r3 APPROVE for Stage A only; owner decision pending; Stage B NOT RUN, not authorized) | — | 2026-12-12 |
+| P1-T9 | `phase-1/exit-acceptance` | READY_FOR_REVIEW (Stage A approved; owner requested merge; Stage B NOT RUN, not authorized) | [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) | 2026-12-12 |
 
 ## Task evidence and notes
 
@@ -238,3 +238,6 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P1-T9 Stage A review r3 — verdict APPROVE (offline only):** [review](../agents/reviews/P1-T9-r3.md), reviewed head `d7aec7c`, tested source `00cdbc5abddae18a7b01ededbd0c64b91516f6b7`. R2's major is resolved: the accepted Pod reference requires the exact ReplicaSet name, apps/v1 and UID. Reviewer passed 148 stub tests with zero failures/errors/skips; removing only the name check causes eight failing assertions/subtests across all four refusal points. Additional rollout controls detect removed/broadened classification, but removing only its API-version guard survives; malformed old-RS references can be classified transient rather than immediately invalid. Deferred minor because acceptance/exec remain blocked and accepted pre-use errors fail immediately. All controls were in memory, immediately restored, and source hashes stayed unchanged. Both recorded 25-command acceptance trees pass with zero envtest skips; each measures Agent 222/229 (96.9%) and Tenant 196/206 (95.1%). No live command ran. A PR and exact-head CI are still pending. Stage B is NOT RUN and NOT authorized; it requires fresh explicit owner authorization. This verdict is not merge permission, Phase 1 sign-off or permission for Phase 2; task lifecycle remains pending the owner's decision.
+
+
+**P1-T9 Stage A merge handoff (2026-12-12):** The owner requested commit, push and merge of Stage A after review r3. Review commit `9e63deb` is pushed and [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) is open against main. This supersedes the earlier no-PR statements; exact-head CI is pending at this commit and must pass before a normal merge. Authorization covers Stage A merge only. Stage B remains NOT RUN and requires fresh explicit owner authorization; the Phase 1 exit gate remains unsigned and Phase 2 blocked. P1-T9 as a whole is not complete.
