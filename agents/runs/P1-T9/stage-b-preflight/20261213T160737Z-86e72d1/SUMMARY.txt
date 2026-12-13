@@ -1,0 +1,8 @@
+ancestor exit=0 wall=0s
+runtime-diff exit=0 wall=0s
+python-network-policy exit=0 wall=1s
+secrets exit=0 wall=76s
+secrets-history exit=0 wall=1s
+secrets-selftest exit=0 wall=4s
+git-diff-check exit=0 wall=0s
+DONE

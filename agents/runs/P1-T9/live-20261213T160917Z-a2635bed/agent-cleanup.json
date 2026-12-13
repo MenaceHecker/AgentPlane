@@ -1,0 +1,59 @@
+{
+  "bounded_wait_seconds": 180,
+  "cleanup_latency_seconds": 10.828423667000607,
+  "descendants": [
+    {
+      "absent": true,
+      "kind": "agents.agentplane.io",
+      "name": "p1t9-a2635bed-agent",
+      "namespace": "p1t8-a2635bed-a",
+      "uid": "551365e8-64dd-4ee9-b0ba-dfb10e205c87"
+    },
+    {
+      "absent": true,
+      "kind": "serviceaccount",
+      "name": "p1t9-a2635bed-agent",
+      "namespace": "p1t8-a2635bed-a",
+      "uid": "fc916ee2-03ad-4859-8194-e71fde2c486f"
+    },
+    {
+      "absent": true,
+      "kind": "service",
+      "name": "p1t9-a2635bed-agent",
+      "namespace": "p1t8-a2635bed-a",
+      "uid": "65023bb9-5369-4427-ba1c-17ee1b7586e7"
+    },
+    {
+      "absent": true,
+      "kind": "deployment",
+      "name": "p1t9-a2635bed-agent",
+      "namespace": "p1t8-a2635bed-a",
+      "uid": "aea0f867-af38-44d5-b2ea-fdc6ffe7270d"
+    },
+    {
+      "absent": true,
+      "kind": "replicaset",
+      "name": "p1t9-a2635bed-agent-6689f54f9",
+      "namespace": "p1t8-a2635bed-a",
+      "uid": "6f0ec054-be5a-43f6-ac54-f15066c41a18"
+    },
+    {
+      "absent": true,
+      "kind": "pod",
+      "name": "p1t9-a2635bed-agent-6689f54f9-kpttf",
+      "namespace": "p1t8-a2635bed-a",
+      "uid": "639c4a77-2d01-400c-9fa2-218bc30d318d"
+    }
+  ],
+  "latency_note": "an observation, not a performance target",
+  "namespace": {
+    "absent": true,
+    "name": "p1t8-a2635bed-a"
+  },
+  "removal_mechanism": "Tenant finalizer, namespace deletion and garbage collection; not direct UID-preconditioned deletes",
+  "tenant": {
+    "absent": true,
+    "name": "p1t8-a2635bed-a",
+    "uid": "405b99d5-341a-4f79-a305-51dbe4b384fd"
+  }
+}

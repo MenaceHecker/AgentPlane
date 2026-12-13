@@ -1,0 +1,2 @@
+$ git diff 00cdbc5abddae18a7b01ededbd0c64b91516f6b7 HEAD -- scripts cmd internal api config deploy Makefile go.mod go.sum
+exit=0
