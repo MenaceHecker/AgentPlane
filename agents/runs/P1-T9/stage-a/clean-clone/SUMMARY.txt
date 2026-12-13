@@ -1,0 +1,28 @@
+go-netpol exit=0 wall=4s
+python-network-policy exit=0 wall=1s
+make-netpol-harness-test exit=0 wall=1s
+netpol-chart-check exit=0 wall=1s
+kind-config-test exit=0 wall=48s
+kindshape-test exit=0 wall=2s
+fmt-check exit=0 wall=0s
+lint exit=0 wall=2s
+test exit=0 wall=11s
+contracts-check exit=0 wall=2s
+check-generated exit=0 wall=1s
+build exit=0 wall=6s
+envtest-1.35.0 exit=0 wall=213s
+envtest-1.37.0 exit=0 wall=211s
+controller-coverage exit=0 wall=210s
+drift-harness-test exit=0 wall=381s
+supervisor-test exit=0 wall=24s
+smoke-cleanup-test exit=0 wall=51s
+make-args-test exit=0 wall=34s
+mock-smoke exit=0 wall=2s
+secrets exit=0 wall=71s
+secrets-history exit=0 wall=0s
+secrets-selftest exit=0 wall=5s
+git-diff-check exit=0 wall=0s
+product-boundary exit=0 wall=0s
+status:
+1d8e96130435e212013cea0a7e4f291f899a040b
+DONE

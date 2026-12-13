@@ -1,0 +1,2 @@
+$ git diff ed156db -- api internal cmd config/crd deploy/kind/config.yaml deploy/kind/netpol-config.yaml deploy/kind/netpol/cilium-values.yaml go.mod go.sum
+exit=0

@@ -1,0 +1,4 @@
+$ go test -count=1 ./cmd/netpol-probe ./cmd/netpol-cleanup
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	0.318s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	0.375s
+exit=0

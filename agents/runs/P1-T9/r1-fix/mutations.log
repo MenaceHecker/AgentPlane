@@ -1,0 +1,573 @@
+# P1-T9 r1-fix mutation controls (the 46 Stage A controls with moved anchors updated, plus new controls for the r1 fixes). Each mutation is applied in place to scripts/test-network-policy.py, the full suite is run with
+#   python3 -B -I -m unittest discover -s scripts/tests -p test_network_policy.py
+# and the file is restored; the source sha256 is verified after every restore.
+baseline source sha256: a09d70a1c09007fc941c6c8a22ea8d4f02313df2bb1f0b9979cfe3ddbababd41
+
+== A1 Agent workload never marked verified
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.931s
+  FAILED (failures=7)
+  named failing test: test_a_healthy_chain_is_accepted_and_recorded_without_a_run_label_on_the_pod
+  named failing test: test_create_agent_uses_create_with_the_fixture_settings_and_waits_for_the_ready_chain
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  ... and 1 more named tests
+
+== A2 hardening check is a no-op
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.984s
+  FAILED (failures=30, errors=1)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_projected_volume_is_judged_by_its_contents_not_its_name_or_kind
+  named failing test: test_a_defect_appearing_after_acceptance_is_refused_before_the_next_exec
+  named failing test: test_each_defect_stops_the_run_at_acceptance_with_no_exec_probe_or_mutation
+
+== A3 controller-owner check is a no-op
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.987s
+  FAILED (failures=46, errors=1)
+  named failing test: test_the_drift_path_re_reads_the_service_owner_even_if_the_pre_use_check_were_skipped
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_wrong_group_or_version_appearing_after_acceptance_is_refused_before_the_exec
+  named failing test: test_a_wrong_group_or_version_on_any_owner_edge_is_refused_at_initial_observation
+  named failing test: test_an_owner_check_that_ignored_the_api_version_would_accept_the_wrong_group
+  named failing test: test_a_wrong_or_replaced_service_is_never_patched
+
+== A4 generated-Pod identity re-check is a no-op
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.959s
+  FAILED (failures=129)
+  named failing test: test_a_replacement_after_acceptance_is_refused_never_adopted_and_never_exec_d
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+  named failing test: test_the_listener_health_check_also_re_proves_the_workload
+  named failing test: test_a_replaced_service_is_refused_while_polling_before_any_post_check_runs
+  named failing test: test_the_pre_use_check_compares_the_recorded_pod_identity_itself
+  ... and 4 more named tests
+
+== A5 generated Pod adopted on UID change (uid not compared)
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.987s
+  FAILED (failures=2)
+  named failing test: test_observation_with_an_accepted_snapshot_refuses_a_replaced_pod_with_the_same_ip_node_and_labels
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+
+== A6 generated Pod readiness not required
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.975s
+  FAILED (failures=9)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+  named failing test: test_the_listener_health_check_also_re_proves_the_workload
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+
+== A7 unrelated labelled Pod accepted (controller owner not required)
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.942s
+  FAILED (failures=1, errors=2)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_labelled_pod_with_no_owner_is_refused_for_its_missing_owner_not_a_side_effect
+
+== A8 node placement not checked
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.932s
+  FAILED (failures=1)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+
+== A9 stale generation accepted
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.957s
+  FAILED (failures=4)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+
+== A10 Agent created with apply instead of CREATE
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.950s
+  FAILED (failures=1)
+  named failing test: test_create_agent_uses_create_with_the_fixture_settings_and_waits_for_the_ready_chain
+
+== R1 last matrix row omitted
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.901s
+  FAILED (failures=10)
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_no_op_or_omitted_steps_cannot_reach_cleanup_or_teardown
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  named failing test: test_a_wrongly_ported_exec_is_caught_by_the_completion_gate_and_by_the_exec_oracle
+  ... and 2 more named tests
+
+== R2 agent-to-control row miswired to another target
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.864s
+  FAILED (failures=5)
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  named failing test: test_opt_in_success_has_thirteen_trials_with_explicit_ports_modes_and_one_attempt_each
+
+== R3 control-to-agent matrix row on the wrong port
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.917s
+  FAILED (failures=5)
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  named failing test: test_opt_in_success_has_thirteen_trials_with_explicit_ports_modes_and_one_attempt_each
+
+== R4 sensitivity control-to-agent path on the wrong port
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.739s
+  FAILED (failures=73, errors=1)
+  named failing test: test_a_replaced_service_is_refused_while_polling_before_any_post_check_runs
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_descendants_left_behind_by_garbage_collection_are_a_failed_cleanup_not_a_pass
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+  named failing test: test_no_op_or_omitted_steps_cannot_reach_cleanup_or_teardown
+  ... and 15 more named tests
+
+== R5 sensitivity control omits the agent-to-control path
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.885s
+  FAILED (failures=9)
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  named failing test: test_every_sensitivity_path_must_become_reachable_and_a_single_denial_fails_the_control
+  named failing test: test_opt_in_success_has_thirteen_trials_with_explicit_ports_modes_and_one_attempt_each
+
+== R6 restored baseline for the Agent listener omitted
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.917s
+  FAILED (failures=38)
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_no_op_or_omitted_steps_cannot_reach_cleanup_or_teardown
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  named failing test: test_a_wrongly_ported_exec_is_caught_by_the_completion_gate_and_by_the_exec_oracle
+  ... and 4 more named tests
+
+== R7 trial evidence drops the destination port
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.882s
+  FAILED (failures=6)
+  named failing test: test_trial_evidence_records_the_actual_port_and_mode_only_in_the_new_mode
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  named failing test: test_opt_in_success_has_thirteen_trials_with_explicit_ports_modes_and_one_attempt_each
+
+== R8 health check ignores the pod listener port
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.849s
+  FAILED (failures=97, errors=1)
+  named failing test: test_a_replaced_service_is_refused_while_polling_before_any_post_check_runs
+  named failing test: test_ports_are_explicit_at_the_exec_and_health_boundary
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+  ... and 19 more named tests
+
+== R9 failed classification is retried
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.010s
+  FAILED (failures=31)
+  named failing test: test_each_failure_fails_the_row_without_retry_and_stops_the_matrix
+  named failing test: test_every_matrix_failure_blocks_completion_and_teardown_but_still_cleans_up_a_restored_run
+  named failing test: test_each_matrix_row_failure_mode_fails_once_at_its_row
+  named failing test: test_verified_restoration_followed_by_a_later_failure_still_cleans_up
+
+== R10 agent image architecture no longer checked
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.952s
+  FAILED (failures=2)
+  named failing test: test_build_passes_linux_env_only_to_probe_and_checks_image_architecture
+  named failing test: test_agent_image_architecture_mismatch_is_refused_before_it_is_loaded
+
+== S1 restoration pre-marked verified at DELETE time
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.002s
+  FAILED (failures=50)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_default_mode_success_keeps_its_two_baselines_and_seven_rows_and_has_no_agent_actions
+  named failing test: test_every_sensitivity_path_must_become_reachable_and_a_single_denial_fails_the_control
+  named failing test: test_manager_restart_failure_and_an_interrupt_after_possible_deletion_retain_everything
+  named failing test: test_opt_in_success_has_thirteen_trials_with_explicit_ports_modes_and_one_attempt_each
+  ... and 7 more named tests
+
+== S2 verified flag set before the final Namespace check
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.949s
+  FAILED (failures=27)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_replacement_after_the_restoration_read_and_before_the_final_check_leaves_restoration_unproved
+
+== S3 final Namespace check skipped
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.972s
+  FAILED (failures=2)
+  named failing test: test_namespace_replaced_after_restore_stops_before_any_restored_policy_probe
+  named failing test: test_replacement_after_the_restoration_read_and_before_the_final_check_leaves_restoration_unproved
+
+== S4 final Agent lineage check skipped
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.100s
+  FAILED (failures=25)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_replacement_after_the_restoration_read_and_before_the_final_check_leaves_restoration_unproved
+
+== S5 retention suppression removed
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.982s
+  FAILED (failures=46)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_every_sensitivity_path_must_become_reachable_and_a_single_denial_fails_the_control
+  named failing test: test_manager_restart_failure_and_an_interrupt_after_possible_deletion_retain_everything
+  named failing test: test_replacement_after_the_restoration_read_and_before_the_final_check_leaves_restoration_unproved
+  named failing test: test_a_refused_or_failed_policy_delete_is_also_treated_as_unproved
+  ... and 5 more named tests
+
+== S6 success-path cleanup guard removed
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.956s
+  FAILED (failures=5)
+  named failing test: test_no_op_or_omitted_steps_cannot_reach_cleanup_or_teardown
+
+== S7 teardown guard ignores the Phase 1 conditions
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.976s
+  FAILED (failures=9)
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+
+== S8 unproved-restoration refusal removed from the cleanup guard
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.990s
+  FAILED (failures=1)
+  named failing test: test_the_cleanup_guard_refuses_an_unproved_restoration_in_both_modes
+
+== S9 matrix completion pre-marked
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.002s
+  FAILED (failures=40)
+  named failing test: test_every_matrix_failure_blocks_completion_and_teardown_but_still_cleans_up_a_restored_run
+  named failing test: test_failed_listener_or_positive_control_in_the_matrix_stops_before_any_row
+  named failing test: test_failed_matrix_retains_cluster_and_evidence_and_reports_failed
+  named failing test: test_dead_agent_listener_and_failed_positive_controls_fail_before_the_affected_phase
+  named failing test: test_each_matrix_row_failure_mode_fails_once_at_its_row
+
+== S10 drift completion pre-marked
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.082s
+  FAILED (failures=22)
+  named failing test: test_the_drift_path_re_reads_the_service_identity_even_if_the_pre_use_check_were_skipped
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_wrong_or_replaced_service_is_never_patched
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+  named failing test: test_no_repair_within_the_limit_fails_after_polling_to_30_seconds_with_exactly_one_patch
+
+== D1 drift measurement skipped
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.886s
+  FAILED (failures=14, errors=1)
+  named failing test: test_a_replaced_service_is_refused_while_polling_before_any_post_check_runs
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+  named failing test: test_no_repair_within_the_limit_fails_after_polling_to_30_seconds_with_exactly_one_patch
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  ... and 2 more named tests
+
+== D2 strict limit relaxed to <= 30.000
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.946s
+  FAILED (failures=1)
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+
+== D3 patch without the resourceVersion test
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.009s
+  FAILED (failures=2)
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+
+== D4 patch without the UID test
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.992s
+  FAILED (failures=1)
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+
+== D5 patch without the original-port test
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.985s
+  FAILED (failures=1)
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+
+== D6 patch response not required to show the changed port
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.949s
+  FAILED (failures=1)
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+
+== D7 Service identity not re-proved before the patch
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.948s
+  FAILED (errors=1)
+  named failing test: test_the_drift_path_re_reads_the_service_identity_even_if_the_pre_use_check_were_skipped
+
+== D8 post-repair readiness/identity re-check skipped
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.982s
+  FAILED (failures=5)
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+
+== D9 a replaced Service accepted as a repair
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.949s
+  FAILED (failures=1)
+  named failing test: test_a_replaced_service_is_refused_while_polling_before_any_post_check_runs
+
+== D10 drift timer started after the patch call
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.867s
+  FAILED (failures=17, errors=1)
+  named failing test: test_the_patch_command_carries_the_private_kubeconfig_and_the_explicit_context
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+  named failing test: test_no_op_or_omitted_steps_cannot_reach_cleanup_or_teardown
+  named failing test: test_no_repair_within_the_limit_fails_after_polling_to_30_seconds_with_exactly_one_patch
+  ... and 4 more named tests
+
+== C1 descendant absence proof skipped
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.901s
+  FAILED (failures=11)
+  named failing test: test_a_repair_at_29_999_seconds_passes_and_at_30_000_or_later_fails
+  named failing test: test_a_successful_run_records_the_tested_patch_the_repair_and_a_descendant_inventory
+  named failing test: test_descendants_left_behind_by_garbage_collection_are_a_failed_cleanup_not_a_pass
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+  named failing test: test_opt_in_success_has_thirteen_trials_with_explicit_ports_modes_and_one_attempt_each
+
+== C2 descendant absence not required for teardown
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.978s
+  FAILED (failures=1)
+  named failing test: test_the_teardown_guard_names_every_missing_phase_one_condition
+
+== C3 attempted flag never recorded
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.044s
+  FAILED (failures=83)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+  named failing test: test_dead_agent_listener_and_failed_positive_controls_fail_before_the_affected_phase
+  named failing test: test_each_matrix_row_failure_mode_fails_once_at_its_row
+  named failing test: test_each_restored_baseline_that_becomes_reachable_fails_before_the_matrix
+  named failing test: test_every_sensitivity_path_must_become_reachable_and_a_single_denial_fails_the_control
+  ... and 8 more named tests
+
+== C4 delete confirmation recorded before absence is observed
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.955s
+  FAILED (failures=1)
+  named failing test: test_the_report_separates_an_attempted_delete_from_a_confirmed_one
+
+== H1 added capabilities not rejected
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.960s
+  FAILED (failures=3)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_defect_appearing_after_acceptance_is_refused_before_the_next_exec
+  named failing test: test_each_defect_stops_the_run_at_acceptance_with_no_exec_probe_or_mutation
+
+== H2 host port not rejected
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.954s
+  FAILED (failures=3)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_defect_appearing_after_acceptance_is_refused_before_the_next_exec
+  named failing test: test_each_defect_stops_the_run_at_acceptance_with_no_exec_probe_or_mutation
+
+== H3 init and ephemeral containers not rejected
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.965s
+  FAILED (failures=6)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_defect_appearing_after_acceptance_is_refused_before_the_next_exec
+  named failing test: test_each_defect_stops_the_run_at_acceptance_with_no_exec_probe_or_mutation
+
+== H4 projected token recognized only by volume name
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.966s
+  FAILED (failures=4)
+  named failing test: test_a_projected_volume_is_judged_by_its_contents_not_its_name_or_kind
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_defect_appearing_after_acceptance_is_refused_before_the_next_exec
+  named failing test: test_each_defect_stops_the_run_at_acceptance_with_no_exec_probe_or_mutation
+
+== H5 ServiceAccount token mount path not rejected
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.964s
+  FAILED (failures=1)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+
+== B1 pre-use check no longer runs the workload validation
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.926s
+  FAILED (failures=129)
+  named failing test: test_a_replacement_after_acceptance_is_refused_never_adopted_and_never_exec_d
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+  named failing test: test_the_listener_health_check_also_re_proves_the_workload
+  named failing test: test_a_replaced_service_is_refused_while_polling_before_any_post_check_runs
+  named failing test: test_the_pre_use_check_compares_the_recorded_pod_identity_itself
+  ... and 4 more named tests
+
+== B2 runtime imageID not required
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.992s
+  FAILED (failures=9)
+  named failing test: test_a_healthy_chain_is_accepted_and_recorded_without_a_run_label_on_the_pod
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+
+== B3 recorded ServiceAccount UID not bound
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.971s
+  FAILED (failures=4)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+
+== B4 recorded Service UID not bound
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.996s
+  FAILED (failures=3)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+
+== B5 recorded Deployment UID not bound
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.988s
+  FAILED (failures=1)
+  named failing test: test_each_unacceptable_drift_outcome_fails_the_run
+
+== B6 Deployment availability not required
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.986s
+  FAILED (failures=4)
+  named failing test: test_every_chain_defect_is_refused_before_any_workload_is_accepted
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+
+== B7 Agent condition generation not required
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.960s
+  FAILED (failures=1)
+  named failing test: test_a_stale_condition_generation_is_refused_even_when_the_status_generation_is_current
+
+== B8 Deployment parent labels not required
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.974s
+  FAILED (failures=3)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+
+== B9 ReplicaSet parent labels not required
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.952s
+  FAILED (failures=1)
+  named failing test: test_parent_labels_are_checked_explicitly_even_if_the_api_ignored_the_selector
+
+== B10 Service parent labels not required
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.963s
+  FAILED (failures=3)
+  named failing test: test_a_change_between_the_restoration_read_and_final_verification_leaves_restoration_unproved
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+
+== B11 not-valid-now state surfaced as a plain error instead of a refusal
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.012s
+  FAILED (errors=27)
+  named failing test: test_a_replacement_after_acceptance_is_refused_never_adopted_and_never_exec_d
+  named failing test: test_every_post_acceptance_change_is_refused_before_the_affected_exec_as_source_and_destination
+  named failing test: test_the_listener_health_check_also_re_proves_the_workload
+
+== B12 pre-use pod identity comparison removed
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.018s
+  FAILED (failures=1)
+  named failing test: test_the_pre_use_check_compares_the_recorded_pod_identity_itself
+
+== B13 drift path skips its own Service identity re-read
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.022s
+  FAILED (errors=1)
+  named failing test: test_the_drift_path_re_reads_the_service_identity_even_if_the_pre_use_check_were_skipped
+
+== O1 owner API version ignored
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.963s
+  FAILED (failures=41, errors=1)
+  named failing test: test_the_drift_path_re_reads_the_service_owner_even_if_the_pre_use_check_were_skipped
+  named failing test: test_a_wrong_group_or_version_appearing_after_acceptance_is_refused_before_the_exec
+  named failing test: test_a_wrong_group_or_version_on_any_owner_edge_is_refused_at_initial_observation
+  named failing test: test_an_owner_check_that_ignored_the_api_version_would_accept_the_wrong_group
+  named failing test: test_a_wrong_or_replaced_service_is_never_patched
+
+== O2 ReplicaSet owner version not checked
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.943s
+  FAILED (failures=1)
+  named failing test: test_a_replicaset_owner_reference_with_the_right_uid_and_the_wrong_api_version_is_refused_while_listing
+
+== O3 Pod owner version not checked
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.950s
+  FAILED (failures=13)
+  named failing test: test_a_wrong_group_or_version_appearing_after_acceptance_is_refused_before_the_exec
+  named failing test: test_a_wrong_group_or_version_on_any_owner_edge_is_refused_at_initial_observation
+
+== O4 Agent owner version constant wrong
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.072s
+  FAILED (failures=10)
+  named failing test: test_a_wrong_group_or_version_appearing_after_acceptance_is_refused_before_the_exec
+  named failing test: test_a_wrong_group_or_version_on_any_owner_edge_is_refused_at_initial_observation
+  named failing test: test_a_wrong_or_replaced_service_is_never_patched
+
+== P1 default mode leaks the Agent workflow
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 0.985s
+  FAILED (errors=1)
+  named failing test: test_build_passes_linux_env_only_to_probe_and_checks_image_architecture
+
+== P2 default mode builds the agent image too
+exit=1 detected=True restored_sha_matches=True
+  Ran 142 tests in 1.016s
+  FAILED (failures=1, errors=1)
+  named failing test: test_build_passes_linux_env_only_to_probe_and_checks_image_architecture
+  named failing test: test_default_mode_builds_and_loads_only_the_probe_image
+
+== restored baseline
+exit=0 ['Ran 142 tests in 0.991s', 'OK']
+mutations=68 undetected_or_skipped=0 unrestored=0 final_sha_matches=True
