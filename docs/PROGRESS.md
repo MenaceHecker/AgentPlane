@@ -26,7 +26,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7 | `phase-1/restart-safety` | MERGED | [PR #28](https://github.com/MenaceHecker/AgentPlane/pull/28) (`1383736`) | 2026-12-12 |
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
-| P1-T9 | `phase-1/exit-acceptance` | READY_FOR_REVIEW (r4 APPROVE for Stage B evidence; evidence PR / exact-head CI pending) | [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A only) | 2026-12-13 |
+| P1-T9 | `phase-1/exit-acceptance` | READY_FOR_REVIEW (r4 APPROVE; owner approved evidence merge; exact-head CI pending) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (Stage B); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
 
 ## Task evidence and notes
 
@@ -249,3 +249,6 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P1-T9 Stage B review r4 — verdict APPROVE (2026-12-13):** [review and Phase 1 requirement-to-evidence map](../agents/reviews/P1-T9-r4.md), reviewed head `313771d`, live tested source `cc818ff6178412da171bdb025cdc21519160075d`. Raw evidence supports Agent lineage/readiness/hardening, four reachable policy-absent paths and new-UID restoration, four baseline denies and nine matrix rows (13 trials, one attempt each), one Service repair observed at 0.107924 s, recorded namespace/descendant disappearance, manager REAPED exit 0 and exact-name teardown. Runtime inputs equal reviewed Stage A source `00cdbc5`. Reviewer cross-matched trial outputs and all 726 retained command-output hashes; no live command or fresh test/scanner run occurred. Caveats: no separately retained outer launcher exit status, no independent pre-teardown file-flush attestation, and no retained post-evidence scanner logs; fresh full secret checks and exact-head evidence-PR CI remain merge gates. Earlier P1-T2/T3/T4/T5/P1-T7 evidence covers idempotence, admission and election/restart within envtest limits; P1-T6 supplies broader local drift evidence. The owner has stated exit-gate approval in this handoff; supersede earlier assertions that no owner decision exists, but attach the decision to an identified main SHA after the evidence merges. No Phase 1 completion declaration, task MERGED status, additional live authorization or Phase 2 permission is issued here.
+
+
+**P1-T9 evidence merge handoff (2026-12-13):** The owner explicitly approved committing, pushing and merging the reviewed Stage B evidence. Review `76f8e92` is pushed and [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) is open against main. This supersedes the earlier no-evidence-PR statements; exact-head CI, including full secret checks on the evidence tree, must pass before merge. The owner-stated Phase 1 exit-gate approval still needs its main-SHA record after merge. No new live run or Phase 2 implementation is authorized by this merge handoff.
