@@ -398,6 +398,23 @@ class VerdictTests(ScanBase):
         self.assertEqual(out.count("cannot start detector"), 2)
         self.assertIn("no tracked files were scanned", out)
 
+    def test_one_detector_that_cannot_start_fails_the_scan_beside_clean_files(self):
+        for name in ("a.txt", "b.txt", "c.txt"):
+            self.write(name)
+        self.track()
+        real = ss.spawn
+
+        def picky(argv, stdin_path, output):
+            if argv[-1] == "b.txt":
+                raise OSError(8, "Exec format error")
+            return real(argv, stdin_path, output)
+        with mock.patch.object(ss, "spawn", picky):
+            status, out = self.scan()
+        self.assertEqual(status, 1)
+        self.assertIn("SECRET SCAN FAILED: b.txt (cannot start detector", out)
+        self.assertIn("errors=1", out)
+        self.assertIn("scanned 2 tracked files, exit 1", out)
+
     def test_a_signal_killed_detector_is_an_error(self):
         self.write("a.txt")
         self.track()
@@ -441,7 +458,9 @@ class VerdictTests(ScanBase):
         status, out = self.scan()
         self.assertEqual(status, 0)
         self.assertIn("[output truncated]", out)
-        self.assertLess(len(out), ss.MAX_RELAY_BYTES + 2000)
+        # exactly the bound is relayed: not one byte more
+        import re
+        self.assertEqual(max(len(m) for m in re.findall("x+", out)), ss.MAX_RELAY_BYTES)
 
 
 class ConcurrencyTests(ScanBase):
