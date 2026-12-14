@@ -1,0 +1,2 @@
+$ git diff f153b13 -- api internal cmd config deploy go.mod go.sum Makefile .github/workflows
+exit=0

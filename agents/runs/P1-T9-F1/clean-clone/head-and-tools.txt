@@ -1,0 +1,11 @@
+HEAD=e7a60f19a5b0e822a39374b8d87e29e88c5681d6
+go version go1.27.4 darwin/arm64
+Python 3.14.7
+8.30.1
+Darwin arm64
+ncpu=11
+tracked_files=2911
+b665d2d1443bb8bdfa2352a1e2b4141168af460a753aa291717e32ddc2d08b69  scripts/scan_secrets.py
+4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2  scripts/scan-secrets.sh
+a99b37209088e8deb023463279dd312fe7e543fcfe8cec2774a55c1d70bd1088  scripts/test-secrets.sh
+ef4d6312584132ba0d025475030908ce538e4e8f42bbed460d157f39dd7a1eee  scripts/tests/test_secret_scan.py

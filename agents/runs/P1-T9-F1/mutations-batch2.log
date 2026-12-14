@@ -1,0 +1,11 @@
+baseline sha256 scripts/scan_secrets.py b665d2d1443bb8bdfa2352a1e2b4141168af460a753aa291717e32ddc2d08b69 | scripts/scan-secrets.sh 4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2
+== baseline unit exit=0 ['Ran 38 tests in 5.430s']
+== baseline selftest exit=0 ['secrets self-test: all passed']
+DETECTED M24 relayed output unbounded | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_captured_output_is_bounded
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M30 cannot-start errors not counted | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_one_detector_that_cannot_start_fails_the_scan_beside_clean_files
+      selftest: FAIL  the scanner helper's unit tests failed
+== restored baseline unit exit=0 ['Ran 38 tests in 5.261s']
+mutations=2 undetected=0 skipped=0 unrestored=0 final_sha_matches=True

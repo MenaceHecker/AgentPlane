@@ -5,7 +5,9 @@
 #   scan-secrets.sh --go-sum-history scan every line of every historical go.sum
 #
 # Fails if any file has a finding, if no file was scanned, or if the scan itself
-# errors (missing tool, wrong version, unreadable file list).
+# errors (missing tool, wrong version, unreadable file list or input, detector error).
+# The tracked-file scan is done by scripts/scan_secrets.py with at most four
+# detector processes at a time.
 #
 # go.sum handling. gitleaks' built-in configuration allowlists any path named
 # go.sum for every rule (verified with gitleaks 8.30.1), so a path-aware scan
@@ -69,31 +71,13 @@ if [ "${1:-}" = "--go-sum-history" ]; then
   exit 1
 fi
 
-# pipefail (set above) makes a failed `git ls-files` fail the whole pipeline,
-# and set -e then aborts. An empty file list also fails: a scan of nothing
-# must never be reported as a pass.
-git ls-files -z --cached --deduplicate | {
-  fail=0
-  count=0
-  while IFS= read -r -d '' f; do
-    [ -f "$f" ] || continue
-    count=$((count + 1))
-    if [ "$(basename "$f")" = "go.sum" ]; then
-      mode=full
-      [ "$f" = "go.sum" ] && mode=filter
-      if ! scan_go_sum "$f" "$mode"; then
-        echo "SECRET SCAN FAILED: $f" >&2
-        fail=1
-      fi
-    elif ! gitleaks dir --redact -v --no-banner --log-level warn --exit-code 1 "$f" >&2; then
-      echo "SECRET SCAN FAILED: $f" >&2
-      fail=1
-    fi
-  done
-  if [ "$count" -eq 0 ]; then
-    echo "ERROR: no tracked files were scanned; refusing to report success." >&2
-    exit 1
-  fi
-  echo "secrets: scanned $count tracked files, exit $fail"
-  exit "$fail"
-}
+# Tracked-file scan: scripts/scan_secrets.py (standard library only) runs the same
+# per-file detector invocations as before, at most four at a time, aggregates every
+# finding and error, and collects every detector process it starts. It fails when
+# git ls-files fails or is truncated, when no file was scanned, when an input cannot
+# be read, or when any detector run does not exit 0. It takes no arguments and has no
+# worker-count or command override.
+helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scan_secrets.py"
+command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 not found; the tracked-file scan cannot run." >&2; exit 1; }
+[ -f "$helper" ] || { echo "ERROR: $helper not found; the tracked-file scan cannot run." >&2; exit 1; }
+exec python3 -B -I "$helper"

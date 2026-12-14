@@ -1,0 +1,165 @@
+baseline sha256 scripts/scan_secrets.py b665d2d1443bb8bdfa2352a1e2b4141168af460a753aa291717e32ddc2d08b69 | scripts/scan-secrets.sh 4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2
+== baseline unit exit=0 ['Ran 38 tests in 5.252s']
+== baseline selftest exit=0 ['secrets self-test: all passed']
+DETECTED M01 detector exit status ignored (always clean) | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_failing_go_sum_scan_is_reported_by_path
+      unit: test_the_pinned_detector_finds_a_generated_secret_and_redacts_it
+      unit: test_a_clean_file_beside_a_finding_does_not_clear_it
+      unit: test_a_late_failure_and_several_failures_cannot_be_overwritten
+      unit: test_a_signal_killed_detector_is_an_error
+      unit: test_exit_zero_is_clean_one_is_a_finding_anything_else_is_an_error
+      selftest: FAIL  a generic api_key on its own line in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  a key appended to a checksum line in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  a key used as the module field in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  a GitHub-token-shaped value in go.sum is detected (other rules intact) (expected a finding in go.sum, got exit 0)
+DETECTED M02 one scheduled file dropped | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_the_detector_gets_the_same_flags_as_the_serial_scanner
+      unit: test_the_private_directory_is_removed_after_a_normal_scan
+      unit: test_exactly_four_children_run_at_once_and_never_a_fifth
+      unit: test_a_checksum_shaped_line_in_another_file_gets_no_exception
+      unit: test_a_failing_go_sum_scan_is_reported_by_path
+      unit: test_a_grep_failure_fails_the_scan
+      selftest: FAIL  a generic api_key on its own line in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  finding output missing or the go.sum secret leaked
+      selftest: FAIL  a key appended to a checksum line in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  a key used as the module field in go.sum is detected (expected a finding in go.sum, got exit 0)
+DETECTED M03 findings result discarded | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_failing_go_sum_scan_is_reported_by_path
+      unit: test_the_pinned_detector_finds_a_generated_secret_and_redacts_it
+      unit: test_a_clean_file_beside_a_finding_does_not_clear_it
+      unit: test_a_late_failure_and_several_failures_cannot_be_overwritten
+      unit: test_exit_zero_is_clean_one_is_a_finding_anything_else_is_an_error
+      unit: test_names_cannot_forge_status_lines
+      selftest: FAIL  a generic api_key on its own line in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  a key appended to a checksum line in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  a key used as the module field in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  a GitHub-token-shaped value in go.sum is detected (other rules intact) (expected a finding in go.sum, got exit 0)
+DETECTED M04 detector errors result discarded | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_late_failure_and_several_failures_cannot_be_overwritten
+      unit: test_exit_zero_is_clean_one_is_a_finding_anything_else_is_an_error
+      selftest: FAIL  detector error not failing (exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M05 worker clamp removed | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_requested_worker_count_never_exceeds_the_cap
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M06 scheduling loop cap removed | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_lower_worker_count_is_honoured
+      unit: test_a_requested_worker_count_never_exceeds_the_cap
+      unit: test_exactly_four_children_run_at_once_and_never_a_fifth
+      unit: test_sigint_stops_and_collects_every_owned_child
+      unit: test_sigterm_stops_and_collects_every_owned_child
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M07 exit 2 treated as clean | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_late_failure_and_several_failures_cannot_be_overwritten
+      unit: test_exit_zero_is_clean_one_is_a_finding_anything_else_is_an_error
+      selftest: FAIL  detector error not failing (exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M08 nested go.sum scanned as an ordinary file | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_nested_go_sum_is_scanned_in_full
+      selftest: FAIL  a checksum-shaped line in a nested go.sum is not excepted (exact root path only) (expected a finding in sub/go.sum, got exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M09 root go.sum exception broadened to nested go.sum | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_nested_go_sum_is_scanned_in_full
+      selftest: FAIL  a checksum-shaped line in a nested go.sum is not excepted (exact root path only) (expected a finding in sub/go.sum, got exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M10 leading-dash protection removed | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_leading_dash_is_not_read_as_a_flag
+      selftest: FAIL  a clean file whose name starts with a dash is scanned, not read as a flag (expected exit 0, got 1)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M11 children not stopped on an exception or interrupt | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_an_exception_while_scheduling_collects_the_children_already_started
+      unit: test_sigint_stops_and_collects_every_owned_child
+      unit: test_sigterm_stops_and_collects_every_owned_child
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M12 exception swallowed after cleanup | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_an_exception_while_scheduling_collects_the_children_already_started
+      unit: test_sigint_stops_and_collects_every_owned_child
+      unit: test_sigterm_stops_and_collects_every_owned_child
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M13 detector errors counted as scanned | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_exit_zero_is_clean_one_is_a_finding_anything_else_is_an_error
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M14 zero scanned files allowed | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_an_empty_tracked_list_fails_and_never_reports_success
+      unit: test_an_executable_that_cannot_start_is_an_error_not_a_pass
+      selftest: FAIL  a scan that read zero files passed
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M15 truncated enumeration accepted | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_truncated_or_malformed_listing_is_rejected
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M16 unreadable input skipped | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_an_unreadable_input_fails_instead_of_being_skipped
+      selftest: FAIL  unreadable file did not fail (exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M17 checkout-escape check removed | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_directory_replaced_by_a_symlink_that_leaves_the_checkout_fails
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M18 control characters not escaped in names | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_names_cannot_forge_status_lines
+      selftest: FAIL  forged summary line (exit 1)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M19 detector output not sanitized | unit=pass selftest=fail(1) restored=True
+      selftest: FAIL  forged summary line (exit 1)
+DETECTED M20 interrupt status becomes success | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_sigint_stops_and_collects_every_owned_child
+      unit: test_sigterm_stops_and_collects_every_owned_child
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M21 interrupt handlers not installed | unit=fail(-15) selftest=fail(1) restored=True
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M22 git failure ignored | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_directory_that_is_not_a_repository_fails
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M23 cleanup failure passes | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_cleanup_failure_is_reported_and_never_passes
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M24 relayed output unbounded | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_captured_output_is_bounded
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M25 --redact dropped from detector flags | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_the_detector_gets_the_same_flags_as_the_serial_scanner
+      unit: test_the_pinned_detector_finds_a_generated_secret_and_redacts_it
+      selftest: FAIL  finding output missing or the go.sum secret leaked
+      selftest: FAIL  finding output missing or the secret leaked (ordinary file)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M26 go.sum checksum expression widened | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_the_root_go_sum_is_scanned_through_stdin_without_its_checksum_entries
+      selftest: FAIL  a key appended to a checksum line in go.sum is detected (expected a finding in go.sum, got exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M27 root go.sum scanned unfiltered | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_grep_failure_fails_the_scan
+      unit: test_a_root_go_sum_of_only_checksums_is_still_a_scanned_file
+      unit: test_the_root_go_sum_is_scanned_through_stdin_without_its_checksum_entries
+      selftest: FAIL  the repository's real go.sum passes (expected exit 0, got 1)
+      selftest: FAIL  synthetic checksum-shaped lines in go.sum pass (expected exit 0, got 1)
+      selftest: FAIL  current tree should be clean (exit 1)
+      selftest: FAIL  tree should be clean after removal (prefix '+', exit 1)
+DETECTED M28 symlinks counted as scanned files | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_deleted_symlink_and_submodule_entries_are_reported_not_counted
+      selftest: FAIL  symlink handling (exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M29 detector errors do not fail the scan | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_one_detector_that_cannot_start_fails_the_scan_beside_clean_files
+      selftest: FAIL  detector error not failing (exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M30 cannot-start errors not counted | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_one_detector_that_cannot_start_fails_the_scan_beside_clean_files
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M31 finding on the last result overwrites earlier failures | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_one_detector_that_cannot_start_fails_the_scan_beside_clean_files
+      selftest: FAIL  detector error not failing (exit 0)
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M32 private scan directory not removed | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_cleanup_failure_is_reported_and_never_passes
+      unit: test_the_private_directory_is_removed_after_a_normal_scan
+      unit: test_an_exception_while_scheduling_collects_the_children_already_started
+      unit: test_sigint_stops_and_collects_every_owned_child
+      unit: test_sigterm_stops_and_collects_every_owned_child
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M33 deleted tracked entry fails instead of being reported | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_deleted_symlink_and_submodule_entries_are_reported_not_counted
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED S01 pinned-version check removed | unit=pass selftest=fail(1) restored=True
+      selftest: FAIL  wrong detector version did not fail (exit 0)
+UNDETECTED S02 helper failure not propagated (no exec) | unit=pass selftest=pass restored=True
+== restored baseline unit exit=0 ['Ran 38 tests in 5.331s']
+mutations=35 undetected=1 skipped=0 unrestored=0 final_sha_matches=True

@@ -1,0 +1,7 @@
+tree-old-serial exit=1 wall_seconds=80.186
+tree-new-run1 exit=1 wall_seconds=22.636
+tree-new-run2 exit=1 wall_seconds=22.479
+tree-new-run3 exit=1 wall_seconds=22.433
+fixture-1000-old exit=0 wall_seconds=20.775
+fixture-1000-new exit=0 wall_seconds=6.254
+DONE
