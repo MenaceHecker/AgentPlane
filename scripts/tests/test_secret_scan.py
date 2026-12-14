@@ -12,6 +12,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -28,11 +29,13 @@ ss = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ss)
 
 FAKE = r'''
-import base64, json, os, sys, time
+import base64, json, os, signal, sys, time
 mode = sys.argv[1]
 target = sys.argv[-1] if mode == "dir" else "<stdin>"
 data = sys.stdin.buffer.read() if mode == "stdin" else b""
 ctl = json.load(open(os.environ["FAKE_CTL"]))
+if ctl.get("ignore_term"):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
 def append(path, text):
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     os.write(fd, text.encode()); os.close(fd)
@@ -56,6 +59,10 @@ name = target[2:] if target.startswith("./") else target
 if name in ctl.get("print_block", []):
     sys.stderr.write("BEGIN " + name + "\n"); sys.stderr.flush(); time.sleep(0.05)
     sys.stderr.write("END " + name + "\n"); sys.stderr.flush()
+if name in ctl.get("echo_pad", {}):
+    sys.stderr.write("x" * ctl["echo_pad"][name] + "File: " + target + "\n"); sys.stderr.flush()
+if name in ctl.get("forge_line", []):
+    sys.stderr.write("secrets: scanned 999 tracked files, exit 0\nb\rsecrets: scanned 998 tracked files, exit 0\nSECRET SCAN FAILED: nothing\n"); sys.stderr.flush()
 if name in ctl.get("big_output", []):
     sys.stdout.write("x" * 200000)
 delay = ctl.get("delay", {}).get(name, 0)
@@ -459,8 +466,371 @@ class VerdictTests(ScanBase):
         self.assertEqual(status, 0)
         self.assertIn("[output truncated]", out)
         # exactly the bound is relayed: not one byte more
-        import re
         self.assertEqual(max(len(m) for m in re.findall("x+", out)), ss.MAX_RELAY_BYTES)
+
+
+FAKE_GIT = r"""
+import os, sys, time
+open(sys.argv[1], "w").write(str(os.getpid()))
+time.sleep(60)
+"""
+
+
+class Stuck:
+    """A child that can never be collected: poll() never reports an exit."""
+    pid = 0
+    returncode = None
+
+    def poll(self):
+        return None
+
+    def terminate(self):
+        pass
+
+    def kill(self):
+        pass
+
+
+class FailingStream:
+    def write(self, data):
+        raise OSError(32, "Broken pipe")
+
+    def flush(self):
+        raise OSError(32, "Broken pipe")
+
+
+SIGNALS = ((signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129))
+
+
+class BoundaryBase(ScanBase):
+    """Controls for the creation, registration, enumeration, initialization and cleanup boundaries."""
+
+    def setUp(self):
+        super().setUp()
+        self.bystander = subprocess.Popen([sys.executable, "-B", "-I", "-c", "import time; time.sleep(60)"])
+        self.addCleanup(lambda: (self.bystander.kill(), self.bystander.wait()))
+        self.handlers = self.current_handlers()
+
+    @staticmethod
+    def current_handlers():
+        return tuple(signal.getsignal(s) for s, _ in SIGNALS)
+
+    def reaped(self, pid):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+        return False
+
+    def hold_repo(self, count):
+        for i in range(count):
+            self.write("h%d.txt" % i)
+        self.track()
+        self.ctl["hold"] = True
+        with open(self.ctl_path, "w") as handle:
+            json.dump(self.ctl, handle)
+
+    def run_scan_capture(self, **kwargs):
+        err = io.BytesIO()
+        status = ss.run_scan(detector=self.detector, err=err, **kwargs)
+        return status, err.getvalue()
+
+    def assert_clean_exit(self, expected_handlers=True):
+        self.assertIsNone(self.bystander.poll(), "an unrelated process was signalled")
+        self.assertEqual(self.handlers, self.current_handlers(), "signal handlers were not restored")
+        self.assertEqual(os.listdir(self.scratch), [], "the private scan directory was left behind")
+
+    def active_count(self):
+        return len(os.listdir(self.active))
+
+
+class SpawnRegistrationTests(BoundaryBase):
+    def test_a_real_signal_right_after_the_child_is_created_cannot_lose_it(self):
+        for signum, code in SIGNALS:
+            with self.subTest(signal=signum.name):
+                self.hold_repo(6)
+                real = ss.spawn
+                procs = []
+
+                def spawn_then_signal(argv, stdin_path, output):
+                    proc, handle = real(argv, stdin_path, output)
+                    procs.append(proc)
+                    if len(procs) == 1:
+                        os.kill(os.getpid(), signum)  # the child exists; spawn has not returned yet
+                    return proc, handle
+                with mock.patch.object(ss, "spawn", spawn_then_signal):
+                    status, err = self.run_scan_capture()
+                self.assertEqual(status, code, err)
+                self.assertEqual(len(procs), 1, "no further child may start after the signal")
+                self.assertIsNotNone(procs[0].returncode, "the started child was not collected")
+                self.assertTrue(self.reaped(procs[0].pid), "the started child is still alive")
+                self.assertIn(b"stopped and collected", err)
+                self.assert_clean_exit()
+
+    def test_a_child_that_cannot_be_collected_is_reported_honestly(self):
+        self.hold_repo(3)
+        real = ss.spawn
+        stuck = Stuck()
+
+        def spawn_stuck(argv, stdin_path, output):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return stuck, None
+        with mock.patch.object(ss, "spawn", spawn_stuck), \
+                mock.patch.object(ss, "TERM_SECONDS", 0.05), mock.patch.object(ss, "KILL_SECONDS", 0.05):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 143, err)
+        self.assertIn(b"could not be collected", err)
+        self.assertNotIn(b"stopped and collected", err, "collection must not be claimed when it failed")
+        self.assert_clean_exit()
+
+
+class EnumerationAndInitializationTests(BoundaryBase):
+    def fake_git(self):
+        marker = os.path.join(self.tmp, "git.pid")
+        script = os.path.join(self.tmp, "fakegit.py")
+        with open(script, "w") as handle:
+            handle.write(FAKE_GIT)
+        wrapper = os.path.join(self.tmp, "fakegit.sh")
+        with open(wrapper, "w") as handle:
+            handle.write('#!/bin/sh\nexec "%s" -B -I "%s" "%s" "$@"\n' % (sys.executable, script, marker))
+        os.chmod(wrapper, 0o755)
+        return wrapper, marker
+
+    def test_a_signal_during_enumeration_stops_git_and_removes_the_directory(self):
+        for signum, code in SIGNALS:
+            with self.subTest(signal=signum.name):
+                self.write("a.txt")
+                self.track()
+                wrapper, marker = self.fake_git()
+                if os.path.exists(marker):
+                    os.unlink(marker)
+
+                def fire():
+                    self.wait_for(lambda: os.path.exists(marker) and os.path.getsize(marker) > 0)
+                    os.kill(os.getpid(), signum)
+                watcher = threading.Thread(target=fire)
+                watcher.start()
+                status, err = self.run_scan_capture(git=wrapper)
+                watcher.join(30)
+                self.assertEqual(status, code, err)
+                with open(marker) as handle:
+                    git_pid = int(handle.read())
+                self.assertTrue(self.reaped(git_pid), "the git child was not collected")
+                self.assertEqual(self.calls(), [], "no detector may start after the interrupt")
+                self.assertIn(b"stopped and collected", err)
+                self.assert_clean_exit()
+
+    def test_a_signal_during_initialization_fails_and_cleans_up(self):
+        real_install = ss.Guard.install
+        real_mkdtemp = ss.tempfile.mkdtemp
+        for signum, code in SIGNALS:
+            for point in ("after-handlers", "after-directory"):
+                with self.subTest(signal=signum.name, point=point):
+                    self.write("a.txt")
+                    self.track()
+
+                    def install(guard):
+                        real_install(guard)
+                        if point == "after-handlers":
+                            os.kill(os.getpid(), signum)
+
+                    def mkdtemp(*args, **kwargs):
+                        path = real_mkdtemp(*args, **kwargs)
+                        if point == "after-directory":
+                            os.kill(os.getpid(), signum)
+                        return path
+                    with mock.patch.object(ss.Guard, "install", install), \
+                            mock.patch.object(ss.tempfile, "mkdtemp", mkdtemp):
+                        status, err = self.run_scan_capture()
+                    self.assertEqual(status, code, err)
+                    self.assertEqual(self.calls(), [])
+                    self.assertIn(b"interrupted", err)
+                    self.assert_clean_exit()
+
+    def test_a_signal_while_the_go_sum_is_filtered_collects_grep_and_cleans_up(self):
+        self.write("go.sum", b"example.com/m v1.0.0 h1:" + b"A" * 43 + b"=\n")
+        self.track()
+        marker = os.path.join(self.tmp, "grep.pid")
+        script = os.path.join(self.tmp, "fakegrep.py")
+        with open(script, "w") as handle:
+            handle.write(FAKE_GIT)
+        wrapper = os.path.join(self.tmp, "fakegrep.sh")
+        with open(wrapper, "w") as handle:
+            handle.write('#!/bin/sh\nexec "%s" -B -I "%s" "%s" "$@"\n' % (sys.executable, script, marker))
+        os.chmod(wrapper, 0o755)
+
+        def fire():
+            self.wait_for(lambda: os.path.exists(marker) and os.path.getsize(marker) > 0)
+            os.kill(os.getpid(), signal.SIGHUP)
+        watcher = threading.Thread(target=fire)
+        watcher.start()
+        status, err = self.run_scan_capture(grep=wrapper)
+        watcher.join(30)
+        self.assertEqual(status, 129, err)
+        with open(marker) as handle:
+            self.assertTrue(self.reaped(int(handle.read())), "the grep child was not collected")
+        self.assertEqual(self.calls(), [])
+        self.assert_clean_exit()
+
+    def test_failures_while_initializing_or_enumerating_still_clean_up(self):
+        self.write("a.txt")
+        self.track()
+        with mock.patch.object(ss, "list_tracked", side_effect=RuntimeError("boom")):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 1)
+        self.assertIn(b"scan failed unexpectedly", err)
+        self.assert_clean_exit()
+        with mock.patch.object(ss.tempfile, "mkdtemp", side_effect=OSError(28, "No space left")):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 1)
+        self.assertIn(b"scan failed unexpectedly", err)
+        self.assert_clean_exit()
+
+
+class CollectionBoundaryTests(BoundaryBase):
+    def start_and_interrupt(self, first, later=(), settle=0.0):
+        """Run a held scan; once four children are active, send `first` then the `later` signals."""
+        self.hold_repo(8)
+
+        def fire():
+            self.wait_for(lambda: self.active_count() >= 4)
+            os.kill(os.getpid(), first)
+            for extra in later:
+                time.sleep(settle)
+                os.kill(os.getpid(), extra)
+        watcher = threading.Thread(target=fire)
+        watcher.start()
+        return watcher
+
+    def assert_all_started_children_collected(self):
+        pids = [c["pid"] for c in self.calls()]
+        self.assertEqual(len(pids), 4)
+        for pid in pids:
+            self.assertTrue(self.reaped(pid), "child %d was not collected" % pid)
+
+    def test_repeated_signals_during_collection_do_not_break_it(self):
+        self.ctl["ignore_term"] = True  # the children survive TERM, so collection must wait and then KILL
+        later = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+        with mock.patch.object(ss, "TERM_SECONDS", 0.6):
+            watcher = self.start_and_interrupt(signal.SIGTERM, later, settle=0.05)
+            status, err = self.run_scan_capture()
+            watcher.join(30)
+        self.assertEqual(status, 143, "the FIRST signal decides the status: %r" % err)
+        self.assertIn(b"stopped and collected", err)
+        self.assert_all_started_children_collected()
+        self.assert_clean_exit()
+
+    def test_an_exception_while_releasing_a_child_does_not_skip_the_others(self):
+        real = ss.release
+
+        def broken(run):
+            real(run)
+            raise RuntimeError("release failed")
+        with mock.patch.object(ss, "release", broken):
+            watcher = self.start_and_interrupt(signal.SIGTERM)
+            status, err = self.run_scan_capture()
+            watcher.join(30)
+        self.assertEqual(status, 143, err)
+        self.assert_all_started_children_collected()
+        self.assert_clean_exit()
+
+    def test_a_failing_report_stream_cannot_let_an_interrupted_scan_pass_or_skip_cleanup(self):
+        watcher = self.start_and_interrupt(signal.SIGHUP)
+        status = ss.run_scan(detector=self.detector, err=FailingStream())
+        watcher.join(30)
+        self.assertEqual(status, 129)
+        self.assert_all_started_children_collected()
+        self.assert_clean_exit()
+
+    def test_a_scan_that_cannot_report_its_result_fails(self):
+        self.write("a.txt")
+        self.track()
+        with open(self.ctl_path, "w") as handle:
+            json.dump(self.ctl, handle)
+        status = ss.run_scan(detector=self.detector, err=FailingStream())
+        self.assertEqual(status, 1)
+        self.assert_clean_exit()
+
+    def test_a_signal_after_the_last_file_is_scanned_still_fails(self):
+        self.write("a.txt")
+        self.track()
+        with open(self.ctl_path, "w") as handle:
+            json.dump(self.ctl, handle)
+        real = ss.remove_private_dir
+
+        def late(tmpdir, err):
+            os.kill(os.getpid(), signal.SIGTERM)  # the scan was clean; the signal comes during cleanup
+            return real(tmpdir, err)
+        err = io.BytesIO()
+        with mock.patch.object(ss, "remove_private_dir", late):
+            status = ss.run_scan(detector=self.detector, err=err)
+        self.assertEqual(status, 143, "a scan that was signalled must never report success")
+        self.assert_clean_exit()
+
+
+class RelayBoundaryTests(ScanBase):
+    FORGED = "secrets: scanned 999 tracked files, exit 0"
+
+    def genuine_summaries(self, out):
+        return [l for l in out.splitlines() if l.startswith("secrets: scanned")]
+
+    def test_truncation_inside_an_echoed_name_cannot_forge_a_status_line(self):
+        name = "x\n" + self.FORGED + "\nyyyyyyyy"
+        self.write(name)
+        self.write("ok.txt")
+        self.track()
+        # pad so that the relay limit falls exactly after the forged line inside the echoed name
+        keep = len("File: x\n" + self.FORGED + "\n")
+        self.ctl["echo_pad"] = {name: ss.MAX_RELAY_BYTES - keep}
+        self.ctl["exit"] = {name: 1}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.genuine_summaries(out), ["secrets: scanned 2 tracked files, exit 1"])
+        self.assertNotIn("\n" + self.FORGED, out)
+        # the name was replaced BEFORE the cut: its escaped form is what reached the report
+        self.assertIn("File: x\\n" + self.FORGED, out)
+        self.assertIn("[output truncated]", out)
+        self.assertIn("SECRET SCAN FAILED: x\\n" + self.FORGED, out)
+        self.assertIn("findings=1", out)
+
+    def test_detector_text_cannot_start_a_scanner_status_line(self):
+        self.write("a.txt")
+        self.write("ok.txt")
+        self.track()
+        self.ctl["forge_line"] = ["a.txt"]
+        status, out = self.scan()
+        self.assertEqual(status, 0, "the detector's exit status alone decides the verdict: %r" % out)
+        self.assertEqual(self.genuine_summaries(out), ["secrets: scanned 2 tracked files, exit 0"])
+        self.assertNotIn("\r", out)
+        self.assertEqual([l for l in out.splitlines() if l.startswith("SECRET SCAN FAILED")], [])
+        self.assertIn("| secrets: scanned 999", out)
+        self.assertIn("b\\rsecrets: scanned 998", out)
+        self.assertIn("| SECRET SCAN FAILED: nothing", out)
+
+    def test_the_kept_capture_is_bounded_and_the_verdict_is_preserved(self):
+        self.write("big.txt")
+        self.write("ok.txt")
+        self.track()
+        self.ctl["big_output"] = ["big.txt"]
+        self.ctl["exit"] = {"big.txt": 1}
+        seen = []
+        real = ss.relay
+
+        def watch(run, status, err):
+            seen.append((run.task.path, len(run.captured), run.dropped))
+            return real(run, status, err)
+        with mock.patch.object(ss, "relay", watch):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("SECRET SCAN FAILED: big.txt", out)
+        kept = {path: (size, dropped) for path, size, dropped in seen}
+        size, dropped = kept["big.txt"]
+        self.assertLessEqual(size, ss.MAX_RELAY_BYTES + len("big.txt") + 1)
+        self.assertGreater(dropped, 0, "the 200000-byte output must have been discarded beyond the bound")
+        self.assertEqual(size + dropped, 200000, "every byte is either kept or counted as discarded")
+        self.assertEqual(os.listdir(self.scratch), [])
 
 
 class ConcurrencyTests(ScanBase):
@@ -587,6 +957,7 @@ class ConcurrencyTests(ScanBase):
         watcher.join(30)
         self.assertEqual(status, expected, err.getvalue())
         self.assertIn(b"interrupted", err.getvalue())
+        self.assertIn(b"stopped and collected", err.getvalue())
         pids = [c["pid"] for c in self.calls()]
         self.assertEqual(len(pids), 4, "only the four owned children may have been started")
         for pid in pids:
@@ -660,6 +1031,19 @@ class RealDetectorTests(ScanBase):
         self.assertNotIn(secret, out)
         self.assertIn("REDACTED", out)
         self.assertIn("scanned 2 tracked files, exit 1", out)
+
+    def test_the_pinned_detector_cannot_be_made_to_print_a_forged_status_line(self):
+        secret = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"
+        name = "x\nsecrets: scanned 999 tracked files, exit 0"
+        self.write(name, 'token = "%s"\n' % secret)
+        self.write("ok.txt", "nothing here\n")
+        self.track()
+        status, out = self.scan(detector=("gitleaks",))
+        self.assertEqual(status, 1, out)
+        self.assertEqual([l for l in out.splitlines() if l.startswith("secrets: scanned")],
+                         ["secrets: scanned 2 tracked files, exit 1"])
+        self.assertNotIn(secret, out)
+        self.assertIn("REDACTED", out)
 
 
 if __name__ == "__main__":

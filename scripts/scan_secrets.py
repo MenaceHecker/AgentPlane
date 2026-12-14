@@ -33,16 +33,30 @@ Fails closed
 Concurrency. At most MAX_WORKERS (4) detector child processes exist at once. There is no
 option, argument or environment variable that changes this or the command run. A single
 thread starts, polls and collects every child it starts (Popen objects are the only
-handle; nothing is discovered by name or number). On an exception or an interrupt
-(SIGINT, SIGTERM, SIGHUP) every child that is still running is stopped and collected
-before the scan returns a non-zero status. Unrelated processes are never touched.
+handle; nothing is discovered by name or number). A child is registered in the scheduler's
+active list BEFORE it is created, so no point between creation and registration exists
+at which an interrupt could lose it.
 
-Output. Each child's combined stdout and stderr (gitleaks writes findings with the
-secret redacted) is captured in a private temporary file, bounded to MAX_RELAY_BYTES, and
-written to stderr in one piece when the child finishes, so diagnostics of different files
-never interleave. Names are printed with control characters escaped, so a file name
-cannot forge a status line. The temporary directory is removed after every child has
-been collected; a failure to remove it is reported.
+Interrupts. SIGINT, SIGTERM and SIGHUP never raise out of arbitrary code: the handler only
+records the FIRST signal (later ones are ignored, so repeated signals cannot break the
+collection already under way). The scheduler checks the record between steps, then stops
+(TERM, then KILL) and collects every child it owns, git and grep included, removes the
+private directory and restores the previous handlers, in that order, whatever happened.
+The scan then exits 130 (SIGINT), 143 (SIGTERM) or 129 (SIGHUP). The report says the
+children were collected only when every one was; otherwise it says which were not and the
+status stays non-zero. Unrelated processes are never touched.
+
+Output. Each child's combined stdout and stderr (gitleaks writes findings with the secret
+redacted) is read through a pipe by the single scheduler thread. At most
+MAX_RELAY_BYTES + len(path) + 1 bytes of it are KEPT in memory (the rest is read and
+discarded, so a verbose detector can neither block nor grow the scanner); at most
+MAX_RELAY_BYTES are written, in one piece when the child finishes, so diagnostics of
+different files never interleave. A file name is replaced by its escaped form in the
+detector's output BEFORE the cut (the extra bytes kept are what make that exact at the
+boundary), carriage returns are escaped, and any line that would begin like a status line
+this scanner writes is marked, so detector output cannot impersonate a verdict. The
+private temporary directory (go.sum filtering only) is removed after every child has been
+collected; a failure to remove it, or to write the report, fails the scan.
 """
 import collections
 import os
@@ -80,6 +94,57 @@ class ScanError(Exception):
     """A condition that must fail the scan (never reported as clean)."""
 
 
+class Guard:
+    """Records the first interrupt signal; the handler itself never raises."""
+
+    def __init__(self):
+        self.signum = None
+        self.uncollected = 0   # child processes that could not be collected
+        self.previous = {}
+
+    def _handler(self, signum, frame):
+        if self.signum is None:
+            self.signum = signum
+
+    def install(self):
+        if threading.current_thread() is not threading.main_thread():
+            return
+        for sig in INTERRUPT_CODES:
+            self.previous[sig] = signal.signal(sig, self._handler)
+
+    def restore(self):
+        for sig, old in list(self.previous.items()):
+            try:
+                signal.signal(sig, old if old is not None else signal.SIG_DFL)
+            except (OSError, ValueError, TypeError):
+                pass
+        self.previous.clear()
+
+    def check(self):
+        if self.signum is not None:
+            raise ScanInterrupted(self.signum)
+
+
+class Reporter:
+    """Writes the report; a failed write is remembered (and fails the scan), never raised."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.failed = False
+
+    def write(self, data):
+        try:
+            self.stream.write(data)
+        except (OSError, ValueError):
+            self.failed = True
+
+    def flush(self):
+        try:
+            self.stream.flush()
+        except (OSError, ValueError):
+            self.failed = True
+
+
 def safe_name(name):
     """Printable form of a path: control and undecodable characters and backslashes escaped."""
     out = []
@@ -93,16 +158,32 @@ def safe_name(name):
     return "".join(out)
 
 
-def list_tracked(git="git"):
+def list_tracked(git="git", guard=None):
     """Git-tracked paths as str. A failed or truncated listing raises ScanError."""
+    guard = guard or Guard()
+    with tempfile.TemporaryFile() as listing:
+        status = run_owned([git, "ls-files", "-z", "--cached", "--deduplicate"], guard, listing, "git")
+        if status != 0:
+            raise ScanError("git ls-files failed with status %d" % status)
+        listing.seek(0)
+        data = listing.read()
+    return split_listing(data)
+
+
+def run_owned(argv, guard, stdout, what):
+    """Run one short helper child to completion. It is stopped and collected on any exit."""
     try:
-        proc = subprocess.run([git, "ls-files", "-z", "--cached", "--deduplicate"],
-                              stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, check=False)
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=stdout, close_fds=True)
     except OSError as exc:
-        raise ScanError("cannot run git: %s" % (exc.strerror or exc))
-    if proc.returncode != 0:
-        raise ScanError("git ls-files failed with status %d" % proc.returncode)
-    return split_listing(proc.stdout)
+        raise ScanError("cannot run %s: %s" % (what, exc.strerror or exc))
+    try:
+        while proc.poll() is None:
+            guard.check()
+            time.sleep(POLL_SECONDS)
+        return proc.returncode
+    finally:
+        if proc.poll() is None:
+            guard.uncollected += collect_procs([proc])
 
 
 def split_listing(data):
@@ -171,7 +252,7 @@ def detector_path_arg(path):
     return "./" + path if path.startswith("-") else path
 
 
-def build_tasks(files, detector, tmpdir, grep="grep"):
+def build_tasks(files, detector, tmpdir, grep="grep", guard=None):
     tasks = []
     for path in files:
         if os.path.basename(path) != "go.sum":
@@ -179,35 +260,36 @@ def build_tasks(files, detector, tmpdir, grep="grep"):
             continue
         source = path
         if path == "go.sum":
-            source = filter_go_sum(path, tmpdir, grep)
+            source = filter_go_sum(path, tmpdir, grep, guard)
         tasks.append(Task(path, list(detector) + ["stdin"] + list(DETECTOR_FLAGS), stdin_path=source))
     return tasks
 
 
-def filter_go_sum(path, tmpdir, grep):
+def filter_go_sum(path, tmpdir, grep, guard=None):
     """Write the root go.sum without its exact checksum entries (same grep -Ev as the shell scanner)."""
+    guard = guard or Guard()
     fd, out_path = tempfile.mkstemp(dir=tmpdir, prefix="gosum-")
-    try:
-        with os.fdopen(fd, "wb") as out:
-            proc = subprocess.run([grep, "-Ev", GOSUM_ENTRY, "--", path],
-                                  stdout=out, stdin=subprocess.DEVNULL, check=False)
-    except OSError as exc:
-        raise ScanError("cannot run grep to filter go.sum: %s" % (exc.strerror or exc))
-    if proc.returncode not in (0, 1):  # 1 = every line was a checksum entry; anything else is an error
-        raise ScanError("filtering go.sum failed with status %d" % proc.returncode)
+    with os.fdopen(fd, "wb") as out:
+        status = run_owned([grep, "-Ev", GOSUM_ENTRY, "--", path], guard, out, "grep to filter go.sum")
+    if status not in (0, 1):  # 1 = every line was a checksum entry; anything else is an error
+        raise ScanError("filtering go.sum failed with status %d" % status)
     return out_path
 
 
 class Running:
-    def __init__(self, task, proc, output, stdin_handle):
+    def __init__(self, task, rfd, limit):
         self.task = task
-        self.proc = proc
-        self.output = output
-        self.stdin_handle = stdin_handle
+        self.proc = None            # set right after the child is created
+        self.rfd = rfd              # read end of the output pipe
+        self.stdin_handle = None
+        self.limit = limit          # most bytes of output kept
+        self.captured = bytearray()
+        self.dropped = 0            # bytes read and discarded beyond the limit
+        self.eof = False
 
 
 def spawn(argv, stdin_path, output):
-    """Start one detector child. A seam for tests; the only place a child is created."""
+    """Start one detector child; `output` is the write end of its output pipe. A seam for tests."""
     stdin_handle = open(stdin_path, "rb") if stdin_path else None
     try:
         proc = subprocess.Popen(argv, stdin=stdin_handle if stdin_handle else subprocess.DEVNULL,
@@ -219,62 +301,104 @@ def spawn(argv, stdin_path, output):
     return proc, stdin_handle
 
 
-def stop_and_collect(active):
-    """TERM, then KILL, every child still running; wait for all. Returns the number not collected."""
-    for run in active:
-        if run.proc.poll() is None:
+def _poll(proc):
+    try:
+        return proc.poll()
+    except Exception:
+        return None  # cannot establish that it was collected
+
+
+def collect_procs(procs):
+    """TERM, then KILL, every process still running and wait. Returns how many are NOT collected.
+
+    Every step is attempted for every process whatever happens to the others."""
+    def each(action):
+        for proc in procs:
             try:
-                run.proc.terminate()
-            except OSError:
+                action(proc)
+            except Exception:
                 pass
+
+    def alive():
+        return any(_poll(p) is None for p in procs)
+
+    each(lambda p: p.terminate() if _poll(p) is None else None)
     deadline = time.monotonic() + TERM_SECONDS
-    while time.monotonic() < deadline and any(r.proc.poll() is None for r in active):
+    while alive() and time.monotonic() < deadline:
         time.sleep(POLL_SECONDS)
-    for run in active:
-        if run.proc.poll() is None:
-            try:
-                run.proc.kill()
-            except OSError:
-                pass
+    each(lambda p: p.kill() if _poll(p) is None else None)
     deadline = time.monotonic() + KILL_SECONDS
-    while time.monotonic() < deadline and any(r.proc.poll() is None for r in active):
+    while alive() and time.monotonic() < deadline:
         time.sleep(POLL_SECONDS)
-    lost = 0
+    return sum(1 for p in procs if _poll(p) is None)
+
+
+def stop_and_collect(active):
+    """Stop and collect every started child, then release its handles. Returns the number not collected."""
+    lost = collect_procs([r.proc for r in active if r.proc is not None])
     for run in active:
-        if run.proc.poll() is None:
-            lost += 1
-        else:
+        try:
             release(run)
+        except Exception:
+            pass
     return lost
 
 
 def release(run):
-    if run.stdin_handle:
-        run.stdin_handle.close()
-        run.stdin_handle = None
-    if run.output:
-        run.output.close()
-        run.output = None
+    handle, run.stdin_handle = run.stdin_handle, None
+    rfd, run.rfd = run.rfd, None
+    try:
+        if handle:
+            handle.close()
+    finally:
+        if rfd is not None:
+            os.close(rfd)
+
+
+def drain(run, max_reads=16):
+    """Read what the child has written so far; keep at most run.limit bytes, discard the rest."""
+    if run.rfd is None or run.eof:
+        return
+    for _ in range(max_reads):
+        try:
+            chunk = os.read(run.rfd, 65536)
+        except BlockingIOError:
+            return
+        except OSError:
+            run.eof = True
+            return
+        if not chunk:
+            run.eof = True
+            return
+        room = max(0, run.limit - len(run.captured))
+        run.captured += chunk[:room]
+        run.dropped += len(chunk) - min(room, len(chunk))
+
+
+OWNED_LINE = re.compile(rb"(?m)^(?=secrets:|SECRET SCAN FAILED|ERROR:|NOTE:)")
 
 
 def relay(run, status, err):
-    """Write one finished child's captured output in a single piece, then its verdict line."""
-    run.output.seek(0)
-    data = run.output.read(MAX_RELAY_BYTES + 1)
-    chunk = data[:MAX_RELAY_BYTES]
+    """Write one finished child's output in a single piece, then its verdict line."""
     shown = safe_name(run.task.path)
+    chunk = bytes(run.captured)
     if shown != run.task.path:
-        # The detector prints the path it was given; do not let a file name with line breaks
-        # or control characters write forged lines into the report.
+        # The detector prints the path it was given. Replace it BEFORE cutting: the capture
+        # keeps len(path) extra bytes so a name that straddles the cut is still replaced whole.
         chunk = chunk.replace(os.fsencode(run.task.path), shown.encode())
-    if len(data) > MAX_RELAY_BYTES:
-        chunk += b"\n[output truncated]\n"
+    truncated = run.dropped > 0 or len(chunk) > MAX_RELAY_BYTES
+    chunk = chunk[:MAX_RELAY_BYTES].replace(b"\r", b"\\r")
+    chunk = OWNED_LINE.sub(b"| ", chunk)  # detector text can never start a line like a scanner status line
+    if truncated:
+        chunk += b"\n[output truncated]"
+    if chunk and not chunk.endswith(b"\n"):
+        chunk += b"\n"
     if status == 0:
         verdict = b""
     elif status == 1:
-        verdict = ("SECRET SCAN FAILED: %s\n" % safe_name(run.task.path)).encode()
+        verdict = ("SECRET SCAN FAILED: %s\n" % shown).encode()
     else:
-        verdict = ("SECRET SCAN FAILED: %s (detector error, status %d)\n" % (safe_name(run.task.path), status)).encode()
+        verdict = ("SECRET SCAN FAILED: %s (detector error, status %d)\n" % (shown, status)).encode()
     err.write(chunk + verdict)
     err.flush()
 
@@ -289,18 +413,30 @@ class Result:
         self.scan_seconds = 0.0
 
 
-def run_tasks(tasks, tmpdir, max_workers, err, result):
+def run_tasks(tasks, tmpdir, max_workers, err, result, guard=None):
+    guard = guard or Guard()
     pending = collections.deque(tasks)
     active = []
     try:
         while pending or active:
+            guard.check()
             while pending and len(active) < max_workers:
+                guard.check()
                 task = pending.popleft()
-                output = tempfile.TemporaryFile(dir=tmpdir)
+                rfd, wfd = os.pipe()
                 try:
-                    proc, stdin_handle = spawn(task.argv, task.stdin_path, output)
+                    os.set_blocking(rfd, False)
+                except BaseException:
+                    os.close(rfd)
+                    os.close(wfd)
+                    raise
+                run = Running(task, rfd, MAX_RELAY_BYTES + len(os.fsencode(task.path)) + 1)
+                active.append(run)  # registered before the child exists: nothing can lose it
+                try:
+                    run.proc, run.stdin_handle = spawn(task.argv, task.stdin_path, wfd)
                 except BaseException as exc:
-                    output.close()
+                    active.remove(run)
+                    release(run)
                     if not isinstance(exc, OSError):
                         raise
                     result.errors += 1
@@ -308,14 +444,18 @@ def run_tasks(tasks, tmpdir, max_workers, err, result):
                                % (safe_name(task.path), exc.strerror or exc)).encode())
                     err.flush()
                     continue
-                active.append(Running(task, proc, output, stdin_handle))
+                finally:
+                    os.close(wfd)
                 result.peak_active = max(result.peak_active, len(active))
-            finished = [r for r in active if r.proc.poll() is not None]
+            for run in active:
+                drain(run)
+            finished = [r for r in active if r.proc is not None and r.proc.poll() is not None]
             if not finished:
                 time.sleep(POLL_SECONDS)
                 continue
             for run in finished:
                 active.remove(run)
+                drain(run, 64)  # whatever it wrote before it exited
                 status = run.proc.returncode
                 relay(run, status, err)
                 release(run)
@@ -327,39 +467,12 @@ def run_tasks(tasks, tmpdir, max_workers, err, result):
                 else:
                     result.errors += 1
     except BaseException:
-        lost = stop_and_collect(active)
-        if lost:
-            err.write(("ERROR: %d detector process(es) could not be collected; cleanup is incomplete.\n" % lost).encode())
-            err.flush()
+        guard.uncollected += stop_and_collect(active)
         raise
 
 
-def install_interrupt_handlers():
-    if threading.current_thread() is not threading.main_thread():
-        return {}
-    def handler(signum, frame):
-        raise ScanInterrupted(signum)
-    previous = {}
-    for sig in INTERRUPT_CODES:
-        previous[sig] = signal.signal(sig, handler)
-    return previous
-
-
-def restore_handlers(previous):
-    for sig, old in previous.items():
-        signal.signal(sig, old)
-
-
-def run_scan(root=".", detector=DETECTOR, max_workers=MAX_WORKERS, err=None, git="git", grep="grep"):
-    """Scan the tracked working tree under `root` (the current directory). Returns the exit status."""
-    err = err if err is not None else sys.stderr.buffer
-    max_workers = max(1, min(max_workers, MAX_WORKERS))
-    previous = install_interrupt_handlers()
-    tmpdir = tempfile.mkdtemp(prefix="secret-scan.")
-    try:
-        status = scan_tree(root, detector, max_workers, err, git, grep, tmpdir)
-    finally:
-        restore_handlers(previous)
+def remove_private_dir(tmpdir, err):
+    """Remove the private directory. Returns False (after reporting) if that failed."""
     try:
         for name in os.listdir(tmpdir):
             os.unlink(os.path.join(tmpdir, name))
@@ -367,20 +480,75 @@ def run_scan(root=".", detector=DETECTOR, max_workers=MAX_WORKERS, err=None, git
     except OSError as exc:
         err.write(("ERROR: could not remove the private scan directory %s: %s\n" % (tmpdir, exc)).encode())
         err.flush()
-        return status or 1  # a cleanup failure never lets a scan pass
+        return False
+    return True
+
+
+def run_scan(root=".", detector=DETECTOR, max_workers=MAX_WORKERS, err=None, git="git", grep="grep"):
+    """Scan the tracked working tree under `root` (the current directory). Returns the exit status."""
+    out = Reporter(err if err is not None else sys.stderr.buffer)
+    max_workers = max(1, min(max_workers, MAX_WORKERS))
+    guard = Guard()
+    tmpdir = None
+    status = 1
+    removed = True
+    try:
+        try:
+            guard.install()
+            guard.check()
+            tmpdir = tempfile.mkdtemp(prefix="secret-scan.")
+            guard.check()
+            status = scan_tree(root, detector, max_workers, out, git, grep, tmpdir, guard)
+        except ScanInterrupted as exc:
+            out.write(b"ERROR: scan interrupted before any detector was started.\n")
+            status = exc.code
+        except Exception as exc:  # fail closed on anything unexpected
+            out.write(("ERROR: scan failed unexpectedly: %s: %s\n" % (type(exc).__name__, exc)).encode())
+            status = 1
+    finally:
+        # Unconditional, in this order: the directory is removed while the handlers still
+        # defer any further signal, then the previous handlers are put back.
+        try:
+            if tmpdir is not None:
+                removed = remove_private_dir(tmpdir, out)
+        finally:
+            guard.restore()
+    if guard.uncollected:
+        out.write(("ERROR: %d process(es) could not be collected; cleanup is incomplete.\n" % guard.uncollected).encode())
+    out.flush()
+    if guard.signum is not None and status == 0:
+        status = INTERRUPT_CODES.get(guard.signum, 1)  # a signal arrived: never report success
+    if not removed or out.failed or guard.uncollected:
+        status = status or 1  # a cleanup or reporting failure never lets a scan pass
     return status
 
 
-def scan_tree(root, detector, max_workers, err, git, grep, tmpdir):
-    result = Result()
-    start = time.monotonic()
+def scan_tree(root, detector, max_workers, err, git, grep, tmpdir, guard):
     try:
-        paths = list_tracked(git)
-        inv = classify(paths, root)
+        return scan_phases(root, detector, max_workers, err, git, grep, tmpdir, guard)
     except ScanError as exc:
         err.write(("ERROR: %s\n" % exc).encode())
         err.flush()
         return 1
+    except ScanInterrupted as exc:
+        if guard.uncollected:
+            err.write(("ERROR: scan interrupted; %d process(es) could not be collected.\n" % guard.uncollected).encode())
+        else:
+            err.write(b"ERROR: scan interrupted; every process this scan started was stopped and collected.\n")
+        err.flush()
+        return exc.code
+    except Exception as exc:  # fail closed on anything unexpected
+        err.write(("ERROR: scan failed unexpectedly: %s: %s\n" % (type(exc).__name__, exc)).encode())
+        err.flush()
+        return 1
+
+
+def scan_phases(root, detector, max_workers, err, git, grep, tmpdir, guard):
+    result = Result()
+    start = time.monotonic()
+    paths = list_tracked(git, guard)
+    inv = classify(paths, root)
+    guard.check()
     result.enumerate_seconds = time.monotonic() - start
     for path in inv.symlinks:
         err.write(("NOTE: tracked symlink not scanned (its target is not followed): %s\n" % safe_name(path)).encode())
@@ -388,21 +556,9 @@ def scan_tree(root, detector, max_workers, err, git, grep, tmpdir):
         err.write(("NOTE: tracked directory entry (submodule) not scanned: %s\n" % safe_name(path)).encode())
     err.flush()
     start = time.monotonic()
-    try:
-        tasks = build_tasks(inv.files, detector, tmpdir, grep)
-        run_tasks(tasks, tmpdir, max_workers, err, result)
-    except ScanError as exc:
-        err.write(("ERROR: %s\n" % exc).encode())
-        err.flush()
-        return 1
-    except ScanInterrupted as exc:
-        err.write(b"ERROR: scan interrupted; running detector processes were stopped and collected.\n")
-        err.flush()
-        return exc.code
-    except Exception as exc:  # fail closed on anything unexpected
-        err.write(("ERROR: scan failed unexpectedly: %s: %s\n" % (type(exc).__name__, exc)).encode())
-        err.flush()
-        return 1
+    tasks = build_tasks(inv.files, detector, tmpdir, grep, guard)
+    run_tasks(tasks, tmpdir, max_workers, err, result, guard)
+    guard.check()
     result.scan_seconds = time.monotonic() - start
     fail = 1 if (result.findings or result.errors) else 0
     err.write(("secrets: detail listed=%d scanned=%d findings=%d errors=%d deleted=%d symlinks=%d submodules=%d "
