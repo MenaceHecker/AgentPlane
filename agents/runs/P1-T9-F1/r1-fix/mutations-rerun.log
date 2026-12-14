@@ -1,0 +1,20 @@
+baseline sha256 scripts/scan_secrets.py 48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab | scripts/scan-secrets.sh 4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2
+== baseline unit exit=0 ['Ran 58 tests in 9.216s']
+== baseline selftest exit=0 ['secrets self-test: all passed']
+DETECTED M20 interrupt status becomes success | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_every_interrupt_has_its_own_nonzero_status
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED M35 uncollected child ignored in the status | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_scan_that_left_a_child_uncollected_never_reports_success
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED N02 last signal wins instead of the first | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_two_signals_before_the_scheduler_looks_the_first_one_decides
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED N15 output written before exit not drained | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_output_written_just_before_a_child_exits_is_still_relayed
+      selftest: FAIL  the scanner helper's unit tests failed
+DETECTED N18 no interrupt check after the last detector | unit=fail(1) selftest=fail(1) restored=True
+      unit: test_a_signal_after_the_last_detector_is_not_summarised_as_success
+      selftest: FAIL  the scanner helper's unit tests failed
+== restored baseline unit exit=0 ['Ran 58 tests in 9.198s']
+mutations=5 undetected=0 skipped=0 unrestored=0 final_sha_matches=True

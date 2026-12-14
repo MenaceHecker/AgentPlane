@@ -1,0 +1,12 @@
+HEAD=44245c18e8252a29e5c9def7a3677f4462ef0976
+?? agents/runs/P1-T9-F1/r1-fix/
+go version go1.27.4 darwin/arm64
+Python 3.14.7
+8.30.1
+Darwin arm64
+ncpu=11
+tracked_files=2961
+48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab  scripts/scan_secrets.py
+4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2  scripts/scan-secrets.sh
+a99b37209088e8deb023463279dd312fe7e543fcfe8cec2774a55c1d70bd1088  scripts/test-secrets.sh
+22ad654078f2c1af7e88c1faecff37eec1b30f0c57965b12379c7f2fb68590ab  scripts/tests/test_secret_scan.py
