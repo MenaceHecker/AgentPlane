@@ -27,7 +27,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
 | P1-T9 | `phase-1/exit-acceptance` | MERGED (owner-directed; r4 APPROVE; canceled secret CI remains historical) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (`f153b13`); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
-| P1-T9-F1 | `phase-1/secret-scan-performance` | READY_FOR_REVIEW (r2 APPROVE for supported CLI; deferred minors; owner decision pending) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) (draft) | 2026-12-14 |
+| P1-T9-F1 | `phase-1/secret-scan-performance` | APPROVED (r2; owner requested merge; final-head CI required) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) | 2026-12-14 |
 
 ## Task evidence and notes
 
@@ -266,3 +266,6 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P1-T9-F1 review r2 — verdict APPROVE (2026-12-14):** [review](../agents/reviews/P1-T9-F1-r2.md), reviewed head `effbaea`, tested source `44245c18e8252a29e5c9def7a3677f4462ef0976`. R1 findings are resolved for the main-thread CLI with ordinary blocking buffered stderr: deferred first-signal recording, owned detector/git/grep cleanup, bounded in-memory pipe capture and sanitized status provenance. Reviewer passes 58 helper tests, all 49 shell controls, full working-tree and both history scans; source hashes stay unchanged after memory-only mutations. Four independent mutants are detected; ignoring only write failures survives existing tests, but an isolated reviewer write-only control detects it and current source correctly fails that case. Custom short-writing streams, independent write/flush test isolation and exact emitted-byte documentation are deferred minor hardening; no default CLI secret-verdict bypass was found. Both recorded twelve-check acceptance trees pass. Independently verified all checks green at evidence head b8d3b6d (gitleaks 489 s) and current head effbaea, run 49284060008 (gitleaks 490 s, 410 s margin). Owner approval/merge and final pushed-head CI remain separate. No MERGED status, cluster/Docker/Helm-install/cloud/provider/model command, gateway or Phase 2 work is issued/performed by this review.
+
+
+**P1-T9-F1 merge handoff (2026-12-14):** Following [r2 APPROVE](../agents/reviews/P1-T9-F1-r2.md), the owner requested commit, push and merge into main. Review commit `7e830f0` records the supported CLI scope and deferred custom-stream/test-isolation/emitted-byte notes. PR #34 may be finalized and normally merged after all checks pass on its final pushed head; effbaea's earlier green checks are historical, not substitutes. No further live run, gateway or Phase 2 implementation is authorized by this merge instruction.
