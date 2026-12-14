@@ -712,7 +712,7 @@ class CollectionBoundaryTests(BoundaryBase):
 
     def test_repeated_signals_during_collection_do_not_break_it(self):
         self.ctl["ignore_term"] = True  # the children survive TERM, so collection must wait and then KILL
-        later = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+        later = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGINT, signal.SIGHUP)  # the LAST is not the first
         with mock.patch.object(ss, "TERM_SECONDS", 0.6):
             watcher = self.start_and_interrupt(signal.SIGTERM, later, settle=0.05)
             status, err = self.run_scan_capture()
