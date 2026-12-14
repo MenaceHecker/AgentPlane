@@ -27,7 +27,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
 | P1-T9 | `phase-1/exit-acceptance` | MERGED (owner-directed; r4 APPROVE; canceled secret CI remains historical) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (`f153b13`); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
-| P1-T9-F1 | `phase-1/secret-scan-performance` | IN_PROGRESS (r1 fixes pushed; CI pending) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) (draft) | 2026-12-13 |
+| P1-T9-F1 | `phase-1/secret-scan-performance` | READY_FOR_REVIEW (r1 fixes; awaiting r2) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) (draft) | 2026-12-13 |
 
 ## Task evidence and notes
 
