@@ -770,6 +770,78 @@ class CollectionBoundaryTests(BoundaryBase):
         self.assert_clean_exit()
 
 
+    def test_two_signals_before_the_scheduler_looks_the_first_one_decides(self):
+        self.hold_repo(6)
+        real = ss.spawn
+        sent = []
+
+        def spawn_then_two_signals(argv, stdin_path, output):
+            result = real(argv, stdin_path, output)
+            if not sent:
+                sent.append(1)
+                os.kill(os.getpid(), signal.SIGTERM)
+                os.kill(os.getpid(), signal.SIGHUP)
+            return result
+        with mock.patch.object(ss, "spawn", spawn_then_two_signals):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 143, err)
+        self.assert_clean_exit()
+
+    def test_every_interrupt_has_its_own_nonzero_status(self):
+        for signum, code in SIGNALS:
+            self.assertEqual(ss.ScanInterrupted(signum).code, code)
+
+    def test_a_scan_that_left_a_child_uncollected_never_reports_success(self):
+        self.write("a.txt")
+        self.track()
+
+        def clean_but_leaky(root, detector, max_workers, err, git, grep, tmpdir, guard):
+            guard.uncollected += 1
+            return 0
+        err = io.BytesIO()
+        with mock.patch.object(ss, "scan_tree", clean_but_leaky):
+            status = ss.run_scan(detector=self.detector, err=err)
+        self.assertNotEqual(status, 0)
+        self.assertIn(b"could not be collected", err.getvalue())
+        self.assert_clean_exit()
+
+    def test_a_signal_after_the_last_detector_is_not_summarised_as_success(self):
+        self.write("a.txt")
+        self.track()
+        with open(self.ctl_path, "w") as handle:
+            json.dump(self.ctl, handle)
+        real = ss.run_tasks
+
+        def run_then_signal(*args, **kwargs):
+            real(*args, **kwargs)
+            os.kill(os.getpid(), signal.SIGTERM)
+        with mock.patch.object(ss, "run_tasks", run_then_signal):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 143, err)
+        self.assertNotIn(b"exit 0", err)
+        self.assert_clean_exit()
+
+    def test_output_written_just_before_a_child_exits_is_still_relayed(self):
+        names = ["f%d.txt" % i for i in range(4)]
+        for name in names:
+            self.write(name)
+        self.track()
+        self.ctl["print_block"] = names
+        with open(self.ctl_path, "w") as handle:
+            json.dump(self.ctl, handle)
+        real = ss.drain
+
+        def only_the_final_drain(run, max_reads=16):
+            if max_reads == 64:  # the read made after the child has exited
+                real(run, max_reads)
+        err = io.BytesIO()
+        with mock.patch.object(ss, "drain", only_the_final_drain):
+            status = ss.run_scan(detector=self.detector, err=err)
+        out = err.getvalue().decode()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len([l for l in out.splitlines() if l.startswith("END ")]), 4)
+
+
 class RelayBoundaryTests(ScanBase):
     FORGED = "secrets: scanned 999 tracked files, exit 0"
 
