@@ -135,7 +135,11 @@ func TestRunMainRejectsConfigurationBeforeBindingWithExit2(t *testing.T) {
 	}
 	for _, args := range cases {
 		var out, errs syncBuffer
-		code := runMain(context.Background(), args, &out, &errs)
+		// A bounded context: if a rejected configuration wrongly started serving, the run ends
+		// by timeout with exit 0 and the assertions below fail, instead of hanging the suite.
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		code := runMain(ctx, args, &out, &errs)
+		cancel()
 		if code != 2 {
 			t.Errorf("%v: exit = %d, want 2", args, code)
 		}
@@ -151,7 +155,10 @@ func TestRunMainRejectsConfigurationBeforeBindingWithExit2(t *testing.T) {
 func TestRunMainHelpExitsZeroWithoutListening(t *testing.T) {
 	for _, arg := range []string{"-h", "--help"} {
 		var out, errs syncBuffer
-		if code := runMain(context.Background(), []string{arg}, &out, &errs); code != 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		code := runMain(ctx, []string{arg}, &out, &errs)
+		cancel()
+		if code != 0 {
 			t.Errorf("%s: exit = %d", arg, code)
 		}
 		if out.String() != "" || !strings.Contains(errs.String(), "-listen") {
@@ -167,7 +174,9 @@ func TestRunMainOccupiedAddressExits1WithoutAStartupLine(t *testing.T) {
 	}
 	defer func() { _ = held.Close() }()
 	var out, errs syncBuffer
-	code := runMain(context.Background(), []string{"--listen", held.Addr().String()}, &out, &errs)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	code := runMain(ctx, []string{"--listen", held.Addr().String()}, &out, &errs)
 	if code != 1 {
 		t.Fatalf("exit = %d, want 1", code)
 	}
@@ -188,7 +197,9 @@ func TestRunMainFailsAndReleasesTheListenerWhenItCannotReportTheAddress(t *testi
 	addr := probe.Addr().String()
 	_ = probe.Close()
 	var errs syncBuffer
-	if code := runMain(context.Background(), []string{"--listen", addr}, failingWriter{}, &errs); code != 1 {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if code := runMain(ctx, []string{"--listen", addr}, failingWriter{}, &errs); code != 1 {
 		t.Fatalf("exit = %d, want 1 (%q)", code, errs.String())
 	}
 	again, err := net.Listen("tcp", addr)
