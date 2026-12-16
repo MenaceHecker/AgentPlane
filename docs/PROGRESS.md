@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P1-T9-F1 review r2 approves the supported main-thread secret-scan CLI after the interrupt ownership, bounded capture and diagnostic fixes. Custom-stream/report-isolation and exact emitted-byte wording remain explicitly deferred minor hardening notes in the review. Tested source is `44245c1`; current reviewed head `effbaea` has green CI including gitleaks in 490 seconds under the unchanged 900-second limit. The owner decides on draft PR #34; no merge, gateway or Phase 2 work is authorized by this review. The owner's previously stated Phase 1 technical exit-gate approval remains recorded at main `f153b13dcb008f5291fac56cfbee30557c5dd735` with r4's limitations; canceled earlier checks remain historical.
+Current work: P2-T1 gateway skeleton is DRAFT on `phase-2/gateway-skeleton`, awaiting owner approval of its plan and proposed ADR-011. The owner-stated Phase 1 technical exit-gate approval remains recorded at main `f153b13` with the r4 evidence map/limits. Scanner follow-up P1-T9-F1 is verified merged via PR #34 at `c2236824b821a37b09df941c3443197fa756eaec`; final pushed head `5a89d68` passed all ten workflow jobs and GitGuardian (run 49421787530). Deferred scanner minors and earlier canceled checks remain historical. Planning does not authorize gateway implementation, any live cluster/cloud/provider work or a phase-completion declaration.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -27,7 +27,8 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T7-F1 | `phase-1/leader-election-test-race` | MERGED | [PR #30](https://github.com/MenaceHecker/AgentPlane/pull/30) (merge `fe88279`) | 2026-12-08 |
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
 | P1-T9 | `phase-1/exit-acceptance` | MERGED (owner-directed; r4 APPROVE; canceled secret CI remains historical) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (`f153b13`); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
-| P1-T9-F1 | `phase-1/secret-scan-performance` | APPROVED (r2; owner requested merge; final-head CI required) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) | 2026-12-14 |
+| P1-T9-F1 | `phase-1/secret-scan-performance` | MERGED (owner-authorized; r2 APPROVE with deferred minors) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) (`c223682`) | 2026-12-15 |
+| P2-T1 | `phase-2/gateway-skeleton` | DRAFT (plan and ADR-011 awaiting owner implementation approval) | — | 2026-12-15 |
 
 ## Task evidence and notes
 
@@ -269,3 +270,6 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P1-T9-F1 merge handoff (2026-12-14):** Following [r2 APPROVE](../agents/reviews/P1-T9-F1-r2.md), the owner requested commit, push and merge into main. Review commit `7e830f0` records the supported CLI scope and deferred custom-stream/test-isolation/emitted-byte notes. PR #34 may be finalized and normally merged after all checks pass on its final pushed head; effbaea's earlier green checks are historical, not substitutes. No further live run, gateway or Phase 2 implementation is authorized by this merge instruction.
+
+
+**P1-T9-F1 merge reconciliation and P2-T1 planning (2026-12-15):** GitHub confirms PR #34 merged at `c2236824b821a37b09df941c3443197fa756eaec` on 2026-12-14T23:53:32Z following the owner's merge instruction; run 49421787530 passed at final head `5a89d68`. This supersedes the earlier pending-owner/merge statements without rewriting earlier canceled runs or deferred minor findings. The next feature task is [P2-T1](../agents/plans/P2-T1.md), with [proposed ADR-011](adr/ADR-011-gateway-bootstrap.md): loopback-only command, both route shapes, contract-compatible 401/503 refusals, liveness 200 and bootstrap readiness 503, bounded server lifecycle and local tests. No backend, TokenReview, budgets, audit or successful gateway request is claimed by that skeleton. Owner approval must cover the plan and ADR-011 before Claude implementation. The requirements DOCX was rechecked in place; no product code, cluster, Docker, Helm-install, cloud/provider/model command or live harness ran during planning. Default-PATH Go 1.27.3 was refused by the repo's 1.27.4 guard; the executor must select the required SDK explicitly and record it. No implementation tests were run for this documentation-only handoff.
