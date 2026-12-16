@@ -6,10 +6,14 @@ info:
     Contract for the AgentPlane gateway: an OpenAI-style chat completion
     endpoint and a tool-call endpoint (FR-GW-1).
 
-    **Status: Phase 0 contract only.** No gateway exists yet. Nothing in this
-    file is implemented, enforced or measured. Runtime enforcement of
-    authentication, budgets, rate limits, tool allowlists and audit is Phase 2
-    work. Semantics come from ADR-004, ADR-005 and ADR-006 in `docs/adr/`;
+    **Status: Phase 0 contract, with a guarded bootstrap (P2-T1).** A
+    bootstrap gateway process registers both routes and refuses every
+    application request (`401 unauthenticated`, or `503 identity_unavailable`
+    for a bearer-shaped credential); it serves no successful response and is
+    never ready. Nothing else in this file is implemented, enforced or
+    measured. Runtime enforcement of authentication, budgets, rate limits,
+    tool allowlists and audit is Phase 2 work, and the bootstrap's health and
+    readiness probes are outside this API. Semantics come from ADR-004, ADR-005 and ADR-006 in `docs/adr/`;
     where a value is not decided there it is marked as a specification choice
     in `docs/gateway/README.md`, not as an owner decision.
 

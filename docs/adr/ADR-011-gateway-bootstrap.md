@@ -1,6 +1,6 @@
 # ADR-011: Gateway bootstrap before identity, budgets and audit are wired
 
-Status: Proposed — owner approval of P2-T1 and these decisions is required before implementation
+Status: Accepted (the eight bootstrap decisions below, as written); no other ADR proposal is accepted by this approval
 Requirements: FR-GW-1 (initial routing), FR-GW-2/3/10 (preserve future gates), FR-AUD-4, NFR-7/8/9
 Plan: [P2-T1](../../agents/plans/P2-T1.md)
 
@@ -46,5 +46,6 @@ P2-T1's recorded tests will cover both routes, header/error schema consistency, 
 
 ## Owner acceptance
 
-- Evidence: none yet; Proposed. The owner handoff must explicitly approve this ADR together with P2-T1.
-- Accepted by owner: no.
+- Evidence: the owner's P2-T1 execution handoff (session of 2026-12-15) states "I approve agents/plans/P2-T1.md and the proposed bootstrap decisions in docs/adr/ADR-011-gateway-bootstrap.md". The implementation and its checks are recorded in [`agents/runs/P2-T1.md`](../../agents/runs/P2-T1.md) and `agents/runs/P2-T1/`.
+- Accepted by owner: yes, decisions 1 to 8 as written (bootstrap decisions only).
+- Not accepted by this approval: the remaining proposals and open questions in ADR-004, ADR-005 and ADR-006 (counter store, token limits, audit persistence and the rest), TokenReview identity mapping, readiness semantics beyond the bootstrap stage, and any performance claim.

@@ -2,7 +2,7 @@
 
 [`openapi.yaml`](openapi.yaml) is the Phase 0 contract for the AgentPlane gateway (OpenAPI 3.0.3). This page explains the behavior behind it and is the place to read what is decided, what is only specified, and what is not defined.
 
-**Status.** Contract only. No gateway exists. Authentication, budgets, rate limits, tool allowlists, audit appends and streaming are all Phase 2 work, and nothing in this directory is implemented, enforced or measured. The contract follows the accepted and proposed decisions in [`docs/adr/`](../adr/README.md); this page says which is which.
+**Status.** Contract, plus a guarded bootstrap (P2-T1, ADR-011, [below](#bootstrap-stage-p2-t1-adr-011)). The bootstrap registers both routes and refuses every application request; it is **not** a working gateway. Authentication (TokenReview), budgets, rate limits, tool allowlists, audit appends, streaming and every successful response are still Phase 2 work, and nothing in this directory is enforced or measured except what the bootstrap section lists. The contract follows the accepted and proposed decisions in [`docs/adr/`](../adr/README.md); this page says which is which.
 
 ## Endpoints (FR-GW-1)
 | Endpoint | Purpose |
@@ -10,7 +10,22 @@
 | `POST /v1/chat/completions` | OpenAI-style chat completion, optionally streamed with server-sent events |
 | `POST /v1/tools/{name}` | Call a named tool through the gateway |
 
-No health endpoints are defined by this contract.
+No health endpoints are defined by this contract. The bootstrap build adds `/healthz` and `/readyz` as unauthenticated process probes outside the API (see the bootstrap section).
+
+## Bootstrap stage (P2-T1, ADR-011)
+`cmd/gateway` and `internal/gateway` exist so the HTTP and process foundation can be reviewed before identity, budgets and audit are wired. **Runtime behavior today, and only this:**
+| Request | Result |
+| --- | --- |
+| `POST /v1/chat/completions` or `POST /v1/tools/{name}` with no, malformed, duplicate or comma-combined `Authorization` | `401 unauthenticated` |
+| The same with exactly one `Bearer <credential>` of the accepted syntax (scheme case-insensitive; ASCII letters, digits and `-._~+/`, optional trailing `=`) | `503 identity_unavailable`, always |
+| `GET`/`HEAD /healthz` | `200` (`ok`) |
+| `GET`/`HEAD /readyz` | `503` (`not ready`) for the whole bootstrap stage; nothing makes it ready |
+| Unknown path, encoded or dotted alias, trailing or double slash | `404`, no redirect |
+| Known path with the wrong method | `405` with `Allow` |
+
+The bearer check is **syntax only**: no token is decoded, validated or compared, so a credential-shaped value proves nothing and is never admitted. Identity-like headers, query values and body fields change nothing. The body is never read before the refusal, so malformed JSON gets `401`/`503` here, not `400` (body validation is not implemented). Nothing is forwarded, charged or audited, no success or SSE response exists, and there is no flag, environment variable or test hook in the production binary that admits a request or makes the gateway ready. Every `401`/`503`/`404`/`405` JSON body is the contract error envelope with a fresh server-generated `request_id` equal to `X-Request-Id` (a client value is ignored); the `401` and `503` bodies are validated against each operation's declared response schema in `internal/gateway`'s tests. The `404` and `405` responses are transport behavior and are **not** declared OpenAPI responses.
+
+The command takes one option, `--listen` (default `127.0.0.1:8080`), and refuses anything that is not a literal loopback address before binding. See [`docs/local-development.md`](../local-development.md) for how to run it. Real deployment, the gateway egress exception and a ready gateway belong to later approved tasks; **do not deploy this build as a functioning gateway or weaken readiness to get a rollout to pass.** NFR-1, NFR-2 and NFR-3 are TBD (not yet measured).
 
 ## Identity comes from the token only (FR-GW-2/3, ADR-005 section 4)
 - Callers authenticate with a projected Kubernetes ServiceAccount token as a bearer token. The gateway validates it with TokenReview. There are no static API keys.

@@ -133,6 +133,14 @@ created; `report.json` has the per-scenario elapsed values, the maximum, the neg
 result; `manager.log` is the manager's own output. No kubeconfig content is written
 to the evidence.
 
+### Gateway bootstrap (P2-T1, ADR-011)
+`cmd/gateway` is a guarded bootstrap, not a working gateway: it listens on loopback only, refuses every chat and tool request (`401` without a bearer-shaped credential, `503 identity_unavailable` with one), answers `/healthz` with `200` and `/readyz` with `503` for the whole bootstrap stage, and forwards nothing. See [`docs/gateway/README.md`](gateway/README.md).
+
+    go build -trimpath -o bin/gateway ./cmd/gateway
+    bin/gateway --listen 127.0.0.1:0        # prints: gateway listening on 127.0.0.1:<port>
+
+The only option is `--listen` (literal loopback address and port 0 to 65535; port 0 picks a free port). A wildcard, non-loopback, hostname or malformed address, an unknown flag or a positional argument exits `2` before anything is bound; a bind failure exits `1` and prints no startup line; `SIGINT`/`SIGTERM` stop the server (up to 5 s for in-flight requests) and exit `0`, or `1` if the shutdown failed. Environment variables and kubeconfig are ignored. `make build` still builds only the manager. There is no live smoke run for this task; the tests are in-memory or loopback only.
+
 ### Manager leader election and restart (P1-T7, ADR-010)
 The controller manager (`cmd/manager`) always runs leader election; there is no flag or environment variable that turns it off. Replicas
 compete for one `Lease` named `agentplane-controller-manager` in the namespace given by the **required** `--leader-election-namespace`
