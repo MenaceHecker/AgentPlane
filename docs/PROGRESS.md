@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T1 gateway skeleton is DRAFT on `phase-2/gateway-skeleton`, awaiting owner approval of its plan and proposed ADR-011. The owner-stated Phase 1 technical exit-gate approval remains recorded at main `f153b13` with the r4 evidence map/limits. Scanner follow-up P1-T9-F1 is verified merged via PR #34 at `c2236824b821a37b09df941c3443197fa756eaec`; final pushed head `5a89d68` passed all ten workflow jobs and GitGuardian (run 49421787530). Deferred scanner minors and earlier canceled checks remain historical. Planning does not authorize gateway implementation, any live cluster/cloud/provider work or a phase-completion declaration.
+Current work: P2-T1 gateway skeleton is READY_FOR_REVIEW on `phase-2/gateway-skeleton` (owner approved the plan and ADR-011; draft PR #35; run report `agents/runs/P2-T1.md`; Codex review pending). It is a guarded bootstrap, not a working gateway. The owner-stated Phase 1 technical exit-gate approval remains recorded at main `f153b13` with the r4 evidence map/limits. Scanner follow-up P1-T9-F1 is verified merged via PR #34 at `c2236824b821a37b09df941c3443197fa756eaec`; final pushed head `5a89d68` passed all ten workflow jobs and GitGuardian (run 49421787530). Deferred scanner minors and earlier canceled checks remain historical. Planning does not authorize gateway implementation, any live cluster/cloud/provider work or a phase-completion declaration.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -28,7 +28,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T8 | `phase-1/netpol-enforcement` | MERGED | [PR #31](https://github.com/MenaceHecker/AgentPlane/pull/31) (`ed156db`) | 2026-12-12 |
 | P1-T9 | `phase-1/exit-acceptance` | MERGED (owner-directed; r4 APPROVE; canceled secret CI remains historical) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (`f153b13`); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
 | P1-T9-F1 | `phase-1/secret-scan-performance` | MERGED (owner-authorized; r2 APPROVE with deferred minors) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) (`c223682`) | 2026-12-15 |
-| P2-T1 | `phase-2/gateway-skeleton` | IN_PROGRESS (implemented and locally verified; draft PR CI pending) | — | 2026-12-15 |
+| P2-T1 | `phase-2/gateway-skeleton` | READY_FOR_REVIEW | [PR #35](https://github.com/MenaceHecker/AgentPlane/pull/35) (draft) | 2026-12-15 |
 
 ## Task evidence and notes
 
