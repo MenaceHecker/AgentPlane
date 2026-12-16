@@ -24,6 +24,7 @@ type trackedListener struct {
 	closed    atomic.Bool
 	acceptErr error // when set, Accept fails with it
 	closeErr  error // when set, Close returns it (after closing the real listener)
+	hold      chan struct{}
 }
 
 func (l *trackedListener) Accept() (net.Conn, error) {
@@ -32,7 +33,11 @@ func (l *trackedListener) Accept() (net.Conn, error) {
 	if l.acceptErr != nil {
 		return nil, l.acceptErr
 	}
-	return l.Listener.Accept()
+	conn, err := l.Listener.Accept()
+	if l.hold != nil && err != nil { // keep the serving goroutine alive after the listener closed, until released
+		<-l.hold
+	}
+	return conn, err
 }
 
 func (l *trackedListener) Close() error {
@@ -195,6 +200,39 @@ func TestServeStopsOnCancellationAndCollectsEverything(t *testing.T) {
 	if c, err := net.DialTimeout("tcp", r.addr, 2*time.Second); err == nil {
 		_ = c.Close()
 		t.Error("the address still accepts connections after shutdown")
+	}
+}
+
+func TestServeReturnsOnlyAfterTheServingGoroutineHasFinished(t *testing.T) {
+	ln := loopbackListener(t)
+	ln.hold = make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(ln.hold) }) }
+	t.Cleanup(release)
+	r := startOn(t, ln, NewServer(NewHandler()), time.Second)
+	// Serving has begun once the address answers.
+	if got := rawExchange(t, r.addr, "GET /healthz HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"); !strings.HasPrefix(got, "HTTP/1.1 200") {
+		t.Fatalf("not serving: %q", got)
+	}
+	r.cancel()
+	select {
+	case err := <-r.done:
+		r.done <- err
+		t.Fatalf("Serve returned (%v) while its serving goroutine was still running", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	release()
+	select {
+	case err := <-r.done:
+		r.done <- err
+		if err != nil {
+			t.Fatalf("Serve = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Serve did not return after the goroutine finished")
+	}
+	if ln.accepting.Load() != 0 {
+		t.Errorf("%d Accept calls still running after Serve returned", ln.accepting.Load())
 	}
 }
 

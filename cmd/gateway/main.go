@@ -21,6 +21,10 @@ import (
 	"github.com/MenaceHecker/AgentPlane/internal/gateway"
 )
 
+// serve is the only seam: tests replace it to prove that a serving failure becomes a nonzero
+// exit. There is no flag, environment variable or build option that changes it.
+var serve = gateway.Serve
+
 // Exit codes (ADR-011 decision 7).
 const (
 	exitOK      = 0
@@ -58,7 +62,7 @@ func runMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return exitRuntime
 	}
 	srv := gateway.NewServer(gateway.NewHandler())
-	if err := gateway.Serve(ctx, srv, ln, gateway.ShutdownTimeout); err != nil {
+	if err := serve(ctx, srv, ln, gateway.ShutdownTimeout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gateway: %v\n", err)
 		return exitRuntime
 	}

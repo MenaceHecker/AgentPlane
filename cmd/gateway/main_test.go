@@ -209,6 +209,31 @@ func TestRunMainFailsAndReleasesTheListenerWhenItCannotReportTheAddress(t *testi
 	_ = again.Close()
 }
 
+func TestRunMainExitsNonzeroWhenServingOrShutdownFails(t *testing.T) {
+	real := serve
+	t.Cleanup(func() { serve = real })
+	for _, c := range []struct {
+		name string
+		err  error
+		want int
+	}{{"serve failure", errors.New("serve: boom"), 1}, {"shutdown failure", errors.New("graceful shutdown failed: deadline"), 1}, {"clean", nil, 0}} {
+		serve = func(ctx context.Context, srv *http.Server, ln net.Listener, d time.Duration) error {
+			_ = ln.Close()
+			return c.err
+		}
+		var out, errs syncBuffer
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		code := runMain(ctx, []string{"--listen", "127.0.0.1:0"}, &out, &errs)
+		cancel()
+		if code != c.want {
+			t.Errorf("%s: exit = %d, want %d (stderr %q)", c.name, code, c.want, errs.String())
+		}
+		if c.err != nil && !strings.Contains(errs.String(), c.err.Error()) {
+			t.Errorf("%s: the error was not reported: %q", c.name, errs.String())
+		}
+	}
+}
+
 // ---- real binary, real signals ----
 
 var (
