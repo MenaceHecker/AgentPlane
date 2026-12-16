@@ -1,0 +1,17 @@
+HEAD=1b54528758783644b72b3cc807d0cf4403ffd2b2
+go version go1.27.4 darwin/arm64
+/Users/tm2508/go/pkg/mod/golang.org/toolchain@v0.0.1-go1.27.4.darwin-arm64/bin/go
+Python 3.14.7
+8.30.1
+golangci-lint has version 2.15.0 built with go1.27.2 from 25c5369 on 2026-10-16T10:51:54Z
+Darwin arm64
+ncpu=11
+ee5c387ebe7734dfb363527516cd85e81f7fad2d5a1d8c5fe229796d7838f862  internal/gateway/config.go
+286ec63d6f3cf39b91232468e2ceac6fef82d52201295058d3cad601b013b98a  internal/gateway/config_test.go
+4b22abe619f93c45d6e7e042f22058832d7dce4655475e909be490f04a3ea376  internal/gateway/contract_test.go
+55202707630afabb8fb863c1990d67cc887bf261c0b25f76de5d045b488550ca  internal/gateway/handler.go
+bafee802ee8c146a2b9fecdf7016a28f4861995f7ce1c361119bafcf94570874  internal/gateway/handler_test.go
+f622d2542f4ddafd698e46e8c930c1a05dbb794c1093505bfc6cb442bac0a3f3  internal/gateway/server.go
+a97ee1e7048256e370edb7f3b25ccdcd8413958452e32a4383d76fe951e6cf48  internal/gateway/server_test.go
+e43061a7269f7035524ddb64bcd0e3b7c6ed713c0ffe6460f8fcd54efee8a08d  cmd/gateway/main.go
+7f052703c42e14a6e334397e4fba57eb9a16bf88fe4d592f74c41cd1d4b945a3  cmd/gateway/main_test.go

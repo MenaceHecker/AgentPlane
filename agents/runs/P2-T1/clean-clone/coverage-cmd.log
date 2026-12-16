@@ -1,0 +1,3 @@
+$ go test -count=1 -race -coverprofile=coverage/p2-t1-gateway-cmd.out ./cmd/gateway
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	2.404s	coverage: 82.6% of statements
+exit=0

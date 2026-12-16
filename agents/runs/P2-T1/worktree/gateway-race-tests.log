@@ -1,0 +1,96 @@
+$ go test -count=1 -race -v ./internal/gateway ./cmd/gateway
+=== RUN   TestParseFlagsDefaultsAndAcceptedAddresses
+--- PASS: TestParseFlagsDefaultsAndAcceptedAddresses (0.00s)
+=== RUN   TestParseFlagsRejectsEverythingUnsafeBeforeListening
+--- PASS: TestParseFlagsRejectsEverythingUnsafeBeforeListening (0.00s)
+=== RUN   TestParseFlagsHelpIsReportedAsHelp
+--- PASS: TestParseFlagsHelpIsReportedAsHelp (0.00s)
+=== RUN   TestConfigurationIgnoresTheEnvironment
+--- PASS: TestConfigurationIgnoresTheEnvironment (0.00s)
+=== RUN   TestRealRefusalsValidateAgainstTheOperationSpecificSchemas
+--- PASS: TestRealRefusalsValidateAgainstTheOperationSpecificSchemas (0.03s)
+=== RUN   TestTheSchemaChecksRejectWrongBodies
+--- PASS: TestTheSchemaChecksRejectWrongBodies (0.02s)
+=== RUN   TestTransportErrorsAreNotDeclaredOpenAPIResponses
+--- PASS: TestTransportErrorsAreNotDeclaredOpenAPIResponses (0.02s)
+=== RUN   TestNoCredentialIsUnauthenticatedOnBothOperations
+--- PASS: TestNoCredentialIsUnauthenticatedOnBothOperations (0.00s)
+=== RUN   TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable
+--- PASS: TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable (0.02s)
+=== RUN   TestIdentityLikeInputCannotChangeTheOutcome
+--- PASS: TestIdentityLikeInputCannotChangeTheOutcome (0.00s)
+=== RUN   TestRefusalHappensBeforeTheBodyIsRead
+--- PASS: TestRefusalHappensBeforeTheBodyIsRead (0.00s)
+=== RUN   TestMalformedBodiesAreRefusedAtTheCredentialBoundaryNotAs400
+--- PASS: TestMalformedBodiesAreRefusedAtTheCredentialBoundaryNotAs400 (0.00s)
+=== RUN   TestNoApplicationInputProducesASuccessOrStream
+--- PASS: TestNoApplicationInputProducesASuccessOrStream (0.00s)
+=== RUN   TestResponsesNeverReflectInputOrCredentials
+--- PASS: TestResponsesNeverReflectInputOrCredentials (0.00s)
+=== RUN   TestHealthAndReadinessAreIndependentAndReadinessIsNeverTrue
+--- PASS: TestHealthAndReadinessAreIndependentAndReadinessIsNeverTrue (0.00s)
+=== RUN   TestHeadHasNoBodyAndMatchesGetStatusAndLength
+--- PASS: TestHeadHasNoBodyAndMatchesGetStatusAndLength (0.00s)
+=== RUN   TestWrongMethodsReturn405WithTheRightAllowHeader
+--- PASS: TestWrongMethodsReturn405WithTheRightAllowHeader (0.00s)
+=== RUN   TestPathsAreExactWithNoAliasesRedirectsOrDebugRoutes
+--- PASS: TestPathsAreExactWithNoAliasesRedirectsOrDebugRoutes (0.01s)
+=== RUN   TestRequestIDFailureFailsClosedWithoutAnyAdmission
+--- PASS: TestRequestIDFailureFailsClosedWithoutAnyAdmission (0.00s)
+=== RUN   TestConcurrentRequestsGetDistinctServerGeneratedIDs
+--- PASS: TestConcurrentRequestsGetDistinctServerGeneratedIDs (0.02s)
+=== RUN   TestBearerShapedUnit
+--- PASS: TestBearerShapedUnit (0.00s)
+=== RUN   TestProductionLimitsAreTheADR011Values
+--- PASS: TestProductionLimitsAreTheADR011Values (0.00s)
+=== RUN   TestServerErrorLogNeverCarriesRequestDerivedText
+--- PASS: TestServerErrorLogNeverCarriesRequestDerivedText (0.00s)
+=== RUN   TestLoopbackServerAnswersOverTheWire
+--- PASS: TestLoopbackServerAnswersOverTheWire (0.00s)
+=== RUN   TestServeStopsOnCancellationAndCollectsEverything
+--- PASS: TestServeStopsOnCancellationAndCollectsEverything (0.00s)
+=== RUN   TestServeReturnsOnlyAfterTheServingGoroutineHasFinished
+--- PASS: TestServeReturnsOnlyAfterTheServingGoroutineHasFinished (0.30s)
+=== RUN   TestServeWithAnAlreadyCanceledContextStillReturnsCleanly
+--- PASS: TestServeWithAnAlreadyCanceledContextStillReturnsCleanly (0.00s)
+=== RUN   TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer
+--- PASS: TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer (0.15s)
+=== RUN   TestAnUnexpectedServeErrorIsReturnedNotSwallowed
+--- PASS: TestAnUnexpectedServeErrorIsReturnedNotSwallowed (0.00s)
+=== RUN   TestAListenerThatCannotBeClosedStopsSuccess
+--- PASS: TestAListenerThatCannotBeClosedStopsSuccess (0.00s)
+=== RUN   TestAnIncompleteHeaderIsClosedByTheServerWithinTheProductionLimit
+--- PASS: TestAnIncompleteHeaderIsClosedByTheServerWithinTheProductionLimit (5.00s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	6.960s
+=== RUN   TestRunMainServesThenExitsZeroOnCancellation
+--- PASS: TestRunMainServesThenExitsZeroOnCancellation (0.01s)
+=== RUN   TestRunMainSupportsIPv6Loopback
+--- PASS: TestRunMainSupportsIPv6Loopback (0.01s)
+=== RUN   TestRunMainRejectsConfigurationBeforeBindingWithExit2
+--- PASS: TestRunMainRejectsConfigurationBeforeBindingWithExit2 (0.00s)
+=== RUN   TestRunMainHelpExitsZeroWithoutListening
+--- PASS: TestRunMainHelpExitsZeroWithoutListening (0.00s)
+=== RUN   TestRunMainOccupiedAddressExits1WithoutAStartupLine
+--- PASS: TestRunMainOccupiedAddressExits1WithoutAStartupLine (0.00s)
+=== RUN   TestRunMainFailsAndReleasesTheListenerWhenItCannotReportTheAddress
+--- PASS: TestRunMainFailsAndReleasesTheListenerWhenItCannotReportTheAddress (0.00s)
+=== RUN   TestRunMainExitsNonzeroWhenServingOrShutdownFails
+--- PASS: TestRunMainExitsNonzeroWhenServingOrShutdownFails (0.00s)
+=== RUN   TestBinaryExitsZeroOnSIGINTAndSIGTERM
+=== RUN   TestBinaryExitsZeroOnSIGINTAndSIGTERM/interrupt
+=== RUN   TestBinaryExitsZeroOnSIGINTAndSIGTERM/terminated
+--- PASS: TestBinaryExitsZeroOnSIGINTAndSIGTERM (0.85s)
+    --- PASS: TestBinaryExitsZeroOnSIGINTAndSIGTERM/interrupt (0.83s)
+    --- PASS: TestBinaryExitsZeroOnSIGINTAndSIGTERM/terminated (0.02s)
+=== RUN   TestBinaryRefusesNonLoopbackAndBadConfigurationWithExit2
+--- PASS: TestBinaryRefusesNonLoopbackAndBadConfigurationWithExit2 (0.05s)
+=== RUN   TestBinaryHelpAndOccupiedAddress
+--- PASS: TestBinaryHelpAndOccupiedAddress (0.02s)
+=== RUN   TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput
+--- PASS: TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput (0.02s)
+=== RUN   TestBinaryStartupLineIsTheOnlyStdout
+--- PASS: TestBinaryStartupLineIsTheOnlyStdout (0.02s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	2.606s
+exit=0
