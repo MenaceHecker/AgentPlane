@@ -1,0 +1,325 @@
+package gateway
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// trackedListener records Accept activity and Close so tests can prove that the
+// serving goroutine was collected and the listener released.
+type trackedListener struct {
+	net.Listener
+	accepting atomic.Int32
+	closed    atomic.Bool
+	acceptErr error // when set, Accept fails with it
+	closeErr  error // when set, Close returns it (after closing the real listener)
+}
+
+func (l *trackedListener) Accept() (net.Conn, error) {
+	l.accepting.Add(1)
+	defer l.accepting.Add(-1)
+	if l.acceptErr != nil {
+		return nil, l.acceptErr
+	}
+	return l.Listener.Accept()
+}
+
+func (l *trackedListener) Close() error {
+	l.closed.Store(true)
+	err := l.Listener.Close()
+	if l.closeErr != nil {
+		return l.closeErr
+	}
+	return err
+}
+
+func loopbackListener(t *testing.T) *trackedListener {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &trackedListener{Listener: ln}
+}
+
+type running struct {
+	addr   string
+	cancel context.CancelFunc
+	done   chan error
+	ln     *trackedListener
+}
+
+// start serves h on loopback. Cleanup cancels and waits, so no test leaves a server behind.
+func start(t *testing.T, h http.Handler, shutdown time.Duration) *running {
+	t.Helper()
+	ln := loopbackListener(t)
+	return startOn(t, ln, NewServer(h), shutdown)
+}
+
+func startOn(t *testing.T, ln *trackedListener, srv *http.Server, shutdown time.Duration) *running {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &running{addr: ln.Addr().String(), cancel: cancel, done: make(chan error, 1), ln: ln}
+	go func() { r.done <- Serve(ctx, srv, ln, shutdown) }()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-r.done:
+			_ = err // asserted by the test that stopped the server
+		case <-time.After(15 * time.Second):
+			t.Error("Serve did not return during cleanup")
+		}
+	})
+	return r
+}
+
+func (r *running) stop(t *testing.T) error {
+	t.Helper()
+	r.cancel()
+	select {
+	case err := <-r.done:
+		r.done <- err // keep the cleanup wait satisfied
+		return err
+	case <-time.After(15 * time.Second):
+		t.Fatal("Serve did not return after cancellation")
+		return nil
+	}
+}
+
+func rawExchange(t *testing.T, addr, request string) string {
+	t.Helper()
+	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.WriteString(c, request); err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(c)
+	if err != nil {
+		t.Fatalf("read: %v (got %q)", err, b)
+	}
+	return string(b)
+}
+
+func TestProductionLimitsAreTheADR011Values(t *testing.T) {
+	srv := NewServer(NewHandler())
+	if srv.ReadHeaderTimeout != 5*time.Second || srv.ReadTimeout != 10*time.Second || srv.WriteTimeout != 10*time.Second ||
+		srv.IdleTimeout != 30*time.Second || srv.MaxHeaderBytes != 16384 || ShutdownTimeout != 5*time.Second {
+		t.Fatalf("limits = %v %v %v %v %d shutdown %v", srv.ReadHeaderTimeout, srv.ReadTimeout, srv.WriteTimeout, srv.IdleTimeout, srv.MaxHeaderBytes, ShutdownTimeout)
+	}
+}
+
+func TestServerErrorLogNeverCarriesRequestDerivedText(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(io.Discard) })
+	log.SetFlags(0)
+	srv := NewServer(NewHandler())
+	srv.ErrorLog.Printf("http: panic serving 127.0.0.1:1: %s", "Bearer canary-bearer-value-0123 /v1/chat/completions?token=canary-query-value-4567")
+	out := buf.String()
+	if out == "" || strings.Contains(out, "canary") || strings.Contains(out, "Bearer") {
+		t.Fatalf("server error log = %q; want one fixed line without request-derived text", out)
+	}
+}
+
+func TestLoopbackServerAnswersOverTheWire(t *testing.T) {
+	r := start(t, NewHandler(), ShutdownTimeout)
+	cases := []struct {
+		name, req, wantStatus string
+		wantBody              []string
+		noBody                bool
+	}{
+		{"healthz", "GET /healthz HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", "HTTP/1.1 200", []string{"ok\n"}, false},
+		{"readyz", "GET /readyz HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", "HTTP/1.1 503", []string{"not ready\n"}, false},
+		{"head healthz", "HEAD /healthz HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", "HTTP/1.1 200", nil, true},
+		{"head 404", "HEAD /nope HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", "HTTP/1.1 404", nil, true},
+		{"no credential", "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}", "HTTP/1.1 401", []string{`"code":"unauthenticated"`}, false},
+		{"lowercase field name and scheme", "POST /v1/tools/search HTTP/1.1\r\nHost: x\r\nauthorization: bearer abc.def\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}", "HTTP/1.1 503", []string{`"code":"identity_unavailable"`}, false},
+		{"duplicate authorization", "POST /v1/tools/search HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer a\r\nAuthorization: Bearer b\r\nConnection: close\r\n\r\n", "HTTP/1.1 401", []string{`"code":"unauthenticated"`}, false},
+		{"stream requested", "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer abc\r\nContent-Type: application/json\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"stream\":true}", "HTTP/1.1 503", []string{`"code":"identity_unavailable"`}, false},
+		{"encoded alias", "POST /v1/%63hat/completions HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer abc\r\nConnection: close\r\n\r\n", "HTTP/1.1 404", nil, false},
+		{"wrong method", "GET /v1/chat/completions HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", "HTTP/1.1 405", nil, false},
+	}
+	for _, c := range cases {
+		out := rawExchange(t, r.addr, c.req)
+		if !strings.HasPrefix(out, c.wantStatus) {
+			t.Errorf("%s: %q does not start with %q", c.name, out, c.wantStatus)
+			continue
+		}
+		if strings.Contains(strings.ToLower(out), "text/event-stream") || strings.Contains(out, "[DONE]") {
+			t.Errorf("%s: streaming bytes in %q", c.name, out)
+		}
+		_, body, _ := strings.Cut(out, "\r\n\r\n")
+		if c.noBody && body != "" {
+			t.Errorf("%s: HEAD response carried a body %q", c.name, body)
+		}
+		for _, want := range c.wantBody {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: body %q lacks %q", c.name, body, want)
+			}
+		}
+	}
+	if !strings.Contains(rawExchange(t, r.addr, "OPTIONS /v1/chat/completions HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"), "Allow: POST") {
+		t.Error("405 response lacks Allow: POST on the wire")
+	}
+}
+
+func TestServeStopsOnCancellationAndCollectsEverything(t *testing.T) {
+	r := start(t, NewHandler(), ShutdownTimeout)
+	if got := rawExchange(t, r.addr, "GET /healthz HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"); !strings.HasPrefix(got, "HTTP/1.1 200") {
+		t.Fatalf("not serving: %q", got)
+	}
+	if err := r.stop(t); err != nil {
+		t.Fatalf("a cooperative shutdown must return nil, got %v", err)
+	}
+	if !r.ln.closed.Load() {
+		t.Error("the listener was not closed")
+	}
+	if n := r.ln.accepting.Load(); n != 0 {
+		t.Errorf("%d Accept calls still running: the serving goroutine was not collected", n)
+	}
+	if c, err := net.DialTimeout("tcp", r.addr, 2*time.Second); err == nil {
+		_ = c.Close()
+		t.Error("the address still accepts connections after shutdown")
+	}
+}
+
+func TestServeWithAnAlreadyCanceledContextStillReturnsCleanly(t *testing.T) {
+	ln := loopbackListener(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := Serve(ctx, NewServer(NewHandler()), ln, time.Second); err != nil {
+		t.Fatalf("Serve = %v", err)
+	}
+	if !ln.closed.Load() || ln.accepting.Load() != 0 {
+		t.Errorf("closed=%v accepting=%d", ln.closed.Load(), ln.accepting.Load())
+	}
+}
+
+// blockingHandler holds every request until released. Tests release it in cleanup.
+type blockingHandler struct {
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func newBlocking() *blockingHandler {
+	return &blockingHandler{entered: make(chan struct{}, 8), release: make(chan struct{})}
+}
+
+func (b *blockingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	b.entered <- struct{}{}
+	<-b.release
+	w.WriteHeader(200)
+}
+
+func (b *blockingHandler) free() { b.once.Do(func() { close(b.release) }) }
+
+func TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer(t *testing.T) {
+	bh := newBlocking()
+	t.Cleanup(bh.free) // a blocked test handler is always released
+	ln := loopbackListener(t)
+	r := startOn(t, ln, NewServer(bh), 150*time.Millisecond)
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		c := &http.Client{Timeout: 10 * time.Second}
+		resp, err := c.Get("http://" + r.addr + "/anything")
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	t.Cleanup(wg.Wait)
+	select {
+	case <-bh.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the request never reached the handler")
+	}
+	err := r.stop(t)
+	if err == nil || !strings.Contains(err.Error(), "graceful shutdown failed") {
+		t.Fatalf("Serve = %v; a shutdown that timed out must be an error", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the error does not wrap the shutdown deadline: %v", err)
+	}
+	if !ln.closed.Load() || ln.accepting.Load() != 0 {
+		t.Errorf("closed=%v accepting=%d", ln.closed.Load(), ln.accepting.Load())
+	}
+	if c, derr := net.DialTimeout("tcp", r.addr, 2*time.Second); derr == nil {
+		_ = c.Close()
+		t.Error("the address still accepts connections after a failed shutdown")
+	}
+}
+
+func TestAnUnexpectedServeErrorIsReturnedNotSwallowed(t *testing.T) {
+	ln := loopbackListener(t)
+	ln.acceptErr = errors.New("accept exploded")
+	r := startOn(t, ln, NewServer(NewHandler()), time.Second)
+	select {
+	case err := <-r.done:
+		r.done <- err
+		if err == nil || !strings.Contains(err.Error(), "accept exploded") {
+			t.Fatalf("Serve = %v; want the accept failure", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Serve did not return after a fatal accept error")
+	}
+	if !ln.closed.Load() || ln.accepting.Load() != 0 {
+		t.Errorf("closed=%v accepting=%d", ln.closed.Load(), ln.accepting.Load())
+	}
+}
+
+func TestAListenerThatCannotBeClosedStopsSuccess(t *testing.T) {
+	ln := loopbackListener(t)
+	ln.closeErr = errors.New("close refused")
+	r := startOn(t, ln, NewServer(NewHandler()), time.Second)
+	err := r.stop(t)
+	if err == nil || !strings.Contains(err.Error(), "close refused") {
+		t.Fatalf("Serve = %v; a cleanup failure must not be reported as success", err)
+	}
+}
+
+func TestAnIncompleteHeaderIsClosedByTheServerWithinTheProductionLimit(t *testing.T) {
+	r := start(t, NewHandler(), ShutdownTimeout)
+	c, err := net.DialTimeout("tcp", r.addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if _, err := io.WriteString(c, "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\nX-Slow: "); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	// The client deadline is longer than the 5 s server limit: if the read fails with a
+	// timeout, it was the CLIENT giving up, not the server closing, and the test fails.
+	_ = c.SetReadDeadline(time.Now().Add(9 * time.Second))
+	br := bufio.NewReader(c)
+	data, err := io.ReadAll(br)
+	elapsed := time.Since(start)
+	var ne net.Error
+	if errors.As(err, &ne) && ne.Timeout() {
+		t.Fatalf("the server never closed the connection (client deadline hit after %v)", elapsed)
+	}
+	if elapsed < 4*time.Second || elapsed > 8*time.Second {
+		t.Errorf("closed after %v; want about the 5 s ReadHeaderTimeout", elapsed)
+	}
+	if strings.Contains(string(data), "200 OK") || strings.Contains(string(data), "identity_unavailable") {
+		t.Errorf("an incomplete request produced an application answer: %q", data)
+	}
+}
