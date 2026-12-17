@@ -48,10 +48,10 @@ func (s *testSuite) startWebhookManager(t *testing.T) (stop func() error) {
 	return s.startWebhookManagerCfg(t, s.cfg)
 }
 
-func (s *testSuite) startWebhookManagerCfg(t *testing.T, cfg *rest.Config) (stop func() error) {
+func (s *testSuite) startWebhookManagerCfg(t *testing.T, cfg *rest.Config, beforeStop ...func()) (stop func() error) {
 	t.Helper()
 	opts := s.webhookManagerOptions(t)
-	stop = s.startManagerCfg(t, cfg, opts)
+	stop = s.startManagerCfg(t, cfg, opts, beforeStop...)
 	waitForStatus(t, opts.HealthAddr, "/readyz", http.StatusOK)
 	eventually(t, "the webhook server to accept TLS", func() bool {
 		c, err := tls.Dial("tcp", opts.WebhookAddr, &tls.Config{RootCAs: s.webhookPool(t), ServerName: s.webhook.host})
@@ -116,10 +116,10 @@ func (s *testSuite) activateBudgetWebhook(t *testing.T, c client.Client, tn *v1a
 
 // activateBudgetWebhookCfg is activateBudgetWebhook with the manager running over an explicit rest.Config (a
 // test may wrap its transport to observe or briefly hold the manager's writes).
-func (s *testSuite) activateBudgetWebhookCfg(t *testing.T, cfg *rest.Config, c client.Client, tn *v1alpha1.Tenant) (id string) {
+func (s *testSuite) activateBudgetWebhookCfg(t *testing.T, cfg *rest.Config, c client.Client, tn *v1alpha1.Tenant, beforeStop ...func()) (id string) {
 	t.Helper()
 	id = s.unique("wh")
-	s.startWebhookManagerCfg(t, cfg)
+	s.startWebhookManagerCfg(t, cfg, beforeStop...)
 	s.installBudgetWebhook(t, c, id)
 	s.waitForWebhookActive(t, tn.Name, id)
 	return id

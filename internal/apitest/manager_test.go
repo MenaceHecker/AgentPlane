@@ -32,7 +32,11 @@ func (s *testSuite) startManager(t *testing.T, opts manager.Options) (cancel fun
 
 // startManagerCfg is startManager for an explicit rest.Config, so a test can run several managers against
 // the same API server with different client transports (the election tests wrap each one with a probe).
-func (s *testSuite) startManagerCfg(t *testing.T, cfg *rest.Config, opts manager.Options) (cancel func() error) {
+//
+// beforeStop functions run inside the manager's own cleanup, immediately before it is cancelled, so a test that
+// holds one of the manager's requests (see orderingTap) releases it while the manager is still running, on every
+// path, including a test that fails after the manager started.
+func (s *testSuite) startManagerCfg(t *testing.T, cfg *rest.Config, opts manager.Options, beforeStop ...func()) (cancel func() error) {
 	t.Helper()
 	ctrl.SetLogger(logr.Discard())
 	ctx, stop := context.WithCancel(context.Background())
@@ -52,6 +56,9 @@ func (s *testSuite) startManagerCfg(t *testing.T, cfg *rest.Config, opts manager
 		}
 	}
 	t.Cleanup(func() {
+		for _, f := range beforeStop {
+			f()
+		}
 		if err := cancel(); err != nil {
 			t.Errorf("stopping the manager: %v", err)
 		}

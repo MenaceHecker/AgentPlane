@@ -1,18 +1,28 @@
 package apitest
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
+	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/metrics"
@@ -124,13 +134,14 @@ type namespaceProofEnv struct {
 // setupNamespaceProofEnv prepares the fixtures with the direct client and only then starts the manager over
 // tap's transport, with the manager's DELETE of the terminating Tenant's namespace held (see the test that
 // uses it for why). plain is the client for everything that is not direct fixture reconciliation.
-func (s *testSuite) setupNamespaceProofEnv(t *testing.T, direct, plain client.Client, tap *orderingTap) namespaceProofEnv {
+func (s *testSuite) setupNamespaceProofEnv(t *testing.T, direct, plain client.Client, tap *orderingTap, extraBeforeStop ...func()) namespaceProofEnv {
 	t.Helper()
 	fx := s.prepareNamespaceProofFixtures(t, direct)
 	env := namespaceProofEnv{fx: fx, existingTenants: tenantCount(t, plain), reconcileBaseline: tenantReconcileTotal(t)}
 	held, release := tap.holdNamespaceDelete(t, fx.terminating.Name)
 	env.releaseDelete = release
-	env.id = s.activateBudgetWebhookCfg(t, tap.wrap(s.cfg, "manager"), plain, fx.primary)
+	// release also runs inside the manager's own stop, before it is cancelled (see holdNamespaceDelete).
+	env.id = s.activateBudgetWebhookCfg(t, tap.wrap(s.cfg, "manager"), plain, fx.primary, append([]func(){release}, extraBeforeStop...)...)
 	select {
 	case <-held:
 	case <-time.After(30 * time.Second):
@@ -145,6 +156,10 @@ type tapRecord struct {
 	role, method, path string
 	start, end         time.Time
 	status             int
+	// object identifies WHICH object a create concerned ("path#name", from the API server's answer: the created
+	// object's metadata.name, or the name in a 409 AlreadyExists), so two creates are only the same create when
+	// they are for the same object. Empty when the answer carried no name.
+	object string
 }
 
 func (r tapRecord) write() bool { return r.method != http.MethodGet && r.method != http.MethodHead }
@@ -162,10 +177,33 @@ type orderingTap struct {
 	heldMu  sync.Mutex
 	heldSet map[string]bool
 	holds   []*deleteHold
+	// changed is closed and replaced whenever a record is added, so waiters block on an event, not a poll.
+	changed chan struct{}
+	// delays withholds the RECORDING of a role's completed namespace create for one named object (the request
+	// itself has already been answered), modelling a response that is observed late.
+	delays []*observationDelay
+}
+
+// observationDelay holds the recording of one role's completed create of one namespace until released.
+type observationDelay struct {
+	role, name string
+	release    chan struct{}
+	once       sync.Once
 }
 
 func newOrderingTap() *orderingTap {
-	return &orderingTap{heldCh: make(chan string, 64), heldSet: map[string]bool{}}
+	return &orderingTap{heldCh: make(chan string, 64), heldSet: map[string]bool{}, changed: make(chan struct{})}
+}
+
+// delayObservation withholds the role's recording of its completed create of the namespace "name" until the
+// returned release function is called (also registered with t.Cleanup).
+func (o *orderingTap) delayObservation(t *testing.T, role, name string) (release func()) {
+	t.Helper()
+	d := &observationDelay{role: role, name: name, release: make(chan struct{})}
+	o.delays = append(o.delays, d)
+	release = func() { d.once.Do(func() { close(d.release) }) }
+	t.Cleanup(release)
+	return release
 }
 
 // pairGate holds a create until a second role reaches the same path, then opens for good (one shot): later
@@ -211,11 +249,22 @@ func (g *pairGate) arrive(ctx context.Context, path, role string) error {
 // holdDelete makes the wrapped client's DELETE of one namespace wait until released (or its request ends).
 // It models a real manager that is still working through a Tenant's deletion, deterministically.
 type deleteHold struct {
-	path    string
-	held    chan struct{}
-	release chan struct{}
-	once    sync.Once
-	heldOne sync.Once
+	path     string
+	held     chan struct{}
+	release  chan struct{}
+	once     sync.Once
+	heldOne  sync.Once
+	released atomic.Bool
+}
+
+// holdReleased reports whether the hold on the DELETE of the namespace has been released.
+func (o *orderingTap) holdReleased(namespace string) bool {
+	for _, h := range o.holds {
+		if h.path == "/api/v1/namespaces/"+namespace {
+			return h.released.Load()
+		}
+	}
+	return false
 }
 
 func (o *orderingTap) wrap(cfg *rest.Config, role string) *rest.Config {
@@ -255,6 +304,17 @@ func (o *orderingTap) wrap(cfg *rest.Config, role string) *rest.Config {
 			rec.end = time.Now()
 			if resp != nil {
 				rec.status = resp.StatusCode
+				if req.Method == http.MethodPost && childCreatePath.MatchString(req.URL.Path) {
+					rec.object = createdObject(req.URL.Path, resp)
+				}
+			}
+			for _, d := range o.delays {
+				if d.role == role && rec.object == "/api/v1/namespaces#"+d.name {
+					select {
+					case <-d.release:
+					case <-req.Context().Done():
+					}
+				}
 			}
 			o.add(rec)
 			return resp, err
@@ -264,13 +324,18 @@ func (o *orderingTap) wrap(cfg *rest.Config, role string) *rest.Config {
 }
 
 // holdNamespaceDelete returns a channel closed once the wrapped client has reached the DELETE of the namespace
-// (the manager is then mid-deletion and the namespace is still active) and a release function. Release is also
-// registered with t.Cleanup, which runs before the manager's own stop registered after it.
+// (the manager is then mid-deletion and the namespace is still active) and a release function.
+//
+// Release is registered with t.Cleanup only as a LAST-RESORT fallback: t.Cleanup runs last-registered first, so
+// this one runs AFTER the manager's own stop. The ordering that matters is set by the caller passing release
+// to the manager as a beforeStop function, which runs inside the manager's cleanup and releases the held
+// request while the manager is still running. If both were missed, the held request still ends when the
+// manager's context is cancelled (the hold selects on the request context), so nothing can block shutdown.
 func (o *orderingTap) holdNamespaceDelete(t *testing.T, namespace string) (held <-chan struct{}, release func()) {
 	t.Helper()
 	h := &deleteHold{path: "/api/v1/namespaces/" + namespace, held: make(chan struct{}), release: make(chan struct{})}
 	o.holds = append(o.holds, h)
-	release = func() { h.once.Do(func() { close(h.release) }) }
+	release = func() { h.once.Do(func() { h.released.Store(true); close(h.release) }) }
 	t.Cleanup(release)
 	return h.held, release
 }
@@ -278,7 +343,94 @@ func (o *orderingTap) holdNamespaceDelete(t *testing.T, namespace string) (held 
 func (o *orderingTap) add(r tapRecord) {
 	o.mu.Lock()
 	o.recs = append(o.recs, r)
+	close(o.changed)
+	o.changed = make(chan struct{})
 	o.mu.Unlock()
+}
+
+// waitFor blocks until pred holds for the records so far, waking on each new record, and fails after the timeout.
+func (o *orderingTap) waitFor(timeout time.Duration, what string, pred func([]tapRecord) bool) error {
+	deadline := time.After(timeout)
+	for {
+		o.mu.Lock()
+		recs := append([]tapRecord(nil), o.recs...)
+		ch := o.changed
+		o.mu.Unlock()
+		if pred(recs) {
+			return nil
+		}
+		select {
+		case <-ch:
+		case <-deadline:
+			return fmt.Errorf("timed out after %v waiting for %s", timeout, what)
+		}
+	}
+}
+
+// createdObject names the object a create answered with: metadata.name of the created object (201) or
+// details.name of a 409 AlreadyExists, restoring the response body for the caller.
+func createdObject(path string, resp *http.Response) string {
+	if resp.Body == nil {
+		return ""
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(b))
+	if err != nil {
+		return ""
+	}
+	name := objectName(b)
+	if name == "" {
+		return ""
+	}
+	return path + "#" + name
+}
+
+// objectName reads the name out of an API answer in either encoding client-go may use: JSON, or protobuf for the
+// built-in types the Tenant controller creates. A created object yields its metadata.name, a 409 Status its
+// details.name.
+func objectName(b []byte) string {
+	var v struct {
+		Metadata struct {
+			Name string `json:"name"`
+		} `json:"metadata"`
+		Details struct {
+			Name string `json:"name"`
+		} `json:"details"`
+	}
+	if json.Unmarshal(b, &v) == nil {
+		if v.Metadata.Name != "" {
+			return v.Metadata.Name
+		}
+		if v.Details.Name != "" {
+			return v.Details.Name
+		}
+	}
+	obj, _, err := clientgoscheme.Codecs.UniversalDeserializer().Decode(b, nil, nil)
+	if err != nil {
+		return ""
+	}
+	if st, ok := obj.(*metav1.Status); ok {
+		if st.Details != nil {
+			return st.Details.Name
+		}
+		return ""
+	}
+	if m, err := meta.Accessor(obj); err == nil {
+		return m.GetName()
+	}
+	return ""
+}
+
+// bothCompleted reports whether each role has a completed (answered and recorded) create of the object.
+func bothCompleted(recs []tapRecord, object string) bool {
+	seen := map[string]bool{}
+	for _, r := range recs {
+		if r.method == http.MethodPost && r.object == object {
+			seen[r.role] = true
+		}
+	}
+	return seen["manager"] && seen["direct"]
 }
 
 func (o *orderingTap) records() []tapRecord {
@@ -334,22 +486,23 @@ func overlapViolations(recs []tapRecord) []string {
 			}
 		}
 	}
+	// Creates are compared per OBJECT, not per collection: two Tenants' namespaces share one POST path.
 	roles := map[string]map[string]bool{}
 	for _, r := range recs {
-		if r.method != http.MethodPost || !childCreatePath.MatchString(r.path) {
+		if r.method != http.MethodPost || !childCreatePath.MatchString(r.path) || r.object == "" {
 			continue
 		}
-		if roles[r.path] == nil {
-			roles[r.path] = map[string]bool{}
+		if roles[r.object] == nil {
+			roles[r.object] = map[string]bool{}
 		}
-		roles[r.path][r.role] = true
+		roles[r.object][r.role] = true
 		if r.status == http.StatusConflict {
-			v = append(v, fmt.Sprintf("%s POST %s was answered 409 AlreadyExists", r.role, r.path))
+			v = append(v, fmt.Sprintf("%s create of %s was answered 409 AlreadyExists", r.role, r.object))
 		}
 	}
-	for p, rs := range roles {
+	for obj, rs := range roles {
 		if len(rs) > 1 {
-			v = append(v, "both writers attempted to create "+p)
+			v = append(v, "both writers attempted to create "+obj)
 		}
 	}
 	return v
@@ -412,8 +565,11 @@ func TestFixturePreparationDoesNotOverlapWatchedReconciliation(t *testing.T) {
 		env := s.setupNamespaceProofEnv(t, direct, plain, tap)
 		fx := env.fx
 		env.releaseDelete() // this test does not need the held deletion; the manager's worker must be free to count every Tenant
-		// The manager's initial list enqueues every existing Tenant once; wait until that many reconciles were counted.
-		eventually(t, "the manager to reconcile the prepared Tenants", func() bool {
+		// The tenant controller counts every reconcile it completes, for every Tenant, and nothing identifies WHICH
+		// Tenant a count belongs to. So this proves controller activity (at least as many reconciles as Tenants
+		// existed when it started), not that each prepared Tenant was reconciled; the assertions below are about
+		// what the manager wrote while that activity was observed.
+		eventually(t, "the tenant controller to have completed as many reconciles as there were Tenants (aggregate activity)", func() bool {
 			return tenantReconcileTotal(t)-env.reconcileBaseline >= float64(env.existingTenants)
 		})
 
@@ -453,41 +609,75 @@ func TestFixturePreparationDoesNotOverlapWatchedReconciliation(t *testing.T) {
 
 	t.Run("old order: the same checker rejects a manager started before the manual reconciliation", func(t *testing.T) {
 		defer guard(t)
-		tap := newOrderingTap()
-		tap.gate = newPairGate(30 * time.Second)
-		name := s.unique("ord-old")
-		s.tenantFixture(t, plain, name) // created, not yet reconciled by anyone
-		opts := testManagerOptions(t)
-		s.startManagerCfg(t, tap.wrap(s.cfg, "manager"), opts)
-		tap.waitHeld(t, "manager") // the manager is mid-create for the new Tenant
-
-		direct := typedWith(t, tap.wrap(s.cfg, "direct"))
-		done := make(chan error, 1)
-		go func() {
-			_, err := reconcileOnce(t, &controller.TenantReconciler{Client: direct}, name)
-			done <- err
-		}()
-		select {
-		case err := <-done: // released together; the loser's AlreadyExists is what the checker reports
-			_ = err
-		case <-time.After(45 * time.Second):
-			t.Fatal("the direct reconciliation did not return")
-		}
-		v := overlapViolations(tap.records())
-		if len(v) == 0 {
-			t.Fatalf("the old order produced no violation; the control proves nothing. records: %v", tap.records())
-		}
-		var conflict bool
-		for _, r := range tap.records() {
-			if r.method == http.MethodPost && r.status == http.StatusConflict {
-				conflict = true
-			}
-		}
-		if !conflict {
-			t.Errorf("no create was answered 409 AlreadyExists; violations: %v", v)
-		}
-		t.Logf("old order violations (expected): %v", v)
+		s.runOldOrderControl(t, plain, typedWith, false)
 	})
+
+	t.Run("old order, with the manager's answer observed only after direct reconciliation finished", func(t *testing.T) {
+		defer guard(t)
+		s.runOldOrderControl(t, plain, typedWith, true)
+	})
+}
+
+// runOldOrderControl reproduces the forbidden order on purpose: a manager is started over a tenant that nothing
+// has reconciled, the manager is held at its first create of that Tenant's namespace, and the direct reconciler
+// is then run, so both writers create the same object and one is answered 409 AlreadyExists.
+//
+// The records are inspected only after BOTH writers' creates of that one object have been recorded: the
+// manager's answer is recorded when it returns through the transport, which can be later than the direct
+// reconciler finishing. With delayManager the manager's recording is withheld until after direct
+// reconciliation has returned, which an inspection taken right after the direct call would miss.
+func (s *testSuite) runOldOrderControl(t *testing.T, plain client.Client, typedWith func(*testing.T, *rest.Config) client.Client, delayManager bool) {
+	t.Helper()
+	tap := newOrderingTap()
+	tap.gate = newPairGate(30 * time.Second)
+	name := s.unique("ord-old")
+	intended := "/api/v1/namespaces#" + name // the one object the two writers compete for
+	var releaseObservation func()
+	var stopHooks []func()
+	if delayManager {
+		releaseObservation = tap.delayObservation(t, "manager", name)
+		stopHooks = append(stopHooks, releaseObservation)
+	}
+	s.tenantFixture(t, plain, name) // created, not yet reconciled by anyone
+	s.startManagerCfg(t, tap.wrap(s.cfg, "manager"), testManagerOptions(t), stopHooks...)
+	tap.waitHeld(t, "manager") // the manager is mid-create for the new Tenant
+
+	direct := typedWith(t, tap.wrap(s.cfg, "direct"))
+	done := make(chan error, 1)
+	go func() {
+		_, err := reconcileOnce(t, &controller.TenantReconciler{Client: direct}, name)
+		done <- err
+	}()
+	select {
+	case err := <-done: // released together; the loser's AlreadyExists is what the checker reports
+		_ = err
+	case <-time.After(45 * time.Second):
+		t.Fatal("the direct reconciliation did not return")
+	}
+	if delayManager {
+		if bothCompleted(tap.records(), intended) {
+			t.Fatal("setup: the manager's observation was supposed to be withheld until now")
+		}
+		releaseObservation()
+	}
+	if err := tap.waitFor(30*time.Second, "both writers' creates of "+intended+" to be recorded", func(recs []tapRecord) bool { return bothCompleted(recs, intended) }); err != nil {
+		t.Fatalf("%v; records: %v", err, tap.records())
+	}
+	recs := tap.records()
+	v := overlapViolations(recs)
+	if len(v) == 0 {
+		t.Fatalf("the old order produced no violation; the control proves nothing. records: %v", recs)
+	}
+	var conflict bool
+	for _, r := range recs {
+		if r.method == http.MethodPost && r.object == intended && r.status == http.StatusConflict {
+			conflict = true
+		}
+	}
+	if !conflict {
+		t.Errorf("neither create of %s was answered 409 AlreadyExists; violations: %v", intended, v)
+	}
+	t.Logf("old order violations (expected): %v", v)
 }
 
 func TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition(t *testing.T) {
@@ -554,4 +744,183 @@ func TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition(
 			t.Fatal("the precondition still held after every finalizer was released")
 		}
 	})
+}
+
+// ---- controls for the transport holds, the stop ordering and the object-identity checks -------------------
+
+func TestOverlapViolationsAreKeyedToObjectIdentityNotToTheCollection(t *testing.T) {
+	post := func(role, object string, status int) tapRecord {
+		return tapRecord{role: role, method: http.MethodPost, path: "/api/v1/namespaces", object: object, status: status}
+	}
+	// Two writers creating DIFFERENT Tenants' namespaces share one POST path and conflict with nothing.
+	if v := overlapViolations([]tapRecord{post("manager", "/api/v1/namespaces#a", 201), post("direct", "/api/v1/namespaces#b", 201)}); len(v) != 0 {
+		t.Errorf("creates of different objects were reported as a collision: %v", v)
+	}
+	// The same object created by both writers is the forbidden overlap.
+	if v := overlapViolations([]tapRecord{post("manager", "/api/v1/namespaces#a", 201), post("direct", "/api/v1/namespaces#a", 409)}); len(v) < 2 {
+		t.Errorf("a duplicate create of one object was not reported: %v", v)
+	}
+	// A 409 is reported even when only one role appears.
+	if v := overlapViolations([]tapRecord{post("direct", "/api/v1/namespaces#a", 409)}); len(v) == 0 {
+		t.Error("a 409 AlreadyExists was not reported")
+	}
+	// A create whose answer named no object cannot be attributed and is never counted as a duplicate.
+	if v := overlapViolations([]tapRecord{post("manager", "", 201), post("direct", "", 201)}); len(v) != 0 {
+		t.Errorf("anonymous creates were treated as the same object: %v", v)
+	}
+}
+
+func TestBothCompletedNeedsEachRolesRecordedCreateOfTheSameObject(t *testing.T) {
+	r := func(role, object string) tapRecord {
+		return tapRecord{role: role, method: http.MethodPost, object: object}
+	}
+	const o = "/api/v1/namespaces#x"
+	if bothCompleted([]tapRecord{r("direct", o)}, o) || bothCompleted([]tapRecord{r("manager", o)}, o) {
+		t.Error("one role's record satisfied the barrier")
+	}
+	if bothCompleted([]tapRecord{r("direct", o), r("manager", "/api/v1/namespaces#y")}, o) {
+		t.Error("a create of another object satisfied the barrier")
+	}
+	if !bothCompleted([]tapRecord{r("direct", o), r("manager", o)}, o) {
+		t.Error("both roles' records did not satisfy the barrier")
+	}
+}
+
+func TestWaitForBlocksUntilTheRecordIsAddedAndFailsAtTheDeadline(t *testing.T) {
+	tap := newOrderingTap()
+	done := make(chan error, 1)
+	go func() {
+		done <- tap.waitFor(30*time.Second, "a manager record", func(recs []tapRecord) bool { return len(recs) > 0 })
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("waitFor returned %v before any record existed", err)
+	default:
+	}
+	tap.add(tapRecord{role: "manager"})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("waitFor = %v after the record was added", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("waitFor did not wake on the new record")
+	}
+	if err := newOrderingTap().waitFor(50*time.Millisecond, "nothing", func([]tapRecord) bool { return false }); err == nil {
+		t.Error("waitFor did not fail at its deadline")
+	}
+}
+
+// A held DELETE is released by its release function and, as a fallback, by the request's own context, so a
+// manager that is stopping can never be blocked by a hold that nobody released.
+func TestNamespaceDeleteHoldIsReleasedByReleaseAndByCancellation(t *testing.T) {
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) }))
+	defer api.Close()
+	tap := newOrderingTap()
+	held, release := tap.holdNamespaceDelete(t, "team-x")
+	hc, err := rest.HTTPClientFor(tap.wrap(&rest.Config{Host: api.URL}, "manager"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	del := func(ctx context.Context) error {
+		req, rerr := http.NewRequestWithContext(ctx, http.MethodDelete, api.URL+"/api/v1/namespaces/team-x", nil)
+		if rerr != nil {
+			return rerr
+		}
+		resp, derr := hc.Do(req)
+		if derr == nil {
+			_ = resp.Body.Close()
+		}
+		return derr
+	}
+
+	// 1. Cancellation fallback: nobody releases, the request's context ends it.
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan error, 1)
+	go func() { errc <- del(ctx) }()
+	select {
+	case <-held:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the DELETE never reached the hold")
+	}
+	if tap.holdReleased("team-x") {
+		t.Fatal("the hold was released before anyone asked")
+	}
+	cancel()
+	select {
+	case err := <-errc:
+		if err == nil || !errors.Is(err, context.Canceled) {
+			t.Fatalf("the cancelled held DELETE returned %v, want context.Canceled", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("cancellation did not release the held DELETE")
+	}
+
+	// 2. Explicit release: later DELETEs pass straight through.
+	release()
+	if !tap.holdReleased("team-x") {
+		t.Fatal("release did not mark the hold released")
+	}
+	if err := del(context.Background()); err != nil {
+		t.Fatalf("a DELETE after release failed: %v", err)
+	}
+}
+
+// beforeStop functions run inside the manager's own stop, while the manager is still serving, and the stop
+// completes afterwards.
+func TestBeforeStopHooksRunWhileTheManagerIsStillServing(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	var order []string
+	var servingAtHook bool
+	t.Run("a manager with a beforeStop hook", func(t *testing.T) {
+		defer guard(t)
+		t.Cleanup(func() { order = append(order, "after the manager's stop") }) // registered first, so it runs last
+		opts := testManagerOptions(t)
+		s.startManagerCfg(t, s.cfg, opts, func() {
+			code, err := httpGetStatus(opts.HealthAddr, "/healthz")
+			servingAtHook = err == nil && code == http.StatusOK
+			order = append(order, "hook")
+		})
+		waitForStatus(t, opts.HealthAddr, "/readyz", http.StatusOK)
+	})
+	if len(order) != 2 || order[0] != "hook" || order[1] != "after the manager's stop" {
+		t.Fatalf("order = %v, want the hook first and the stop's completion after it", order)
+	}
+	if !servingAtHook {
+		t.Error("the manager was already down when the hook ran")
+	}
+}
+
+// setupNamespaceProofEnv passes the hold's release to the manager as a beforeStop function: at that moment the
+// hold must already be released and the manager's webhook must still be answering.
+func TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops(t *testing.T) {
+	defer guard(t)
+	s := need(t)
+	plain := s.typedClient(t)
+	var releasedAtStop, servingAtStop, ran bool
+	var terminating string
+	tap := newOrderingTap()
+	t.Run("setup", func(t *testing.T) {
+		defer guard(t)
+		env := s.setupNamespaceProofEnv(t, plain, plain, tap, func() {
+			ran = true
+			releasedAtStop = tap.holdReleased(terminating)
+			c, err := tls.Dial("tcp", net.JoinHostPort(s.webhook.host, strconv.Itoa(s.webhook.port)), &tls.Config{RootCAs: s.webhookPool(t), ServerName: s.webhook.host})
+			if err == nil {
+				_ = c.Close()
+			}
+			servingAtStop = err == nil
+		})
+		terminating = env.fx.terminating.Name
+	})
+	if !ran {
+		t.Fatal("the beforeStop hook never ran")
+	}
+	if !releasedAtStop {
+		t.Error("the DELETE hold was not yet released when the manager's stop began")
+	}
+	if !servingAtStop {
+		t.Error("the manager was no longer serving when its stop began")
+	}
 }
