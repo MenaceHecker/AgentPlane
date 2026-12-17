@@ -59,11 +59,20 @@ func Serve(ctx context.Context, srv *http.Server, ln net.Listener, shutdownTimeo
 	select {
 	case err := <-errc:
 		// The server stopped without being asked to: that is a failure, whatever the value.
-		closeErr := closeListener(ln)
+		// Serve returning does not close connections it already accepted, so close them
+		// here, keep the original error first and add every cleanup error to it. The
+		// serving goroutine has already finished (its result was just received).
 		if err == nil || errors.Is(err, http.ErrServerClosed) {
 			err = errors.New("server stopped unexpectedly")
 		}
-		return errors.Join(fmt.Errorf("serve: %w", err), closeErr)
+		errs := []error{fmt.Errorf("serve: %w", err)}
+		if cerr := srv.Close(); cerr != nil {
+			errs = append(errs, fmt.Errorf("closing established connections after a serve failure: %w", cerr))
+		}
+		if cerr := closeListener(ln); cerr != nil {
+			errs = append(errs, cerr)
+		}
+		return errors.Join(errs...)
 	case <-ctx.Done():
 	}
 

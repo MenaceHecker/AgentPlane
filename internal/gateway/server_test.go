@@ -25,6 +25,9 @@ type trackedListener struct {
 	acceptErr error // when set, Accept fails with it
 	closeErr  error // when set, Close returns it (after closing the real listener)
 	hold      chan struct{}
+	okAccepts int           // with failGate set: Accept calls beyond this block until the gate opens, then fail fatally
+	failGate  chan struct{} // closed by the test to make the next Accept fail
+	accepts   atomic.Int32
 }
 
 func (l *trackedListener) Accept() (net.Conn, error) {
@@ -32,6 +35,10 @@ func (l *trackedListener) Accept() (net.Conn, error) {
 	defer l.accepting.Add(-1)
 	if l.acceptErr != nil {
 		return nil, l.acceptErr
+	}
+	if l.failGate != nil && int(l.accepts.Add(1)) > l.okAccepts {
+		<-l.failGate
+		return nil, errors.New("fatal accept")
 	}
 	conn, err := l.Listener.Accept()
 	if l.hold != nil && err != nil { // keep the serving goroutine alive after the listener closed, until released
@@ -130,9 +137,10 @@ func TestProductionLimitsAreTheADR011Values(t *testing.T) {
 
 func TestServerErrorLogNeverCarriesRequestDerivedText(t *testing.T) {
 	var buf bytes.Buffer
+	oldOut, oldFlags := log.Writer(), log.Flags()
 	log.SetOutput(&buf)
-	t.Cleanup(func() { log.SetOutput(io.Discard) })
 	log.SetFlags(0)
+	t.Cleanup(func() { log.SetOutput(oldOut); log.SetFlags(oldFlags) })
 	srv := NewServer(NewHandler())
 	srv.ErrorLog.Printf("http: panic serving 127.0.0.1:1: %s", "Bearer canary-bearer-value-0123 /v1/chat/completions?token=canary-query-value-4567")
 	out := buf.String()
@@ -208,8 +216,8 @@ func TestServeReturnsOnlyAfterTheServingGoroutineHasFinished(t *testing.T) {
 	ln.hold = make(chan struct{})
 	var once sync.Once
 	release := func() { once.Do(func() { close(ln.hold) }) }
-	t.Cleanup(release)
 	r := startOn(t, ln, NewServer(NewHandler()), time.Second)
+	t.Cleanup(release) // registered after startOn, so it runs BEFORE startOn's bounded wait
 	// Serving has begun once the address answers.
 	if got := rawExchange(t, r.addr, "GET /healthz HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"); !strings.HasPrefix(got, "HTTP/1.1 200") {
 		t.Fatalf("not serving: %q", got)
@@ -248,28 +256,48 @@ func TestServeWithAnAlreadyCanceledContextStillReturnsCleanly(t *testing.T) {
 	}
 }
 
-// blockingHandler holds every request until released. Tests release it in cleanup.
+// blockingHandler holds every request until released. Tests release it in cleanup, and
+// every return is observable through exited so completion can be waited for explicitly.
 type blockingHandler struct {
 	entered chan struct{}
 	release chan struct{}
+	exited  chan struct{}
 	once    sync.Once
+	coop    bool // also return when the request context is canceled (a cooperative handler)
 }
 
 func newBlocking() *blockingHandler {
-	return &blockingHandler{entered: make(chan struct{}, 8), release: make(chan struct{})}
+	return &blockingHandler{entered: make(chan struct{}, 8), release: make(chan struct{}), exited: make(chan struct{}, 8)}
 }
 
 func (b *blockingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer func() { b.exited <- struct{}{} }()
 	b.entered <- struct{}{}
-	<-b.release
+	if b.coop {
+		select {
+		case <-b.release:
+		case <-r.Context().Done():
+			return
+		}
+	} else {
+		<-b.release
+	}
 	w.WriteHeader(200)
 }
 
 func (b *blockingHandler) free() { b.once.Do(func() { close(b.release) }) }
 
+func (b *blockingHandler) waitExited(t *testing.T) {
+	t.Helper()
+	select {
+	case <-b.exited:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the handler never returned")
+	}
+}
+
 func TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer(t *testing.T) {
 	bh := newBlocking()
-	t.Cleanup(bh.free) // a blocked test handler is always released
 	ln := loopbackListener(t)
 	r := startOn(t, ln, NewServer(bh), 150*time.Millisecond)
 
@@ -283,7 +311,10 @@ func TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer(t *testing.T)
 			_ = resp.Body.Close()
 		}
 	}()
+	// Cleanup runs last-registered first: release the handler, then join the client, then
+	// the server wait registered by startOn. A blocked handler never delays its own release.
 	t.Cleanup(wg.Wait)
+	t.Cleanup(bh.free)
 	select {
 	case <-bh.entered:
 	case <-time.After(10 * time.Second):
@@ -303,6 +334,9 @@ func TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer(t *testing.T)
 		_ = c.Close()
 		t.Error("the address still accepts connections after a failed shutdown")
 	}
+	// The handler ignores its context, so Close cannot stop it; it finishes only when released.
+	bh.free()
+	bh.waitExited(t)
 }
 
 func TestAnUnexpectedServeErrorIsReturnedNotSwallowed(t *testing.T) {
@@ -359,5 +393,135 @@ func TestAnIncompleteHeaderIsClosedByTheServerWithinTheProductionLimit(t *testin
 	}
 	if strings.Contains(string(data), "200 OK") || strings.Contains(string(data), "identity_unavailable") {
 		t.Errorf("an incomplete request produced an application answer: %q", data)
+	}
+}
+
+func readResponse(t *testing.T, br *bufio.Reader) *http.Response {
+	t.Helper()
+	resp, err := http.ReadResponse(br, nil)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	return resp
+}
+
+func drain(t *testing.T, resp *http.Response) string {
+	t.Helper()
+	b, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	return string(b)
+}
+
+func TestAFatalAcceptClosesAnEstablishedIdleConnection(t *testing.T) {
+	ln := loopbackListener(t)
+	ln.failGate = make(chan struct{})
+	ln.okAccepts = 1
+	var once sync.Once
+	fail := func() { once.Do(func() { close(ln.failGate) }) }
+	r := startOn(t, ln, NewServer(NewHandler()), time.Second)
+	t.Cleanup(fail)
+
+	c, err := net.DialTimeout("tcp", r.addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	br := bufio.NewReader(c)
+	if _, err := io.WriteString(c, "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if resp := readResponse(t, br); resp.StatusCode != 200 {
+		t.Fatalf("healthz = %d", resp.StatusCode)
+	} else {
+		drain(t, resp)
+	}
+	fail()
+	select {
+	case err := <-r.done:
+		r.done <- err
+		if err == nil || !strings.Contains(err.Error(), "fatal accept") {
+			t.Fatalf("Serve = %v; want the original accept failure", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Serve did not return after a fatal Accept")
+	}
+	// The established keep-alive connection must be closed, not left serving.
+	_, werr := io.WriteString(c, "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n")
+	if werr == nil {
+		if resp, rerr := http.ReadResponse(br, nil); rerr == nil {
+			t.Fatalf("the connection still served HTTP %d after Serve returned its fatal error", resp.StatusCode)
+		}
+	}
+	if !ln.closed.Load() || ln.accepting.Load() != 0 {
+		t.Errorf("closed=%v accepting=%d", ln.closed.Load(), ln.accepting.Load())
+	}
+}
+
+func TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes(t *testing.T) {
+	bh := newBlocking()
+	bh.coop = true
+	ln := loopbackListener(t)
+	ln.failGate = make(chan struct{})
+	ln.okAccepts = 1
+	var once sync.Once
+	fail := func() { once.Do(func() { close(ln.failGate) }) }
+	r := startOn(t, ln, NewServer(bh), time.Second)
+	t.Cleanup(fail)
+	t.Cleanup(bh.free)
+
+	c, err := net.DialTimeout("tcp", r.addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.WriteString(c, "GET /slow HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-bh.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the request never reached the handler")
+	}
+	fail() // the handler is in flight on an established connection
+	select {
+	case err := <-r.done:
+		r.done <- err
+		if err == nil || !strings.Contains(err.Error(), "fatal accept") {
+			t.Fatalf("Serve = %v; want the original accept failure", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Serve did not return after a fatal Accept")
+	}
+	// Closing the connection cancels the request context; a cooperative handler must observe
+	// that and return. The handler was never released, so only the cancellation can end it.
+	bh.waitExited(t)
+	if _, rerr := http.ReadResponse(bufio.NewReader(c), nil); rerr == nil {
+		t.Error("the in-flight request produced a response instead of a closed connection")
+	}
+}
+
+func TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors(t *testing.T) {
+	ln := loopbackListener(t)
+	ln.acceptErr = errors.New("accept exploded")
+	ln.closeErr = errors.New("close refused")
+	r := startOn(t, ln, NewServer(NewHandler()), time.Second)
+	select {
+	case err := <-r.done:
+		r.done <- err
+		if err == nil {
+			t.Fatal("Serve returned nil")
+		}
+		msg := err.Error()
+		first, second := strings.Index(msg, "accept exploded"), strings.Index(msg, "close refused")
+		if first < 0 || second < 0 || first > second {
+			t.Fatalf("Serve = %q; want the accept failure first and the listener failure included", msg)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Serve did not return")
 	}
 }
