@@ -1,0 +1,18 @@
+$ git diff --name-status c223682 HEAD
+A	agents/plans/P2-T1.md
+A	cmd/gateway/main.go
+A	cmd/gateway/main_test.go
+M	docs/PROGRESS.md
+A	docs/adr/ADR-011-gateway-bootstrap.md
+M	docs/adr/README.md
+M	docs/gateway/README.md
+M	docs/gateway/openapi.yaml
+M	docs/local-development.md
+A	internal/gateway/config.go
+A	internal/gateway/config_test.go
+A	internal/gateway/contract_test.go
+A	internal/gateway/handler.go
+A	internal/gateway/handler_test.go
+A	internal/gateway/server.go
+A	internal/gateway/server_test.go
+exit=0

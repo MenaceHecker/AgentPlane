@@ -1,0 +1,111 @@
+before sha256 cmd/gateway/main.go e43061a7269f7035524ddb64bcd0e3b7c6ed713c0ffe6460f8fcd54efee8a08d
+before sha256 internal/gateway/config.go ee5c387ebe7734dfb363527516cd85e81f7fad2d5a1d8c5fe229796d7838f862
+before sha256 internal/gateway/handler.go 55202707630afabb8fb863c1990d67cc887bf261c0b25f76de5d045b488550ca
+before sha256 internal/gateway/server.go f622d2542f4ddafd698e46e8c930c1a05dbb794c1093505bfc6cb442bac0a3f3
+== baseline exit=0 ['ok  \tgithub.com/MenaceHecker/AgentPlane/internal/gateway\t7.212s', 'ok  \tgithub.com/MenaceHecker/AgentPlane/cmd/gateway\t2.795s']
+DETECTED G01 application refusal replaced by a 200 | exit=1 restored=True
+      test: TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput
+      test: TestConcurrentRequestsGetDistinctServerGeneratedIDs
+      test: TestIdentityLikeInputCannotChangeTheOutcome
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestMalformedBodiesAreRefusedAtTheCredentialBoundaryNotAs400
+DETECTED G02 readyz returns 200 | exit=1 restored=True
+      test: TestHealthAndReadinessAreIndependentAndReadinessIsNeverTrue
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestRunMainServesThenExitsZeroOnCancellation
+DETECTED G03 client request id accepted and echoed | exit=1 restored=True
+      test: TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput
+      test: TestConcurrentRequestsGetDistinctServerGeneratedIDs
+      test: TestHeadHasNoBodyAndMatchesGetStatusAndLength
+      test: TestIdentityLikeInputCannotChangeTheOutcome
+      test: TestLoopbackServerAnswersOverTheWire
+DETECTED G04 duplicate Authorization refusal removed | exit=1 restored=True
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable
+      test: TestRealRefusalsValidateAgainstTheOperationSpecificSchemas
+DETECTED G05 bearer-shaped credential admitted | exit=1 restored=True
+      test: TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput
+      test: TestConcurrentRequestsGetDistinctServerGeneratedIDs
+      test: TestIdentityLikeInputCannotChangeTheOutcome
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestMalformedBodiesAreRefusedAtTheCredentialBoundaryNotAs400
+DETECTED G06 credential guard removed (everything is 503) | exit=1 restored=True
+      test: TestConcurrentRequestsGetDistinctServerGeneratedIDs
+      test: TestIdentityLikeInputCannotChangeTheOutcome
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestMalformedBodiesAreRefusedAtTheCredentialBoundaryNotAs400
+      test: TestNoCredentialIsUnauthenticatedOnBothOperations
+DETECTED G07 nonloopback bind allowed | exit=1 restored=True
+      test: TestBinaryRefusesNonLoopbackAndBadConfigurationWithExit2
+      test: TestParseFlagsRejectsEverythingUnsafeBeforeListening
+      test: TestRunMainRejectsConfigurationBeforeBindingWithExit2
+DETECTED G08 graceful shutdown error swallowed | exit=1 restored=True
+      test: TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer
+DETECTED G09 unexpected serve error swallowed | exit=1 restored=True
+      test: TestAnUnexpectedServeErrorIsReturnedNotSwallowed
+DETECTED G10 listener close failure swallowed | exit=1 restored=True
+      test: TestAListenerThatCannotBeClosedStopsSuccess
+UNDETECTED G11 serving goroutine not joined | exit=0 restored=True
+DETECTED G12 body read before identity | exit=1 restored=True
+      test: TestRefusalHappensBeforeTheBodyIsRead
+DETECTED G13 credential scheme made case-sensitive | exit=1 restored=True
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable
+      test: TestRealRefusalsValidateAgainstTheOperationSpecificSchemas
+DETECTED G14 comma-combined value allowed | exit=1 restored=True
+      test: TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable
+DETECTED G15 tab separator allowed | exit=1 restored=True
+      test: TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable
+DETECTED G16 HEAD writes a body on errors | exit=1 restored=True
+      test: TestHeadHasNoBodyAndMatchesGetStatusAndLength
+DETECTED G17 Allow header dropped | exit=1 restored=True
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestWrongMethodsReturn405WithTheRightAllowHeader
+DETECTED G18 encoded path alias accepted | exit=1 restored=True
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestPathsAreExactWithNoAliasesRedirectsOrDebugRoutes
+DETECTED G19 wrong application method served | exit=1 restored=True
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestWrongMethodsReturn405WithTheRightAllowHeader
+DETECTED G20 request id failure fabricates an id | exit=1 restored=True
+      test: TestRequestIDFailureFailsClosedWithoutAnyAdmission
+DETECTED G21 tool-name shape widened | exit=1 restored=True
+      test: TestPathsAreExactWithNoAliasesRedirectsOrDebugRoutes
+DETECTED G22 server limit ReadHeaderTimeout removed | exit=1 restored=True
+      test: TestAnIncompleteHeaderIsClosedByTheServerWithinTheProductionLimit
+      test: TestProductionLimitsAreTheADR011Values
+DETECTED G23 server error log passes request text through | exit=1 restored=True
+      test: TestServerErrorLogNeverCarriesRequestDerivedText
+DETECTED G24 config error exits 1 instead of 2 | exit=1 restored=True
+      test: TestBinaryRefusesNonLoopbackAndBadConfigurationWithExit2
+      test: TestRunMainRejectsConfigurationBeforeBindingWithExit2
+DETECTED G25 bind failure exits 0 | exit=1 restored=True
+      test: TestBinaryHelpAndOccupiedAddress
+      test: TestRunMainOccupiedAddressExits1WithoutAStartupLine
+DETECTED G26 serve failure exits 0 | exit=1 restored=True
+      test: TestRunMainExitsNonzeroWhenServingOrShutdownFails
+DETECTED G27 startup address not actual (prints the requested one) | exit=1 restored=True
+      test: TestBinaryExitsZeroOnSIGINTAndSIGTERM
+      test: TestBinaryExitsZeroOnSIGINTAndSIGTERM/interrupt
+      test: TestBinaryExitsZeroOnSIGINTAndSIGTERM/terminated
+      test: TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput
+      test: TestRunMainServesThenExitsZeroOnCancellation
+DETECTED G28 help exits 2 | exit=1 restored=True
+      test: TestBinaryHelpAndOccupiedAddress
+      test: TestRunMainHelpExitsZeroWithoutListening
+DETECTED G29 positional arguments accepted | exit=1 restored=True
+      test: TestBinaryRefusesNonLoopbackAndBadConfigurationWithExit2
+      test: TestParseFlagsRejectsEverythingUnsafeBeforeListening
+      test: TestRunMainRejectsConfigurationBeforeBindingWithExit2
+DETECTED G30 unauthenticated returns the wrong code | exit=1 restored=True
+      test: TestIdentityLikeInputCannotChangeTheOutcome
+      test: TestLoopbackServerAnswersOverTheWire
+      test: TestMalformedBodiesAreRefusedAtTheCredentialBoundaryNotAs400
+      test: TestNoCredentialIsUnauthenticatedOnBothOperations
+      test: TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable
+after sha256 cmd/gateway/main.go e43061a7269f7035524ddb64bcd0e3b7c6ed713c0ffe6460f8fcd54efee8a08d match=True
+after sha256 internal/gateway/config.go ee5c387ebe7734dfb363527516cd85e81f7fad2d5a1d8c5fe229796d7838f862 match=True
+after sha256 internal/gateway/handler.go 55202707630afabb8fb863c1990d67cc887bf261c0b25f76de5d045b488550ca match=True
+after sha256 internal/gateway/server.go f622d2542f4ddafd698e46e8c930c1a05dbb794c1093505bfc6cb442bac0a3f3 match=True
+== restored baseline exit=0
+mutations=30 undetected_or_skipped=1

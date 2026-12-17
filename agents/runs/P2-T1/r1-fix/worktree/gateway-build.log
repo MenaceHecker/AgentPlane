@@ -1,0 +1,2 @@
+$ go build -trimpath -o bin/gateway ./cmd/gateway
+exit=0

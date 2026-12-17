@@ -1,0 +1,2 @@
+$ git merge-base --is-ancestor c2236824b821a37b09df941c3443197fa756eaec HEAD
+exit=0

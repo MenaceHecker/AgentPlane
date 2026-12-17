@@ -1,0 +1,21 @@
+merge-base exit=0 wall_seconds=0.045
+gateway-race-tests exit=0 wall_seconds=8.220
+coverage-gateway exit=0 wall_seconds=7.757
+coverage-gateway-func exit=0 wall_seconds=0.128
+coverage-cmd exit=0 wall_seconds=2.978
+coverage-cmd-func exit=0 wall_seconds=0.317
+gateway-build exit=0 wall_seconds=0.534
+fmt-check exit=0 wall_seconds=0.326
+lint exit=0 wall_seconds=2.682
+test exit=0 wall_seconds=14.714
+contracts-check exit=0 wall_seconds=2.318
+build exit=0 wall_seconds=6.002
+go-mod-verify exit=0 wall_seconds=0.892
+secrets exit=0 wall_seconds=28.644
+secrets-history exit=0 wall_seconds=0.473
+secrets-selftest exit=0 wall_seconds=21.977
+gitleaks-history exit=0 wall_seconds=5.602
+git-diff-check exit=0 wall_seconds=0.044
+product-boundary exit=0 wall_seconds=0.045
+changed-files exit=0 wall_seconds=0.043
+DONE

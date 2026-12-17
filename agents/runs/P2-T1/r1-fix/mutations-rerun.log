@@ -1,0 +1,22 @@
+before sha256 internal/gateway/server.go 983dfcc8860976574d4b2a6cddeac6e859e90b8405179df50d766b829bbbadc3
+== baseline exit=0 ['ok  \tgithub.com/MenaceHecker/AgentPlane/internal/gateway\t7.256s', 'ok  \tgithub.com/MenaceHecker/AgentPlane/cmd/gateway\t2.769s']
+DETECTED G09 unexpected serve error dropped | exit=1 restored=True
+      test: TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes
+      test: TestAFatalAcceptClosesAnEstablishedIdleConnection
+      test: TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors
+      test: TestAnUnexpectedServeErrorIsReturnedNotSwallowed
+DETECTED G10 listener close failure swallowed (shutdown path) | exit=1 restored=True
+      test: TestAListenerThatCannotBeClosedStopsSuccess
+UNDETECTED G11 serving goroutine not joined | exit=0 restored=True
+DETECTED H31 established connections not closed after an unexpected serve return | exit=1 restored=True
+      test: TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes
+      test: TestAFatalAcceptClosesAnEstablishedIdleConnection
+DETECTED H32 net/http general OPTIONS handler re-enabled | exit=1 restored=True
+      test: TestOptionsStarOverARealConnectionIsAnUnknownTarget
+UNDETECTED H33 close error dropped from the unexpected-return path | exit=0 restored=True
+DETECTED H34 listener error dropped from the unexpected-return path | exit=1 restored=True
+      test: TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors
+UNDETECTED H35 unexpected-return error reported without the original first | exit=0 restored=True
+after sha256 internal/gateway/server.go 983dfcc8860976574d4b2a6cddeac6e859e90b8405179df50d766b829bbbadc3 match=True
+== restored baseline exit=0
+mutations=8 undetected_or_skipped=3

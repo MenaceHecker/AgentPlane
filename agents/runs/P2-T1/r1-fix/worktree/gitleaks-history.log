@@ -1,0 +1,5 @@
+$ gitleaks git --redact --no-banner --log-opts=--all .
+[90m10:00PM[0m [32mINF[0m [1m567 commits scanned.[0m
+[90m10:00PM[0m [32mINF[0m [1mscanned ~26358977 bytes (26.36 MB) in 5.54s[0m
+[90m10:00PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0

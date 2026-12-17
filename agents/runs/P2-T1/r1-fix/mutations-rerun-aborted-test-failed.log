@@ -1,0 +1,2 @@
+before sha256 internal/gateway/server.go 983dfcc8860976574d4b2a6cddeac6e859e90b8405179df50d766b829bbbadc3
+== baseline exit=1 ['FAIL', 'FAIL\tgithub.com/MenaceHecker/AgentPlane/internal/gateway\t6.215s', 'ok  \tgithub.com/MenaceHecker/AgentPlane/cmd/gateway\t2.736s', 'FAIL']

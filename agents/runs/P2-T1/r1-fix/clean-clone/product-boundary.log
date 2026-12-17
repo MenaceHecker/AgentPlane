@@ -1,0 +1,2 @@
+$ git diff c223682 -- api internal/controller internal/manager internal/webhook internal/apitest internal/contractcheck internal/kindshape cmd/manager cmd/mockmodel cmd/drift-delete cmd/kindshape cmd/netpol-cleanup cmd/netpol-probe mockmodel config deploy scripts Makefile go.mod go.sum .github/workflows
+exit=0
