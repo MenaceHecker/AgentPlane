@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: [P2-T1-F2 envtest reliability](../agents/plans/P2-T1-F2.md) is DRAFT on `phase-2/envtest-reliability`, based on main `bd9c1a2`. P2-T1-F1 was owner-authorized and normally merged via PR #38 at `bd9c1a2cde7a89005bffa321c3f1375cc4c9362d` after all ten workflow jobs and GitGuardian passed at final pushed head `e224e12` (run 50133325833). The next plan addresses distinct endpoint selection and webhook fixture reconciliation order without production changes. Owner implementation approval is pending; TokenReview and other Phase 2 work have not started. Historical failed CI and the deferred report-label correction remain recorded.
+Current work: [P2-T1-F2 envtest reliability](../agents/plans/P2-T1-F2.md) is IN_PROGRESS (owner approved the plan; implemented and verified locally, run report `agents/runs/P2-T1-F2.md`; hosted CI pending) on `phase-2/envtest-reliability`, based on main `bd9c1a2`. P2-T1-F1 was owner-authorized and normally merged via PR #38 at `bd9c1a2cde7a89005bffa321c3f1375cc4c9362d` after all ten workflow jobs and GitGuardian passed at final pushed head `e224e12` (run 50133325833). The next plan addresses distinct endpoint selection and webhook fixture reconciliation order without production changes. Owner implementation approval is pending; TokenReview and other Phase 2 work have not started. Historical failed CI and the deferred report-label correction remain recorded.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -30,7 +30,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T9-F1 | `phase-1/secret-scan-performance` | MERGED (owner-authorized; r2 APPROVE with deferred minors) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) (`c223682`) | 2026-12-15 |
 | P2-T1 | `phase-2/gateway-skeleton` | MERGED (owner-directed; image security gate failure remains recorded) | [PR #35](https://github.com/MenaceHecker/AgentPlane/pull/35) (`afa13d7`) | 2026-12-16 |
 | P2-T1-F1 | `phase-2/go-security-patch` | MERGED (owner-authorized; r1 APPROVE with deferred coverage-label minor) | [PR #38](https://github.com/MenaceHecker/AgentPlane/pull/38) (`bd9c1a2`) | 2026-12-17 |
-| P2-T1-F2 | `phase-2/envtest-reliability` | DRAFT | — | 2026-12-17 |
+| P2-T1-F2 | `phase-2/envtest-reliability` | IN_PROGRESS (implemented and locally verified; draft PR CI pending) | — | 2026-12-17 |
 
 ## Task evidence and notes
 

@@ -1,0 +1,11 @@
+--- a/internal/apitest/endpoint_selection_test.go
++++ b/internal/apitest/endpoint_selection_test.go
+@@ -79,7 +79,7 @@
+ 		}
+ 	}()
+ 	chosen := map[int]bool{}
+-	for attempt := 0; attempt < e.attempts && len(endpoints) < n; attempt++ {
++	for attempt := 0; len(endpoints) < n && attempt < 1000; attempt++ {
+ 		l, lerr := e.listen("tcp", "127.0.0.1:0")
+ 		if lerr != nil {
+ 			return nil, fmt.Errorf("acquiring a loopback endpoint (attempt %d, %d of %d selected): %w", attempt+1, len(endpoints), n, lerr)

@@ -1,0 +1,15 @@
+source HEAD 035dab62687854493b47a361d82c7224da298780
+before sha256 internal/apitest/endpoint_selection_test.go f93ded425a0748ea636c9932f69b7088ddd3108e4fd601cb1c1006675c67ebb7
+before sha256 internal/apitest/fixture_ordering_test.go a83285400de4ba27d491337c7cf3f774591f9e45cf812681bbbfe0d9ab70a3eb
+== baseline first exit=0
+DETECTED-BEHAVIOURALLY E1-webhook-port-exclusion-disabled | exit=1 built=True restored=True named_failures=['TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling']
+DETECTED-BEHAVIOURALLY E2-distinctness-and-reservation-disabled | exit=1 built=True restored=True named_failures=['TestEndpointSelectionNeverReturnsARepeatedCandidate']
+DETECTED-BEHAVIOURALLY E3-unbounded-style-attempt-limit-ignored | exit=1 built=True restored=True named_failures=['TestEndpointSelectionIsBoundedAndClosesWhatItOpened']
+DETECTED-BEHAVIOURALLY E4-listeners-not-closed | exit=1 built=True restored=True named_failures=['TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails', 'TestEndpointSelectionIgnoresAPortZeroCandidate', 'TestEndpointSelectionIsBoundedAndClosesWhatItOpened', 'TestEndpointSelectionNeverReturnsARepeatedCandidate']
+DETECTED-BEHAVIOURALLY F1-old-order-manager-started-before-fixtures-prepared | exit=1 built=True restored=True named_failures=['TestFixturePreparationDoesNotOverlapWatchedReconciliation', 'TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts']
+DETECTED-BEHAVIOURALLY F2-terminating-hold-check-removed | exit=1 built=True restored=True named_failures=['TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition', 'TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_only_the_hold,_while_the_Tenant_still_terminates,_fails_the_precondition']
+DETECTED-BEHAVIOURALLY F3-terminating-uid-check-removed | exit=1 built=True restored=True named_failures=['TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition', "TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/the_hold_keeps_the_Tenant_observable_after_the_controller's_own_finalizer_goes"]
+after sha256 internal/apitest/endpoint_selection_test.go f93ded425a0748ea636c9932f69b7088ddd3108e4fd601cb1c1006675c67ebb7 match=True
+after sha256 internal/apitest/fixture_ordering_test.go a83285400de4ba27d491337c7cf3f774591f9e45cf812681bbbfe0d9ab70a3eb match=True
+== baseline last exit=0
+unexpected_results=0

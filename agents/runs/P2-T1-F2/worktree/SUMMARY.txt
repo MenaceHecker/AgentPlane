@@ -1,0 +1,27 @@
+merge-base exit=0 wall_seconds=0.075
+go-version exit=0 wall_seconds=0.065
+source-boundary exit=0 wall_seconds=0.070
+changed-files exit=0 wall_seconds=0.069
+make-tools exit=0 wall_seconds=1.416
+check-generated exit=0 wall_seconds=1.561
+go-mod-verify exit=0 wall_seconds=1.280
+fmt-check exit=0 wall_seconds=0.332
+lint exit=0 wall_seconds=2.055
+test exit=0 wall_seconds=13.989
+contracts-check exit=0 wall_seconds=2.261
+build exit=0 wall_seconds=6.266
+gateway-build exit=0 wall_seconds=0.606
+endpoint-selection exit=0 wall_seconds=4.667
+envtest-1.35.0 exit=0 wall_seconds=208.920
+envtest-1.37.0 exit=0 wall_seconds=223.623
+controller-coverage exit=0 wall_seconds=220.502
+focused-1.35.0 exit=0 wall_seconds=26.569
+focused-1.37.0 exit=0 wall_seconds=24.757
+gateway-tests exit=0 wall_seconds=8.515
+secrets exit=0 wall_seconds=30.394
+secrets-history exit=0 wall_seconds=0.430
+secrets-selftest exit=0 wall_seconds=22.201
+gitleaks-history exit=0 wall_seconds=5.778
+git-diff-check exit=0 wall_seconds=0.060
+TALLY failing_commands=0
+DONE
