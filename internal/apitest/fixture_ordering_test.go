@@ -494,28 +494,64 @@ func TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition(
 	defer guard(t)
 	s := need(t)
 	c := s.typedClient(t)
-	dying := s.prepareTerminatingTenant(t, c)
+	patchFinalizers := func(t *testing.T, name string, finalizers []string) {
+		t.Helper()
+		body := `{"metadata":{"finalizers":null}}`
+		if finalizers != nil {
+			body = `{"metadata":{"finalizers":[` + quoteAll(finalizers) + `]}}`
+		}
+		if r := s.do(t, http.MethodPatch, tenantsPath+"/"+name, "application/merge-patch+json", "application/json", []byte(body)); r.Code != http.StatusOK {
+			t.Fatalf("patching finalizers: %d %s", r.Code, r.Body)
+		}
+	}
 
-	if err := terminatingTenantHeld(c, dying.Name, dying.UID); err != nil {
-		t.Fatalf("the prepared fixture is not held: %v", err)
-	}
-	// A wrong uid is not the same Tenant.
-	if err := terminatingTenantHeld(c, dying.Name, "00000000-0000-0000-0000-000000000000"); err == nil {
-		t.Error("the check accepted another uid")
-	}
-	// The controller finishing its cleanup (its own finalizer gone) must leave the Tenant Terminating.
-	patch := `{"metadata":{"finalizers":[` + quoteAll([]string{holdFinalizer}) + `]}}`
-	if r := s.do(t, http.MethodPatch, tenantsPath+"/"+dying.Name, "application/merge-patch+json", "application/json", []byte(patch)); r.Code != http.StatusOK {
-		t.Fatalf("simulating the controller's release: %d %s", r.Code, r.Body)
-	}
-	if err := terminatingTenantHeld(c, dying.Name, dying.UID); err != nil {
-		t.Fatalf("the hold did not keep the Tenant observable after the controller's finalizer went: %v", err)
-	}
-	// Releasing the hold early removes the Tenant: the precondition must then FAIL, not pass silently.
-	if r := s.do(t, http.MethodPatch, tenantsPath+"/"+dying.Name, "application/merge-patch+json", "application/json", []byte(`{"metadata":{"finalizers":null}}`)); r.Code != http.StatusOK {
-		t.Fatalf("releasing the hold: %d %s", r.Code, r.Body)
-	}
-	if err := terminatingTenantHeld(c, dying.Name, dying.UID); err == nil {
-		t.Fatal("the precondition still held after the hold was released")
-	}
+	t.Run("the hold keeps the Tenant observable after the controller's own finalizer goes", func(t *testing.T) {
+		defer guard(t)
+		dying := s.prepareTerminatingTenant(t, c)
+		if err := terminatingTenantHeld(c, dying.Name, dying.UID); err != nil {
+			t.Fatalf("the prepared fixture is not held: %v", err)
+		}
+		if err := terminatingTenantHeld(c, dying.Name, "00000000-0000-0000-0000-000000000000"); err == nil {
+			t.Error("the check accepted another uid")
+		}
+		patchFinalizers(t, dying.Name, []string{holdFinalizer}) // the controller finishing its cleanup
+		if err := terminatingTenantHeld(c, dying.Name, dying.UID); err != nil {
+			t.Fatalf("the hold did not keep the Tenant observable: %v", err)
+		}
+	})
+
+	t.Run("releasing only the hold, while the Tenant still terminates, fails the precondition", func(t *testing.T) {
+		defer guard(t)
+		dying := s.prepareTerminatingTenant(t, c)
+		var current v1alpha1.Tenant
+		if err := c.Get(context.Background(), types.NamespacedName{Name: dying.Name}, &current); err != nil {
+			t.Fatal(err)
+		}
+		var controllerOnly []string
+		for _, f := range current.Finalizers {
+			if f != holdFinalizer {
+				controllerOnly = append(controllerOnly, f)
+			}
+		}
+		if len(controllerOnly) == 0 {
+			t.Fatalf("setup: the controller's own finalizer is missing: %v", current.Finalizers)
+		}
+		patchFinalizers(t, dying.Name, controllerOnly) // the hold is released early; the controller's finalizer remains
+		var tn v1alpha1.Tenant
+		if err := c.Get(context.Background(), types.NamespacedName{Name: dying.Name}, &tn); err != nil || tn.DeletionTimestamp == nil {
+			t.Fatalf("setup: the Tenant should still be terminating after losing only the hold: %v %v", err, tn.DeletionTimestamp)
+		}
+		if err := terminatingTenantHeld(c, dying.Name, dying.UID); err == nil {
+			t.Fatal("the precondition passed although the hold was released")
+		}
+	})
+
+	t.Run("releasing every finalizer removes the Tenant and fails the precondition", func(t *testing.T) {
+		defer guard(t)
+		dying := s.prepareTerminatingTenant(t, c)
+		patchFinalizers(t, dying.Name, nil)
+		if err := terminatingTenantHeld(c, dying.Name, dying.UID); err == nil {
+			t.Fatal("the precondition still held after every finalizer was released")
+		}
+	})
 }
