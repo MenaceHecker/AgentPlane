@@ -508,9 +508,25 @@ func TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes(t *testing.T) {
 
 func TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors(t *testing.T) {
 	ln := loopbackListener(t)
-	ln.acceptErr = errors.New("accept exploded")
-	ln.closeErr = errors.New("close refused")
+	ln.failGate = make(chan struct{})
+	ln.okAccepts = 1
+	ln.closeErr = errors.New("listener close refused")
+	var once sync.Once
+	fail := func() { once.Do(func() { close(ln.failGate) }) }
 	r := startOn(t, ln, NewServer(NewHandler()), time.Second)
+	t.Cleanup(fail)
+	c, err := net.DialTimeout("tcp", r.addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	br := bufio.NewReader(c)
+	if _, err := io.WriteString(c, "GET /healthz HTTP/1.1\r\nHost: x\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	drain(t, readResponse(t, br)) // the connection is established and tracked by the server
+	fail()
 	select {
 	case err := <-r.done:
 		r.done <- err
@@ -518,9 +534,9 @@ func TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors(t *tes
 			t.Fatal("Serve returned nil")
 		}
 		msg := err.Error()
-		first, second := strings.Index(msg, "accept exploded"), strings.Index(msg, "close refused")
-		if first < 0 || second < 0 || first > second {
-			t.Fatalf("Serve = %q; want the accept failure first and the listener failure included", msg)
+		a, l := strings.Index(msg, "fatal accept"), strings.Index(msg, "listener close refused")
+		if a < 0 || l < 0 || a >= l {
+			t.Fatalf("Serve = %q; want the original accept failure first, then the listener error", msg)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Serve did not return")
