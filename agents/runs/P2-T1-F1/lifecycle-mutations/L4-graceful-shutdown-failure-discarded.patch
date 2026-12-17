@@ -1,0 +1,11 @@
+--- a/internal/gateway/server.go
++++ b/internal/gateway/server.go
+@@ -83,7 +83,7 @@
+ 	defer cancel()
+ 	var errs []error
+ 	if err := srv.Shutdown(sctx); err != nil {
+-		errs = append(errs, fmt.Errorf("graceful shutdown failed: %w", err))
++		_ = err
+ 		if cerr := srv.Close(); cerr != nil {
+ 			errs = append(errs, fmt.Errorf("closing the server after a failed shutdown: %w", cerr))
+ 		}

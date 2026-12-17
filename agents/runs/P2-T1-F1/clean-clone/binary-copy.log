@@ -1,0 +1,3 @@
+$ docker cp 95c61c8221eb9725c6aabbb8725e0b01f078699ded180941a5f996b7081fbdab:/mockmodel /private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/mockmodel-binary-clean-clone
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+exit=0

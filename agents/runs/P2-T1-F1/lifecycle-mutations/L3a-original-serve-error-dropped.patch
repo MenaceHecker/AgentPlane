@@ -1,0 +1,11 @@
+--- a/internal/gateway/server.go
++++ b/internal/gateway/server.go
+@@ -68,7 +68,7 @@
+ 		if err == nil || errors.Is(err, http.ErrServerClosed) {
+ 			err = errors.New("server stopped unexpectedly")
+ 		}
+-		errs := []error{fmt.Errorf("serve: %w", err)}
++		errs := []error{}
+ 		if cerr := srv.Close(); cerr != nil {
+ 			errs = append(errs, fmt.Errorf("closing established connections after a serve failure: %w", cerr))
+ 		}

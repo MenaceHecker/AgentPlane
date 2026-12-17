@@ -1,0 +1,6 @@
+$ make check-generated
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+generate: deepcopy code is current
+manifests: CRDs are current
+check-generated: OK (nothing changed, nothing committed or staged by this check)
+exit=0

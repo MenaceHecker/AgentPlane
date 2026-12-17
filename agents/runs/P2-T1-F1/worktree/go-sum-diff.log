@@ -1,0 +1,3 @@
+$ git diff --exit-code 4838e7d -- go.sum
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+exit=0

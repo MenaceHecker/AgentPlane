@@ -1,0 +1,6 @@
+--- FAIL: TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors (0.00s)
+    server_test.go:539: Serve = "closing the listener: listener close refused\nserve: fatal accept\nclosing the listener: listener close refused"; want the original accept failure first, then the listener error
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	5.957s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	2.943s
+FAIL

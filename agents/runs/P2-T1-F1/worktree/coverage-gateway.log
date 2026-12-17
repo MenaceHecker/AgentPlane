@@ -1,0 +1,4 @@
+$ go test -count=1 -race -coverprofile=coverage/p2-t1-f1-gateway.out ./internal/gateway
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	6.993s	coverage: 93.8% of statements
+exit=0

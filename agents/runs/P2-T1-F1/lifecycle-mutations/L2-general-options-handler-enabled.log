@@ -1,0 +1,6 @@
+--- FAIL: TestOptionsStarOverARealConnectionIsAnUnknownTarget (0.00s)
+    server_test.go:560: OPTIONS * = 200 ""; net/http's automatic handler must not answer it
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	5.988s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	3.451s
+FAIL

@@ -1,0 +1,11 @@
+--- a/internal/gateway/server.go
++++ b/internal/gateway/server.go
+@@ -41,7 +41,7 @@
+ 		MaxHeaderBytes:    MaxHeaderBytes,
+ 		// net/http would otherwise answer `OPTIONS *` itself with an empty 200, bypassing the
+ 		// handler's unknown-target 404 envelope, request ID and Cache-Control.
+-		DisableGeneralOptionsHandler: true,
++		DisableGeneralOptionsHandler: false,
+ 		ErrorLog:                     log.New(fixedLog{out: func(s string) { log.Print(s) }}, "", 0),
+ 	}
+ }

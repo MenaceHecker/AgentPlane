@@ -1,0 +1,19 @@
+HEAD=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+?? agents/runs/P2-T1-F1/
+/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/sdk/go/bin/go
+go version go1.27.5 darwin/arm64
+go1.27.5
+local
+darwin
+arm64
+/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/sdk/go
+Python 3.14.7
+8.30.1
+golangci-lint has version 2.15.0 built with go1.27.2 from 25c5369 on 2026-10-16T10:51:54Z
+Version: 0.76.2
+Docker version 29.9.3, build 5457199
+Darwin arm64
+ncpu=11
+eeada5f2339d0a4e793cdf41f74feeaa6d3c263355901b6fd3674288d7c153a8  go.mod
+53c8cec7e3b435a2a3bd650c31550502c291e9c0daad8f5f22c7555d072aaaa4  go.sum
+62966f7765e14336041d10926482481bacf64acc6a72f376f5726143a365fee4  mockmodel/Dockerfile

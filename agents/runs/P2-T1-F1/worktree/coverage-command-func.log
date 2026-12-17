@@ -1,0 +1,6 @@
+$ go tool cover -func=coverage/p2-t1-f1-command.out
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+github.com/MenaceHecker/AgentPlane/cmd/gateway/main.go:35:	main		0.0%
+github.com/MenaceHecker/AgentPlane/cmd/gateway/main.go:44:	runMain		100.0%
+total:								(statements)	82.6%
+exit=0

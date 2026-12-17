@@ -1,0 +1,7 @@
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	6.947s
+--- FAIL: TestRunMainExitsNonzeroWhenServingOrShutdownFails (0.00s)
+    main_test.go:229: serve failure: exit = 0, want 1 (stderr "gateway: serve: boom\n")
+    main_test.go:229: shutdown failure: exit = 0, want 1 (stderr "gateway: graceful shutdown failed: deadline\n")
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/cmd/gateway	1.710s
+FAIL

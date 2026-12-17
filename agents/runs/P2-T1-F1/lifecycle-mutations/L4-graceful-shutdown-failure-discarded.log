@@ -1,0 +1,6 @@
+--- FAIL: TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer (0.15s)
+    server_test.go:326: Serve = <nil>; a shutdown that timed out must be an error
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	5.972s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	2.924s
+FAIL

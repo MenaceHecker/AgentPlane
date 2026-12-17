@@ -1,0 +1,19 @@
+$ go tool cover -func=coverage/p2-t1-f1-gateway.out
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+github.com/MenaceHecker/AgentPlane/internal/gateway/config.go:31:	ParseFlags	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/config.go:51:	ValidateListen	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:45:	NewHandler	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:51:	newRequestID	75.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:62:	ServeHTTP	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:81:	probe		100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:99:	application	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:112:	notFound	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:119:	errorResponse	85.7%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:157:	bearerShaped	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/handler.go:190:	tokenChar	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/server.go:28:	Write		100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/server.go:34:	NewServer	100.0%
+github.com/MenaceHecker/AgentPlane/internal/gateway/server.go:58:	Serve		83.3%
+github.com/MenaceHecker/AgentPlane/internal/gateway/server.go:102:	closeListener	100.0%
+total:									(statements)	93.8%
+exit=0

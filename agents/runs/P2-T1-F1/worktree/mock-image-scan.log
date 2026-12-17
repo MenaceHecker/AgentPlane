@@ -1,0 +1,20 @@
+$ make mock-image-scan SCAN_EVIDENCE_DIR=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/scan-worktree
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+image-scan: scanning agentplane/mockmodel:p0 (docker image ID sha256:5d4e0e9d3bc07b2f23198beaa31bc6db649f40bc024ceeef116067d3264562f0) with Trivy 0.76.2
+image-scan: trivy: 2026-12-17T12:50:42-05:00	INFO	[vulndb] Need to update DB
+image-scan: trivy: 2026-12-17T12:50:42-05:00	INFO	[vulndb] Downloading vulnerability DB...
+image-scan: trivy: 2026-12-17T12:50:42-05:00	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
+image-scan: trivy: 2026-12-17T12:50:58-05:00	INFO	[vulndb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-db:2"
+image-scan: trivy: 2026-12-17T12:50:58-05:00	INFO	Detected OS	family="debian" version="13.8"
+image-scan: trivy: 2026-12-17T12:50:58-05:00	INFO	Number of language-specific files	num=1
+image-scan: Trivy 0.76.2, vulnerability database v2 updated 2026-12-17T13:12:33.173774472Z, downloaded 2026-12-17T17:50:58.441637Z
+image-scan: evidence directory: /private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/scan-worktree (trivy-report.json, trivy-version.json, scan.log)
+image-scan: scanner Trivy 0.76.2, image config digest sha256:413557b7d0aec37b23a07faf8e6c83d1f5e99d7da82c56eabaa145d704407db9, OS debian 13.8
+image-scan: targets analyzed: /private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/scan-worktree/image.tar (debian 13.8) (os-pkgs/debian); mockmodel (lang-pkgs/gobinary)
+image-scan: CRITICAL fixable 0, unfixed 0
+image-scan: HIGH     fixable 0, unfixed 0
+image-scan: MEDIUM   fixable 0, unfixed 0
+image-scan: LOW      fixable 0, unfixed 0
+image-scan: UNKNOWN  fixable 0, unfixed 0
+image-scan: GATE PASSED: no fixable HIGH or CRITICAL finding (all findings are listed above; none suppressed).
+exit=0

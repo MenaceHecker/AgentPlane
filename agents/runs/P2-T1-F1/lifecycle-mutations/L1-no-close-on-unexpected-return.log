@@ -1,0 +1,8 @@
+--- FAIL: TestAFatalAcceptClosesAnEstablishedIdleConnection (0.00s)
+    server_test.go:457: the connection still served HTTP 200 after Serve returned its fatal error
+--- FAIL: TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes (10.00s)
+    server_test.go:503: the handler never returned
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	16.229s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	2.721s
+FAIL
