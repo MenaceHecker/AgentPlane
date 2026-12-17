@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: [P2-T1-F1 Go security patch](../agents/plans/P2-T1-F1.md) is IN_PROGRESS (owner approved the plan; implemented and locally verified, run report `agents/runs/P2-T1-F1.md`; hosted CI pending) on `phase-2/go-security-patch`, based on main `4838e7d` after prompt cleanup PR #37. It proposes Go 1.27.5 plus a verified mock builder index and unchanged-gate image/compatibility validation before TokenReview. Owner implementation approval is pending. P2-T1 remains MERGED by owner direction at `afa13d7`; r2 and the failed image gate remain historical, and no successful replacement image scan is claimed. No product/toolchain/image change or live/cloud/provider work ran during planning.
+Current work: [P2-T1-F1 Go security patch](../agents/plans/P2-T1-F1.md) is READY_FOR_REVIEW (owner approved the plan; implemented and verified locally and in hosted CI at `7ab2e36`; run report `agents/runs/P2-T1-F1.md`; draft PR #38; Codex review pending) on `phase-2/go-security-patch`, based on main `4838e7d` after prompt cleanup PR #37. It proposes Go 1.27.5 plus a verified mock builder index and unchanged-gate image/compatibility validation before TokenReview. Owner implementation approval is pending. P2-T1 remains MERGED by owner direction at `afa13d7`; r2 and the failed image gate remain historical, and no successful replacement image scan is claimed. No product/toolchain/image change or live/cloud/provider work ran during planning.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -29,7 +29,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P1-T9 | `phase-1/exit-acceptance` | MERGED (owner-directed; r4 APPROVE; canceled secret CI remains historical) | [PR #33](https://github.com/MenaceHecker/AgentPlane/pull/33) (`f153b13`); [PR #32](https://github.com/MenaceHecker/AgentPlane/pull/32) (Stage A) | 2026-12-13 |
 | P1-T9-F1 | `phase-1/secret-scan-performance` | MERGED (owner-authorized; r2 APPROVE with deferred minors) | [PR #34](https://github.com/MenaceHecker/AgentPlane/pull/34) (`c223682`) | 2026-12-15 |
 | P2-T1 | `phase-2/gateway-skeleton` | MERGED (owner-directed; image security gate failure remains recorded) | [PR #35](https://github.com/MenaceHecker/AgentPlane/pull/35) (`afa13d7`) | 2026-12-16 |
-| P2-T1-F1 | `phase-2/go-security-patch` | IN_PROGRESS (implemented and locally verified; draft PR CI pending) | — | 2026-12-17 |
+| P2-T1-F1 | `phase-2/go-security-patch` | READY_FOR_REVIEW | [PR #38](https://github.com/MenaceHecker/AgentPlane/pull/38) (draft) | 2026-12-17 |
 
 ## Task evidence and notes
 
