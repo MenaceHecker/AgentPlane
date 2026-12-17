@@ -1,0 +1,17 @@
+$ go test -count=1 -race -v ./internal/apitest -run '^TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition$'
+cwd=/private/tmp/agentplane-p2-t1-f2 source=035dab62687854493b47a361d82c7224da298780 assets=/private/tmp/agentplane-p2-t1-f2/bin/envtest-assets/k8s/1.35.0-darwin-arm64 TMPDIR=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.MMcggZ version=1.35.0
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/the_hold_keeps_the_Tenant_observable_after_the_controller's_own_finalizer_goes
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_only_the_hold,_while_the_Tenant_still_terminates,_fails_the_precondition
+    fixture_ordering_test.go:540: the precondition passed although the hold was released
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_every_finalizer_removes_the_Tenant_and_fails_the_precondition
+--- FAIL: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition (2.16s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/the_hold_keeps_the_Tenant_observable_after_the_controller's_own_finalizer_goes (2.07s)
+    --- FAIL: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_only_the_hold,_while_the_Tenant_still_terminates,_fails_the_precondition (0.04s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_every_finalizer_removes_the_Tenant_and_fails_the_precondition (0.04s)
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/apitest	6.247s
+FAIL
+go test exit=1
+leftover processes naming the private TMPDIR: []
+private TMPDIR contents after run:        0 entries
