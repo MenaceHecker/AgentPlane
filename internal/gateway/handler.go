@@ -148,8 +148,11 @@ func (h *Handler) errorResponse(w http.ResponseWriter, r *http.Request, status i
 // "Bearer <credential>" field (ADR-011 decision 3). The scheme is
 // case-insensitive; one or more ASCII spaces separate it from a nonempty
 // credential of ASCII letters, digits and -._~+/ with optional trailing "=".
-// Anything else (missing, duplicate, comma-combined, other scheme, tabs,
-// surrounding or embedded whitespace, control characters) is false. This is
+// Anything else (missing, duplicate, comma-combined, other scheme, a tab
+// separator, whitespace or control characters in the value as given to this
+// function) is false. net/http has already trimmed surrounding SP/HTAB from a
+// wire field value before the handler runs (ADR-011 decision 3, clarified), so
+// only embedded whitespace is refused on the wire. This is
 // syntax only: the credential is never decoded, logged or compared.
 func bearerShaped(values []string) bool {
 	if len(values) != 1 {

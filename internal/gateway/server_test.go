@@ -552,3 +552,39 @@ func TestOptionsStarOverARealConnectionIsAnUnknownTarget(t *testing.T) {
 		t.Errorf("envelope %q (%v) does not match header %q", body, err, resp.Header.Get("X-Request-Id"))
 	}
 }
+
+// Go's HTTP/1 reader normalizes surrounding SP/HTAB of a field value BEFORE the handler runs
+// (ADR-011 decision 3, clarified). These cases cross a real connection so they test what the
+// handler actually receives, unlike values injected into a request.
+func TestAuthorizationOverTheWireSurroundingWhitespaceIsNormalizedEmbeddedIsRefused(t *testing.T) {
+	r := start(t, NewHandler(), ShutdownTimeout)
+	cases := []struct {
+		name, field string
+		want        int
+	}{
+		{"no whitespace", "Authorization: Bearer abc", 503},
+		{"trailing space", "Authorization: Bearer abc ", 503},
+		{"trailing tab", "Authorization: Bearer abc\t", 503},
+		{"leading tab after colon", "Authorization:\tBearer abc", 503},
+		{"extra leading spaces", "Authorization:    Bearer abc", 503},
+		{"surrounding tabs", "Authorization:\t\tBearer abc\t\t", 503},
+		{"several spaces as separator", "Authorization: Bearer    abc", 503},
+		{"tab as scheme separator", "Authorization: Bearer\tabc", 401},
+		{"space then tab separator", "Authorization: Bearer \tabc", 401},
+		{"embedded space in the credential", "Authorization: Bearer ab cd", 401},
+		{"embedded tab in the credential", "Authorization: Bearer ab\tcd", 401},
+		{"no separator", "Authorization: Bearerabc", 401},
+		{"empty value", "Authorization:", 401},
+		{"only whitespace", "Authorization:   \t", 401},
+	}
+	for _, c := range cases {
+		out := rawExchange(t, r.addr, "POST /v1/chat/completions HTTP/1.1\r\nHost: x\r\n"+c.field+"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+		want := "HTTP/1.1 " + map[int]string{401: "401 Unauthorized", 503: "503 Service Unavailable"}[c.want]
+		if !strings.HasPrefix(out, want) {
+			t.Errorf("%s: %q does not start with %q", c.name, out, want)
+		}
+		if strings.Contains(strings.ToLower(out), "200 ok") {
+			t.Errorf("%s: an application request was admitted: %q", c.name, out)
+		}
+	}
+}
