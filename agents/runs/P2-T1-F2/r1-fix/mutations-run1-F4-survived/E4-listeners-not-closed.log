@@ -1,0 +1,105 @@
+$ go test -count=1 -race -v ./internal/apitest -run '^(TestEndpointSelection.*|TestFixturePreparationDoesNotOverlapWatchedReconciliation|TestTerminatingTenantHold.*|TestBeforeStopHooks.*|TestNamespaceProofSetupReleases.*|TestNamespaceDeleteHold.*|TestOverlapViolations.*|TestBothCompleted.*|TestWaitFor.*|TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget|TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads)$'
+cwd=/private/tmp/agentplane-p2-t1-f2 source=d86a92ff4bdabbecec04f69f12c2a4f91e0aa894 assets=/private/tmp/agentplane-p2-t1-f2/bin/envtest-assets/k8s/1.35.0-darwin-arm64 TMPDIR=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.P6dVHh version=1.35.0
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget
+    agent_webhook_test.go:261: GET http://127.0.0.1:59623/readyz never returned 200 within 20s (last: error Get "http://127.0.0.1:59623/readyz": dial tcp 127.0.0.1:59623: connect: connection refused code 0)
+    manager_test.go:63: stopping the manager: creating the manager: error listening on 127.0.0.1:59623: listen tcp 127.0.0.1:59623: bind: address already in use
+--- FAIL: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget (22.15s)
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+    endpoint_selection_test.go:192: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:192: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+    endpoint_selection_test.go:205: listener 0 (port 127.0.0.1:40000) closed 0 times, want exactly once
+    endpoint_selection_test.go:205: listener 1 (port 127.0.0.1:40000) closed 0 times, want exactly once
+    endpoint_selection_test.go:205: listener 2 (port 127.0.0.1:40000) closed 0 times, want exactly once
+    endpoint_selection_test.go:205: listener 3 (port 127.0.0.1:40001) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes
+    endpoint_selection_test.go:220: candidate 0 closed 0 times, want exactly once after the selection finished
+    endpoint_selection_test.go:220: candidate 1 closed 0 times, want exactly once after the selection finished
+    endpoint_selection_test.go:220: candidate 2 closed 0 times, want exactly once after the selection finished
+    endpoint_selection_test.go:220: candidate 3 closed 0 times, want exactly once after the selection finished
+    endpoint_selection_test.go:220: candidate 4 closed 0 times, want exactly once after the selection finished
+--- FAIL: TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+    endpoint_selection_test.go:231: listener 0 (port 127.0.0.1:0) closed 0 times, want exactly once
+    endpoint_selection_test.go:231: listener 1 (port 127.0.0.1:40010) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+    endpoint_selection_test.go:247: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:247: listener 1 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:247: listener 2 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:247: listener 3 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:247: listener 4 (port 127.0.0.1:34411) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+    endpoint_selection_test.go:259: listener 0 (port 127.0.0.1:40020) closed 0 times, want exactly once
+    endpoint_selection_test.go:259: listener 1 (port 127.0.0.1:40021) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+    endpoint_selection_test.go:266: got [127.0.0.1:40030 127.0.0.1:40031 127.0.0.1:40032], <nil>; want the close error and no endpoints
+--- FAIL: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+    endpoint_selection_test.go:305: selected endpoint 127.0.0.1:59756 was not released: listen tcp 127.0.0.1:59756: bind: address already in use
+--- FAIL: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.00s)
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation
+    fixture_ordering_test.go:612: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-11/resourcequotas overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-11/limitranges overlapped the direct fixture reconciliation manager POST /apis/networking.k8s.io/v1/namespaces/ord-old-11/networkpolicies overlapped the direct fixture reconciliation direct create of /api/v1/namespaces#ord-old-11 was answered 409 AlreadyExists direct create of /api/v1/namespaces/ord-old-11/resourcequotas#agentplane-tenant-quota was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces#ord-old-11 both writers attempted to create /api/v1/namespaces/ord-old-11/resourcequotas#agentplane-tenant-quota]
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order,_with_the_manager's_answer_observed_only_after_direct_reconciliation_finished
+    fixture_ordering_test.go:617: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation direct create of /api/v1/namespaces#ord-old-12 was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces#ord-old-12]
+--- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation (2.91s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts (2.34s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation (0.28s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order,_with_the_manager's_answer_observed_only_after_direct_reconciliation_finished (0.27s)
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/the_hold_keeps_the_Tenant_observable_after_the_controller's_own_finalizer_goes
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_only_the_hold,_while_the_Tenant_still_terminates,_fails_the_precondition
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_every_finalizer_removes_the_Tenant_and_fails_the_precondition
+--- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition (0.13s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/the_hold_keeps_the_Tenant_observable_after_the_controller's_own_finalizer_goes (0.05s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_only_the_hold,_while_the_Tenant_still_terminates,_fails_the_precondition (0.04s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_every_finalizer_removes_the_Tenant_and_fails_the_precondition (0.03s)
+=== RUN   TestOverlapViolationsAreKeyedToObjectIdentityNotToTheCollection
+--- PASS: TestOverlapViolationsAreKeyedToObjectIdentityNotToTheCollection (0.00s)
+=== RUN   TestBothCompletedNeedsEachRolesRecordedCreateOfTheSameObject
+--- PASS: TestBothCompletedNeedsEachRolesRecordedCreateOfTheSameObject (0.00s)
+=== RUN   TestWaitForBlocksUntilTheRecordIsAddedAndFailsAtTheDeadline
+--- PASS: TestWaitForBlocksUntilTheRecordIsAddedAndFailsAtTheDeadline (0.05s)
+=== RUN   TestNamespaceDeleteHoldIsReleasedByReleaseAndByCancellation
+--- PASS: TestNamespaceDeleteHoldIsReleasedByReleaseAndByCancellation (0.00s)
+=== RUN   TestBeforeStopHooksRunWhileTheManagerIsStillServing
+=== RUN   TestBeforeStopHooksRunWhileTheManagerIsStillServing/a_manager_with_a_beforeStop_hook
+--- PASS: TestBeforeStopHooksRunWhileTheManagerIsStillServing (0.12s)
+    --- PASS: TestBeforeStopHooksRunWhileTheManagerIsStillServing/a_manager_with_a_beforeStop_hook (0.12s)
+=== RUN   TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops
+=== RUN   TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops/setup
+    fixture_ordering_test.go:906: GET http://127.0.0.1:59782/readyz never returned 200 within 20s (last: error Get "http://127.0.0.1:59782/readyz": context deadline exceeded (Client.Timeout exceeded while awaiting headers) code 0)
+    manager_test.go:63: stopping the manager: creating the manager: error listening on 127.0.0.1:59782: listen tcp 127.0.0.1:59782: bind: address already in use
+=== NAME  TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops
+    fixture_ordering_test.go:921: the DELETE hold was not yet released when the manager's stop began
+    fixture_ordering_test.go:924: the manager was no longer serving when its stop began
+--- FAIL: TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops (21.15s)
+    --- FAIL: TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops/setup (21.14s)
+=== RUN   TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads
+    manager_leader_election_test.go:1059: GET http://127.0.0.1:59808/readyz never returned 200 within 20s (last: error Get "http://127.0.0.1:59808/readyz": dial tcp 127.0.0.1:59808: connect: connection refused code 0)
+    manager_test.go:63: stopping the manager: creating the manager: error listening on 127.0.0.1:59808: listen tcp 127.0.0.1:59808: bind: address already in use
+--- FAIL: TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads (20.09s)
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/apitest	69.979s
+FAIL
+go test exit=1
+leftover processes naming the private TMPDIR: []
+private TMPDIR contents after run:        0 entries

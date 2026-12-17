@@ -1,0 +1,23 @@
+$ go test -count=1 -race ./internal/apitest -run ^TestEndpointSelection -v
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f2r source=ed1b38e4e6146cb80f03dc3221fd54aaee764334
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+--- PASS: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+--- PASS: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes
+--- PASS: TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+--- PASS: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+--- PASS: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+--- PASS: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+--- PASS: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+--- PASS: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.01s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	1.743s
+exit=0

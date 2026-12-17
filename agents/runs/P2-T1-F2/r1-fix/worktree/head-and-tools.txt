@@ -1,0 +1,19 @@
+HEAD=ed1b38e4e6146cb80f03dc3221fd54aaee764334
+?? agents/runs/P2-T1-F2/r1-fix/
+/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/sdk/go/bin/go
+go version go1.27.5 darwin/arm64
+go1.27.5
+local
+darwin
+arm64
+/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/sdk/go
+Python 3.14.7
+8.30.1
+golangci-lint has version 2.15.0 built with go1.27.2 from 25c5369 on 2026-10-16T10:51:54Z
+Darwin arm64
+ncpu=11
+fae35374afe2dc13c2bbcf4e2dbac416f51dca3d0e894d583a35599aaee21a1a  internal/apitest/endpoint_selection_test.go
+b7785957a98fe3e718b93038b024f09efae3a3ddcb48fac25c09e9d82fc47fe9  internal/apitest/fixture_ordering_test.go
+ebfc194965df72dcb230b7ac507c6adc27497f509772d88ed15a7940614b4fce  internal/apitest/agent_webhook_test.go
+cea3bff077c7fd440c5f1fc2422abc0a7fa6616a1dc8f1781c4971034bc21869  internal/apitest/manager_test.go
+8a636fb405f579a72b10f6e2842c3049be8344283d29e33f8a57f49bbb5fd425  internal/apitest/manager_leader_election_test.go

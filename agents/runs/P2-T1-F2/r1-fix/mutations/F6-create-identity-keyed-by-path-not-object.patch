@@ -1,0 +1,24 @@
+--- a/internal/apitest/fixture_ordering_test.go
++++ b/internal/apitest/fixture_ordering_test.go
+@@ -515,15 +515,15 @@
+ 	// Creates are compared per OBJECT, not per collection: two Tenants' namespaces share one POST path.
+ 	roles := map[string]map[string]bool{}
+ 	for _, r := range recs {
+-		if r.method != http.MethodPost || !childCreatePath.MatchString(r.path) || r.object == "" {
++		if r.method != http.MethodPost || !childCreatePath.MatchString(r.path) || r.path == "" {
+ 			continue
+ 		}
+-		if roles[r.object] == nil {
+-			roles[r.object] = map[string]bool{}
+-		}
+-		roles[r.object][r.role] = true
++		if roles[r.path] == nil {
++			roles[r.path] = map[string]bool{}
++		}
++		roles[r.path][r.role] = true
+ 		if r.status == http.StatusConflict {
+-			v = append(v, fmt.Sprintf("%s create of %s was answered 409 AlreadyExists", r.role, r.object))
++			v = append(v, fmt.Sprintf("%s create of %s was answered 409 AlreadyExists", r.role, r.path))
+ 		}
+ 	}
+ 	for obj, rs := range roles {

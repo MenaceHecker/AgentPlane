@@ -1,0 +1,73 @@
+$ go test -count=1 -race -v ./internal/apitest -run '^(TestEndpointSelection.*|TestFixturePreparationDoesNotOverlapWatchedReconciliation|TestTerminatingTenantHold.*|TestBeforeStopHooks.*|TestNamespaceProofSetupReleases.*|TestNamespaceDeleteHold.*|TestOverlapViolations.*|TestBothCompleted.*|TestWaitFor.*|TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget|TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads)$'
+cwd=/private/tmp/agentplane-p2-t1-f2 source=ed1b38e4e6146cb80f03dc3221fd54aaee764334 assets=/private/tmp/agentplane-p2-t1-f2/bin/envtest-assets/k8s/1.35.0-darwin-arm64 TMPDIR=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.zMiS9l version=1.35.0
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields
+--- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget (4.34s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace (0.00s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields (0.01s)
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+--- PASS: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+--- PASS: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes
+--- PASS: TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+--- PASS: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+--- PASS: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+--- PASS: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+--- PASS: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+--- PASS: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.01s)
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation
+    fixture_ordering_test.go:638: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-19/resourcequotas overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-19/limitranges overlapped the direct fixture reconciliation direct create of /api/v1/namespaces#ord-old-19 was answered 409 AlreadyExists direct create of /api/v1/namespaces/ord-old-19/resourcequotas#agentplane-tenant-quota was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces/ord-old-19/resourcequotas#agentplane-tenant-quota both writers attempted to create /api/v1/namespaces#ord-old-19]
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order,_with_the_manager's_answer_observed_only_after_direct_reconciliation_finished
+    fixture_ordering_test.go:643: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation manager create of /api/v1/namespaces#ord-old-20 was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces#ord-old-20]
+--- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation (2.15s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts (1.56s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation (0.28s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order,_with_the_manager's_answer_observed_only_after_direct_reconciliation_finished (0.30s)
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/the_hold_keeps_the_Tenant_observable_after_the_controller's_own_finalizer_goes
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_only_the_hold,_while_the_Tenant_still_terminates,_fails_the_precondition
+=== RUN   TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_every_finalizer_removes_the_Tenant_and_fails_the_precondition
+--- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition (0.14s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/the_hold_keeps_the_Tenant_observable_after_the_controller's_own_finalizer_goes (0.06s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_only_the_hold,_while_the_Tenant_still_terminates,_fails_the_precondition (0.04s)
+    --- PASS: TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition/releasing_every_finalizer_removes_the_Tenant_and_fails_the_precondition (0.03s)
+=== RUN   TestOverlapViolationsAreKeyedToObjectIdentityNotToTheCollection
+--- PASS: TestOverlapViolationsAreKeyedToObjectIdentityNotToTheCollection (0.00s)
+=== RUN   TestBothCompletedNeedsEachRolesRecordedCreateOfTheSameObject
+--- PASS: TestBothCompletedNeedsEachRolesRecordedCreateOfTheSameObject (0.00s)
+=== RUN   TestWaitForBlocksUntilTheRecordIsAddedAndFailsAtTheDeadline
+--- PASS: TestWaitForBlocksUntilTheRecordIsAddedAndFailsAtTheDeadline (0.05s)
+=== RUN   TestNamespaceDeleteHoldIsReleasedByReleaseAndByCancellation
+--- PASS: TestNamespaceDeleteHoldIsReleasedByReleaseAndByCancellation (0.00s)
+=== RUN   TestBeforeStopHooksRunWhileTheManagerIsStillServing
+=== RUN   TestBeforeStopHooksRunWhileTheManagerIsStillServing/a_manager_with_a_beforeStop_hook
+--- PASS: TestBeforeStopHooksRunWhileTheManagerIsStillServing (0.10s)
+    --- PASS: TestBeforeStopHooksRunWhileTheManagerIsStillServing/a_manager_with_a_beforeStop_hook (0.10s)
+=== RUN   TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops
+=== RUN   TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops/setup
+--- PASS: TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops (1.47s)
+    --- PASS: TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops/setup (1.46s)
+=== RUN   TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads
+--- PASS: TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads (1.47s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	13.970s
+go test exit=0
+leftover processes naming the private TMPDIR: []
+private TMPDIR contents after run:        0 entries

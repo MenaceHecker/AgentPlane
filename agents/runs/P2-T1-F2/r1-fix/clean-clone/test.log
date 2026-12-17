@@ -1,0 +1,19 @@
+$ make test
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f2r source=ed1b38e4e6146cb80f03dc3221fd54aaee764334
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	1.335s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	1.445s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	3.836s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	1.991s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	2.276s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	6.968s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	1.812s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	2.414s
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	1.936s
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	3.431s
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	3.524s
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	8.782s
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	2.122s
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	4.222s
+ok  	github.com/MenaceHecker/AgentPlane/internal/webhook	3.685s
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	7.398s
+exit=0

@@ -1,0 +1,7 @@
+$ gitleaks git --redact --no-banner --log-opts=--all .
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f2r source=ed1b38e4e6146cb80f03dc3221fd54aaee764334
+[90m5:38PM[0m [32mINF[0m [1mUnknown SCM platform. Use --platform to include links in findings.[0m [36mhost=[0m
+[90m5:38PM[0m [32mINF[0m [1m595 commits scanned.[0m
+[90m5:38PM[0m [32mINF[0m [1mscanned ~27885693 bytes (27.89 MB) in 4.9s[0m
+[90m5:38PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0
