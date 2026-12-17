@@ -1,0 +1,9 @@
+$ bash -c for c in CVE-2026-97044 CVE-2026-97047 CVE-2026-97048 CVE-2026-97049 CVE-2026-97050 CVE-2026-97053; do if grep -q "$c" /private/tmp/agentplane-p2-t1-f1/agents/runs/P2-T1-F1/clean-clone/trivy-report.json; then echo "$c PRESENT"; exit 1; else echo "$c absent"; fi; done
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+CVE-2026-97044 absent
+CVE-2026-97047 absent
+CVE-2026-97048 absent
+CVE-2026-97049 absent
+CVE-2026-97050 absent
+CVE-2026-97053 absent
+exit=0

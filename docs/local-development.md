@@ -13,7 +13,7 @@ below; other hosts are not claimed to work.
 | Docker | Docker Desktop 29.9.3, aarch64, cgroup v2, overlayfs storage driver; the Docker VM had 11 CPUs and about 8.3 GB of memory |
 | kind | v0.31.0 (Homebrew), default CNI |
 | kubectl | v1.36.0 client |
-| Go | 1.27.3 (measured in the earlier recorded runs; historical). `go.mod` now declares 1.27.4, which is not recorded here as a tested-host value until a recorded run supports it |
+| Go | 1.27.3 (measured in the earlier recorded runs; historical). `go.mod` now declares 1.27.5, which is not recorded here as a tested-host value until a recorded run supports it (the P2-T1-F1 run in `agents/runs/P2-T1-F1.md` used an official 1.27.5 SDK on darwin/arm64; see there) |
 | golangci-lint / gitleaks / pre-commit | 2.15.0 / 8.30.1 / 4.7.0 |
 | Trivy | 0.76.2 |
 | bash / python3 | 3.2.57 (macOS `/bin/bash`; the scripts avoid newer features) / 3.14 |
@@ -28,7 +28,7 @@ CI**, and creating one on Linux or on amd64 hardware has not been tested.
 | --- | --- | --- |
 | Git, GNU Make, curl, python3 | any recent; the sources state Python 3.8 or newer (standard library only), but 3.8 was **not tested**: only the versions in the table above were | OS package manager |
 | A POSIX host (macOS or Linux) | any recent | The smoke runner and the kind script are Python programs that start and collect their own child processes directly. They do not use `ps`, the shell job table, a PID file or a process-group signal ([ADR-007](adr/ADR-007-owned-process-supervision.md)), so there is no process-listing prerequisite |
-| Go | the `go` directive in `go.mod` (1.27.4; the fixed patch for GO-2026-6859 / CVE-2026-97054 in the 1.27 line). | https://go.dev/dl |
+| Go | the `go` directive in `go.mod` (1.27.5; it fixes the six standard-library advisories CVE-2026-97044, -97047, -97048, -97049, -97050 and -97053 that failed the image gate, and includes the earlier 1.27.4 fix for GO-2026-6859 / CVE-2026-97054). | https://go.dev/dl |
 | Docker (Desktop or Engine) | running daemon; cgroup v2 | https://docs.docker.com/get-docker |
 | kind | **v0.31.0 exactly** (the script refuses any other) | `brew install kind` or the release binary, see [`deploy/kind/README.md`](../deploy/kind/README.md) |
 | kubectl | within one minor version of Kubernetes 1.35 | `brew install kubectl` |
@@ -350,14 +350,16 @@ refused. The JSON report is kept in `$TMPDIR/agentplane-p0-t5-evidence` (overrid
 with `SCAN_EVIDENCE_DIR`). The recorded results of the last verified run are in
 [`agents/runs/P0-T5.md`](../agents/runs/P0-T5.md).
 
-**Base image pins.** The Dockerfile pins `golang:1.27.4-bookworm` and
+**Base image pins.** The Dockerfile pins `golang:1.27.5-bookworm` and
 `gcr.io/distroless/static-debian13:nonroot` by the digest of their multi-arch OCI
-index. The builder digest (`sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34`,
-amd64 and arm64 entries present) was resolved with
-`docker buildx imagetools inspect golang:1.27.4-bookworm` on 2026-11-27; the
-runtime digest is unchanged from its resolution on 2026-11-25. To update, resolve
-the new digest the same way, change the Dockerfile, rebuild, rescan and record
-the digests in the run report.
+index. The builder digest (`sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f`,
+`linux/amd64` and `linux/arm64` entries present among the platform entries) was resolved with
+`docker buildx imagetools inspect golang:1.27.5-bookworm` on 2026-12-17; the raw index is
+retained under `agents/runs/P2-T1-F1/`. The previous builder pin was `golang:1.27.4-bookworm`
+(`sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34`, resolved 2026-11-27);
+it is historical. The runtime digest is unchanged from its resolution on 2026-11-25. To update,
+resolve the new digest the same way (never reuse a digest with a different tag), change the
+Dockerfile, rebuild, rescan and record the digests in the run report.
 
 ## Troubleshooting
 

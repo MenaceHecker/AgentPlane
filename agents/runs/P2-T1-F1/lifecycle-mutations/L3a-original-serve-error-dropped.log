@@ -1,0 +1,12 @@
+--- FAIL: TestAnUnexpectedServeErrorIsReturnedNotSwallowed (0.00s)
+    server_test.go:351: Serve = <nil>; want the accept failure
+--- FAIL: TestAFatalAcceptClosesAnEstablishedIdleConnection (0.00s)
+    server_test.go:448: Serve = <nil>; want the original accept failure
+--- FAIL: TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes (0.00s)
+    server_test.go:496: Serve = <nil>; want the original accept failure
+--- FAIL: TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors (0.00s)
+    server_test.go:539: Serve = "closing the listener: listener close refused"; want the original accept failure first, then the listener error
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	6.212s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	2.635s
+FAIL

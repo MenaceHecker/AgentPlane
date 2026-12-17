@@ -1,0 +1,10 @@
+$ bash -c go version; go env GOVERSION GOTOOLCHAIN GOOS GOARCH GOROOT; command -v go
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+go version go1.27.5 darwin/arm64
+go1.27.5
+local
+darwin
+arm64
+/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/sdk/go
+/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/p2f1/sdk/go/bin/go
+exit=0

@@ -1,0 +1,98 @@
+--- FAIL: TestRealRefusalsValidateAgainstTheOperationSpecificSchemas (0.03s)
+    contract_test.go:119: /v1/chat/completions bearer shaped: status 200, want 503
+--- FAIL: TestTheSchemaChecksRejectWrongBodies (0.02s)
+    contract_test.go:146: not JSON: unexpected end of JSON input: ""
+--- FAIL: TestOnlyExactlyOneBearerShapedCredentialReachesIdentityUnavailable (0.00s)
+    handler_test.go:112: status = 200, want 503 ()
+--- FAIL: TestIdentityLikeInputCannotChangeTheOutcome (0.00s)
+    handler_test.go:141: status = 200, want 503 ()
+--- FAIL: TestRefusalHappensBeforeTheBodyIsRead (0.00s)
+    handler_test.go:177: /v1/chat/completions: status 200
+    handler_test.go:177: /v1/tools/search: status 200
+    handler_test.go:177: /v1/tools/a: status 200
+    handler_test.go:177: /v1/tools/web-search-2: status 200
+--- FAIL: TestMalformedBodiesAreRefusedAtTheCredentialBoundaryNotAs400 (0.00s)
+    handler_test.go:187: status = 200, want 503 ()
+--- FAIL: TestNoApplicationInputProducesASuccessOrStream (0.00s)
+    handler_test.go:198: /v1/chat/completions map[Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+    handler_test.go:198: /v1/chat/completions map[Accept:[text/event-stream] Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+    handler_test.go:198: /v1/tools/search map[Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+    handler_test.go:198: /v1/tools/search map[Accept:[text/event-stream] Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+    handler_test.go:198: /v1/tools/a map[Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+    handler_test.go:198: /v1/tools/a map[Accept:[text/event-stream] Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+    handler_test.go:198: /v1/tools/web-search-2 map[Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+    handler_test.go:198: /v1/tools/web-search-2 map[Accept:[text/event-stream] Authorization:[Bearer synthetic-credential.A1-b2_c3~d4+e5/f6==]]: status 200 is not a refusal
+--- FAIL: TestPathsAreExactWithNoAliasesRedirectsOrDebugRoutes (0.01s)
+    handler_test.go:326: status = 200, want 503 ()
+--- FAIL: TestRequestIDFailureFailsClosedWithoutAnyAdmission (0.00s)
+    handler_test.go:341: seam 0 /v1/chat/completions: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 0 /v1/tools/search: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 0 /v1/tools/a: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 0 /v1/tools/web-search-2: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 1 /v1/chat/completions: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 1 /v1/tools/search: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 1 /v1/tools/a: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 1 /v1/tools/web-search-2: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 2 /v1/chat/completions: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 2 /v1/tools/search: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 2 /v1/tools/a: 200 "" map[]; want a bare 500 with no id and no body
+    handler_test.go:341: seam 2 /v1/tools/web-search-2: 200 "" map[]; want a bare 500 with no id and no body
+--- FAIL: TestConcurrentRequestsGetDistinctServerGeneratedIDs (0.00s)
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:378: body: unexpected end of JSON input
+    handler_test.go:392: 16 distinct ids for 800 responses
+--- FAIL: TestLoopbackServerAnswersOverTheWire (0.00s)
+    server_test.go:174: lowercase field name and scheme: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:51 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503"
+    server_test.go:174: stream requested: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:51 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503"
+--- FAIL: TestAuthorizationOverTheWireSurroundingWhitespaceIsNormalizedEmbeddedIsRefused (0.01s)
+    server_test.go:600: no whitespace: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503 Service Unavailable"
+    server_test.go:603: no whitespace: an application request was admitted: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    server_test.go:600: trailing space: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503 Service Unavailable"
+    server_test.go:603: trailing space: an application request was admitted: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    server_test.go:600: trailing tab: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503 Service Unavailable"
+    server_test.go:603: trailing tab: an application request was admitted: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    server_test.go:600: leading tab after colon: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503 Service Unavailable"
+    server_test.go:603: leading tab after colon: an application request was admitted: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    server_test.go:600: extra leading spaces: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503 Service Unavailable"
+    server_test.go:603: extra leading spaces: an application request was admitted: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    server_test.go:600: surrounding tabs: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503 Service Unavailable"
+    server_test.go:603: surrounding tabs: an application request was admitted: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    server_test.go:600: several spaces as separator: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" does not start with "HTTP/1.1 503 Service Unavailable"
+    server_test.go:603: several spaces as separator: an application request was admitted: "HTTP/1.1 200 OK\r\nDate: Thu, 17 Dec 2026 18:17:56 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	6.248s
+--- FAIL: TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput (0.02s)
+    main_test.go:423: response = 200 ""
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/cmd/gateway	1.419s
+FAIL

@@ -1,0 +1,9 @@
+$ git diff --name-status 4838e7d HEAD
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+A	agents/plans/P2-T1-F1.md
+M	docs/PROGRESS.md
+M	docs/controller-development.md
+M	docs/local-development.md
+M	go.mod
+M	mockmodel/Dockerfile
+exit=0

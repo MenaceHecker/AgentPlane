@@ -1,0 +1,11 @@
+--- a/cmd/gateway/main.go
++++ b/cmd/gateway/main.go
+@@ -64,7 +64,7 @@
+ 	srv := gateway.NewServer(gateway.NewHandler())
+ 	if err := serve(ctx, srv, ln, gateway.ShutdownTimeout); err != nil {
+ 		_, _ = fmt.Fprintf(stderr, "gateway: %v\n", err)
+-		return exitRuntime
++		return exitOK
+ 	}
+ 	return exitOK
+ }

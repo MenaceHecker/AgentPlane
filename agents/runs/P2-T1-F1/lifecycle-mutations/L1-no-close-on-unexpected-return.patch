@@ -1,0 +1,11 @@
+--- a/internal/gateway/server.go
++++ b/internal/gateway/server.go
+@@ -69,7 +69,7 @@
+ 			err = errors.New("server stopped unexpectedly")
+ 		}
+ 		errs := []error{fmt.Errorf("serve: %w", err)}
+-		if cerr := srv.Close(); cerr != nil {
++		if cerr := error(nil); cerr != nil {
+ 			errs = append(errs, fmt.Errorf("closing established connections after a serve failure: %w", cerr))
+ 		}
+ 		if cerr := closeListener(ln); cerr != nil {

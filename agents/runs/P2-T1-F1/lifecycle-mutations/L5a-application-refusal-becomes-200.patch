@@ -1,0 +1,11 @@
+--- a/internal/gateway/handler.go
++++ b/internal/gateway/handler.go
+@@ -106,7 +106,7 @@
+ 		return
+ 	}
+ 	// A well-formed credential is syntax only. There is no validator, so nothing is admitted.
+-	h.errorResponse(w, r, http.StatusServiceUnavailable, "identity_unavailable", msgIdentity, "")
++	w.WriteHeader(http.StatusOK)
+ }
+ 
+ func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {

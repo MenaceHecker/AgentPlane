@@ -1,0 +1,4 @@
+url=https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz (redirects to dl.google.com)
+expected_sha256=fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0 (go.dev/dl/?mode=json&include=all)
+actual_sha256=fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0
+first attempt without -L saved a 76-byte redirect stub; its hash did not match, nothing was extracted

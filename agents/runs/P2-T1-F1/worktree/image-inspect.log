@@ -1,0 +1,4 @@
+$ docker image inspect --format id={{.Id}} arch={{.Os}}/{{.Architecture}} user={{.Config.User}} created={{.Created}} agentplane/mockmodel:p0
+cwd=/private/tmp/agentplane-p2-t1-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+id=sha256:5d4e0e9d3bc07b2f23198beaa31bc6db649f40bc024ceeef116067d3264562f0 arch=linux/arm64 user=65532:65532 created=2026-12-17T17:50:39.456437631Z
+exit=0

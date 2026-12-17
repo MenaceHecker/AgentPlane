@@ -1,0 +1,11 @@
+--- a/internal/gateway/server.go
++++ b/internal/gateway/server.go
+@@ -88,7 +88,7 @@
+ 			errs = append(errs, fmt.Errorf("closing the server after a failed shutdown: %w", cerr))
+ 		}
+ 	}
+-	if serr := <-errc; serr != nil && !errors.Is(serr, http.ErrServerClosed) {
++	if serr := error(nil); serr != nil {
+ 		errs = append(errs, fmt.Errorf("serve: %w", serr))
+ 	}
+ 	if cerr := closeListener(ln); cerr != nil {

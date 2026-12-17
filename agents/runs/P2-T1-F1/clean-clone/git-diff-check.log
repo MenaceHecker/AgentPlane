@@ -1,0 +1,3 @@
+$ git diff --check
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f1 source=bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+exit=0

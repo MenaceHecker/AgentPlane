@@ -1,0 +1,19 @@
+source HEAD bd33be62af22681ecb11611cd0dc2f3e0c41e0a9
+before sha256 cmd/gateway/main.go e43061a7269f7035524ddb64bcd0e3b7c6ed713c0ffe6460f8fcd54efee8a08d
+before sha256 internal/gateway/handler.go a49c6413b91cfc50b8aa5fe2edf3df1e94e47977bc5168b1515db31f3ff5781c
+before sha256 internal/gateway/server.go 983dfcc8860976574d4b2a6cddeac6e859e90b8405179df50d766b829bbbadc3
+== baseline first exit=0
+DETECTED-BEHAVIOURALLY L1-no-close-on-unexpected-return | exit=1 restored=True named_failures=['TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes', 'TestAFatalAcceptClosesAnEstablishedIdleConnection']
+DETECTED-BEHAVIOURALLY L2-general-options-handler-enabled | exit=1 restored=True named_failures=['TestOptionsStarOverARealConnectionIsAnUnknownTarget']
+DETECTED-BEHAVIOURALLY L3a-original-serve-error-dropped | exit=1 restored=True named_failures=['TestAFatalAcceptCancelsACooperativeHandlerAndItFinishes', 'TestAFatalAcceptClosesAnEstablishedIdleConnection', 'TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors', 'TestAnUnexpectedServeErrorIsReturnedNotSwallowed']
+DETECTED-BEHAVIOURALLY L3b-listener-error-before-original | exit=1 restored=True named_failures=['TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors']
+DETECTED-BEHAVIOURALLY L4-graceful-shutdown-failure-discarded | exit=1 restored=True named_failures=['TestAFailedGracefulShutdownIsNonzeroAndStillCollectsTheServer']
+DETECTED-BEHAVIOURALLY L5a-application-refusal-becomes-200 | exit=1 restored=True named_failures=['TestAuthorizationOverTheWireSurroundingWhitespaceIsNormalizedEmbeddedIsRefused', 'TestBinaryIgnoresTheEnvironmentAndNeverEchoesInput', 'TestConcurrentRequestsGetDistinctServerGeneratedIDs', 'TestIdentityLikeInputCannotChangeTheOutcome']
+DETECTED-BEHAVIOURALLY L5b-command-serve-error-exits-zero | exit=1 restored=True named_failures=['TestRunMainExitsNonzeroWhenServingOrShutdownFails']
+SURVIVED(documented) S1-close-error-ignored-(review-r2-H33-survivor-control) | exit=0 restored=True named_failures=[]
+SURVIVED(documented) S2-serving-goroutine-receive-removed-(review-r2-G11-survivor-control) | exit=0 restored=True named_failures=[]
+after sha256 cmd/gateway/main.go e43061a7269f7035524ddb64bcd0e3b7c6ed713c0ffe6460f8fcd54efee8a08d match=True
+after sha256 internal/gateway/handler.go a49c6413b91cfc50b8aa5fe2edf3df1e94e47977bc5168b1515db31f3ff5781c match=True
+after sha256 internal/gateway/server.go 983dfcc8860976574d4b2a6cddeac6e859e90b8405179df50d766b829bbbadc3 match=True
+== baseline last exit=0
+unexpected_results=0
