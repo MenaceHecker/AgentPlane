@@ -138,12 +138,21 @@ type scriptedPort struct {
 }
 
 // scripted returns a listenFunc that hands out the scripted candidates in order and records every listener.
-func scripted(script []scriptedPort) (listenFunc, *[]*fakeListener, *int) {
+// Each time a later candidate is acquired it checks that EVERY earlier candidate (chosen or skipped) is still
+// open: releasing a candidate before the whole selection finished would let the operating system offer the
+// same port again, which is what holding the listeners is for.
+func scripted(t *testing.T, script []scriptedPort) (listenFunc, *[]*fakeListener, *int) {
+	t.Helper()
 	var all []*fakeListener
 	calls := 0
 	fn := func(network, address string) (net.Listener, error) {
 		if network != "tcp" || address != "127.0.0.1:0" {
 			return nil, fmt.Errorf("unexpected listen %s %s", network, address)
+		}
+		for i, l := range all {
+			if l.closed != 0 {
+				t.Errorf("candidate %d (port %v) was closed before candidate %d was acquired: earlier candidates must stay open until the selection is complete", i, l.addr, calls)
+			}
 		}
 		i := calls
 		calls++
@@ -172,7 +181,7 @@ func requireAllClosedOnce(t *testing.T, ls []*fakeListener) {
 
 func TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling(t *testing.T) {
 	for _, excl := range []string{"127.0.0.1:34411", "localhost:34411", "[::1]:34411", "[::ffff:127.0.0.1]:34411"} {
-		listen, all, calls := scripted([]scriptedPort{{port: 34411}, {port: 50001}, {port: 50002}})
+		listen, all, calls := scripted(t, []scriptedPort{{port: 34411}, {port: 50001}, {port: 50002}})
 		got, err := endpointSelector{listen: listen, attempts: 8}.selectDistinct(2, excl)
 		if err != nil {
 			t.Fatalf("%s: %v", excl, err)
@@ -188,7 +197,7 @@ func TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling(t *testing.T) 
 }
 
 func TestEndpointSelectionNeverReturnsARepeatedCandidate(t *testing.T) {
-	listen, all, _ := scripted([]scriptedPort{{port: 40000}, {port: 40000}, {port: 40000}, {port: 40001}})
+	listen, all, _ := scripted(t, []scriptedPort{{port: 40000}, {port: 40000}, {port: 40000}, {port: 40001}})
 	got, err := endpointSelector{listen: listen, attempts: 8}.selectDistinct(2)
 	if err != nil {
 		t.Fatal(err)
@@ -199,8 +208,25 @@ func TestEndpointSelectionNeverReturnsARepeatedCandidate(t *testing.T) {
 	requireAllClosedOnce(t, *all)
 }
 
+func TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes(t *testing.T) {
+	// A mix of chosen, excluded and repeated candidates: all of them stay open until the end.
+	listen, all, calls := scripted(t, []scriptedPort{{port: 40100}, {port: 34411}, {port: 40100}, {port: 40101}, {port: 40102}})
+	got, err := endpointSelector{listen: listen, attempts: 8}.selectDistinct(3, "127.0.0.1:34411")
+	if err != nil || len(got) != 3 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	if *calls != 5 || len(*all) != 5 {
+		t.Fatalf("%d listens and %d listeners, want 5 each", *calls, len(*all))
+	}
+	for i, l := range *all {
+		if l.closed != 1 {
+			t.Errorf("candidate %d closed %d times, want exactly once after the selection finished", i, l.closed)
+		}
+	}
+}
+
 func TestEndpointSelectionIgnoresAPortZeroCandidate(t *testing.T) {
-	listen, all, _ := scripted([]scriptedPort{{port: 0}, {port: 40010}})
+	listen, all, _ := scripted(t, []scriptedPort{{port: 0}, {port: 40010}})
 	got, err := endpointSelector{listen: listen, attempts: 4}.selectDistinct(1)
 	if err != nil || len(got) != 1 || got[0] != "127.0.0.1:40010" {
 		t.Fatalf("got %v, %v", got, err)
@@ -213,7 +239,7 @@ func TestEndpointSelectionIsBoundedAndClosesWhatItOpened(t *testing.T) {
 	for i := range script {
 		script[i] = scriptedPort{port: 34411} // every candidate is the excluded port
 	}
-	listen, all, calls := scripted(script)
+	listen, all, calls := scripted(t, script)
 	_, err := endpointSelector{listen: listen, attempts: 5}.selectDistinct(2, "127.0.0.1:34411")
 	if err == nil || !strings.Contains(err.Error(), "within 5 attempts") {
 		t.Fatalf("err = %v, want exhaustion after the bounded attempts", err)
@@ -225,7 +251,7 @@ func TestEndpointSelectionIsBoundedAndClosesWhatItOpened(t *testing.T) {
 }
 
 func TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails(t *testing.T) {
-	listen, all, _ := scripted([]scriptedPort{{port: 40020}, {port: 40021}, {listenEr: errors.New("listen exploded")}})
+	listen, all, _ := scripted(t, []scriptedPort{{port: 40020}, {port: 40021}, {listenEr: errors.New("listen exploded")}})
 	got, err := endpointSelector{listen: listen, attempts: 8}.selectDistinct(3)
 	if err == nil || !strings.Contains(err.Error(), "listen exploded") || got != nil {
 		t.Fatalf("got %v, %v; want the acquisition error and no endpoints", got, err)
@@ -237,7 +263,7 @@ func TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails(t *testing
 }
 
 func TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest(t *testing.T) {
-	listen, all, _ := scripted([]scriptedPort{{port: 40030, closeErr: errors.New("close refused")}, {port: 40031}, {port: 40032}})
+	listen, all, _ := scripted(t, []scriptedPort{{port: 40030, closeErr: errors.New("close refused")}, {port: 40031}, {port: 40032}})
 	got, err := endpointSelector{listen: listen, attempts: 8}.selectDistinct(3)
 	if err == nil || !strings.Contains(err.Error(), "close refused") || got != nil {
 		t.Fatalf("got %v, %v; want the close error and no endpoints", got, err)
@@ -246,7 +272,7 @@ func TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest(t *testing.T
 }
 
 func TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest(t *testing.T) {
-	listen, _, calls := scripted([]scriptedPort{{port: 40040}})
+	listen, _, calls := scripted(t, []scriptedPort{{port: 40040}})
 	if _, err := (endpointSelector{listen: listen, attempts: 4}).selectDistinct(1, "no-port"); err == nil {
 		t.Error("an excluded endpoint without a port was accepted")
 	}
