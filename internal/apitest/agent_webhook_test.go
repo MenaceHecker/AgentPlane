@@ -13,6 +13,7 @@ import (
 
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/MenaceHecker/AgentPlane/api/v1alpha1"
@@ -44,8 +45,13 @@ func (s *testSuite) webhookManagerOptions(t *testing.T) manager.Options {
 // startWebhookManager runs a manager that serves the webhook and waits until it answers TLS.
 func (s *testSuite) startWebhookManager(t *testing.T) (stop func() error) {
 	t.Helper()
+	return s.startWebhookManagerCfg(t, s.cfg)
+}
+
+func (s *testSuite) startWebhookManagerCfg(t *testing.T, cfg *rest.Config) (stop func() error) {
+	t.Helper()
 	opts := s.webhookManagerOptions(t)
-	stop = s.startManager(t, opts)
+	stop = s.startManagerCfg(t, cfg, opts)
 	waitForStatus(t, opts.HealthAddr, "/readyz", http.StatusOK)
 	eventually(t, "the webhook server to accept TLS", func() bool {
 		c, err := tls.Dial("tcp", opts.WebhookAddr, &tls.Config{RootCAs: s.webhookPool(t), ServerName: s.webhook.host})
@@ -99,16 +105,32 @@ func (s *testSuite) waitForWebhookActive(t *testing.T, ns, id string) {
 	})
 }
 
+// activateBudgetWebhook starts the watched manager that serves the webhook, installs the configuration for a
+// fresh id and waits until the API server is calling it. Every Tenant fixture must already have been prepared
+// by direct reconciliation: from here on the manager's own Tenant controller reconciles every Tenant, and a
+// second writer on the same fixture races it (see fixture_ordering_test.go).
+func (s *testSuite) activateBudgetWebhook(t *testing.T, c client.Client, tn *v1alpha1.Tenant) (id string) {
+	t.Helper()
+	return s.activateBudgetWebhookCfg(t, s.cfg, c, tn)
+}
+
+// activateBudgetWebhookCfg is activateBudgetWebhook with the manager running over an explicit rest.Config (a
+// test may wrap its transport to observe or briefly hold the manager's writes).
+func (s *testSuite) activateBudgetWebhookCfg(t *testing.T, cfg *rest.Config, c client.Client, tn *v1alpha1.Tenant) (id string) {
+	t.Helper()
+	id = s.unique("wh")
+	s.startWebhookManagerCfg(t, cfg)
+	s.installBudgetWebhook(t, c, id)
+	s.waitForWebhookActive(t, tn.Name, id)
+	return id
+}
+
 // webhookEnv is a Tenant namespace (budget tokens 100000, requests 60 per minute, from validTenant) with the
 // webhook live for Agents carrying the returned id.
 func (s *testSuite) webhookEnv(t *testing.T, c client.Client) (tn *v1alpha1.Tenant, id string) {
 	t.Helper()
 	tn = s.tenantNS(t, c)
-	id = s.unique("wh")
-	s.startWebhookManager(t)
-	s.installBudgetWebhook(t, c, id)
-	s.waitForWebhookActive(t, tn.Name, id)
-	return tn, id
+	return tn, s.activateBudgetWebhook(t, c, tn)
 }
 
 func causeFields(t *testing.T, r response) []string {
@@ -228,7 +250,16 @@ func TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBud
 	defer guard(t)
 	s := need(t)
 	c := s.typedClient(t)
-	tn, id := s.webhookEnv(t, c)
+	// Every Tenant fixture is prepared by direct reconciliation BEFORE the watched manager starts, so the
+	// manager and the test are never two writers on the same fixture. The terminating Tenant carries a
+	// test-owned hold so its uid and deletionTimestamp stay observable while the real manager processes it.
+	// setupNamespaceProofEnv prepares every Tenant fixture by direct reconciliation BEFORE the watched manager
+	// starts, so the manager and the test are never two writers on the same fixture. The terminating Tenant
+	// carries a test-owned hold, and the manager's DELETE of its namespace is held at the transport: once that
+	// namespace is Terminating the API server's own lifecycle admission refuses the request before the webhook
+	// is consulted (a different 403), so the manager is kept observably mid-deletion with the namespace active.
+	env := s.setupNamespaceProofEnv(t, c, c, newOrderingTap())
+	fx, tn, id := env.fx, env.fx.primary, env.id
 
 	deny := func(t *testing.T, ns, reason string) {
 		t.Helper()
@@ -249,18 +280,14 @@ func TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBud
 	})
 	t.Run("a namespace carrying another uid", func(t *testing.T) {
 		defer guard(t)
-		other := s.tenantNS(t, c)
-		p := s.do(t, http.MethodPatch, "/api/v1/namespaces/"+other.Name, "application/merge-patch+json", "application/json", []byte(`{"metadata":{"labels":{"`+controller.LabelTenantUID+`":"22222222-2222-2222-2222-222222222222"}}}`))
-		if p.Code != http.StatusOK {
-			t.Fatalf("patching: %d %s", p.Code, p.Body)
-		}
-		deny(t, other.Name, controller.ReasonOwnershipConflict)
+		deny(t, fx.foreignUID.Name, controller.ReasonOwnershipConflict)
 	})
 	t.Run("a Tenant that is being deleted", func(t *testing.T) {
 		defer guard(t)
-		dying := s.tenantNS(t, c)
-		s.delete(t, tenantsPath+"/"+dying.Name) // its finalizer keeps it Terminating
-		deny(t, dying.Name, controller.ReasonTenantTerminating)
+		if err := terminatingTenantHeld(c, fx.terminating.Name, fx.terminating.UID); err != nil {
+			t.Fatalf("the terminating Tenant is not in the state this case needs: %v", err)
+		}
+		deny(t, fx.terminating.Name, controller.ReasonTenantTerminating)
 	})
 	// The request cannot name a Tenant: whatever the Agent says about itself, the namespace decides.
 	t.Run("an Agent that claims another Tenant in its own fields", func(t *testing.T) {
