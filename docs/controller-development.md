@@ -85,7 +85,7 @@ tasks. Labels and CRDs say nothing about tenant isolation.
 
 | Tool | Pin |
 | --- | --- |
-| Go | 1.27.4 (`go.mod`; `GOTOOLCHAIN=local` is forced by the scripts) |
+| Go | 1.27.5 (`go.mod`; `GOTOOLCHAIN=local` is forced by the scripts) |
 | controller-gen | controller-tools v0.23.0 |
 | setup-envtest | controller-runtime tools/setup-envtest at commit `18149e6fafab1fe3966fd13a65c1d4273558afef` (module v0.25.3) |
 | controller-runtime / Kubernetes Go modules | v0.25.3 / v0.37.0 |
