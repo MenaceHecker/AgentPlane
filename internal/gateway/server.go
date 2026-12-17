@@ -39,7 +39,10 @@ func NewServer(h http.Handler) *http.Server {
 		WriteTimeout:      WriteTimeout,
 		IdleTimeout:       IdleTimeout,
 		MaxHeaderBytes:    MaxHeaderBytes,
-		ErrorLog:          log.New(fixedLog{out: func(s string) { log.Print(s) }}, "", 0),
+		// net/http would otherwise answer `OPTIONS *` itself with an empty 200, bypassing the
+		// handler's unknown-target 404 envelope, request ID and Cache-Control.
+		DisableGeneralOptionsHandler: true,
+		ErrorLog:                     log.New(fixedLog{out: func(s string) { log.Print(s) }}, "", 0),
 	}
 }
 

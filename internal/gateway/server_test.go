@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -523,5 +524,31 @@ func TestAFatalAcceptErrorKeepsTheOriginalFirstAndAggregatesCleanupErrors(t *tes
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Serve did not return")
+	}
+}
+
+func TestOptionsStarOverARealConnectionIsAnUnknownTarget(t *testing.T) {
+	r := start(t, NewHandler(), ShutdownTimeout)
+	c, err := net.DialTimeout("tcp", r.addr, 5*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.WriteString(c, "OPTIONS * HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	resp := readResponse(t, bufio.NewReader(c))
+	body := drain(t, resp)
+	if resp.StatusCode != 404 {
+		t.Fatalf("OPTIONS * = %d %q; net/http's automatic handler must not answer it", resp.StatusCode, body)
+	}
+	if resp.Header.Get("Location") != "" || resp.Header.Get("Cache-Control") != "no-store" || resp.Header.Get("Content-Type") != "application/json" {
+		t.Errorf("headers = %v", resp.Header)
+	}
+	var e errBody
+	if err := json.Unmarshal([]byte(body), &e); err != nil || e.Error.Code != "invalid_request" || e.Error.RequestID == "" ||
+		e.Error.RequestID != resp.Header.Get("X-Request-Id") {
+		t.Errorf("envelope %q (%v) does not match header %q", body, err, resp.Header.Get("X-Request-Id"))
 	}
 }
