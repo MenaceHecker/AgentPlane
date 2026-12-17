@@ -182,6 +182,10 @@ type orderingTap struct {
 	// delays withholds the RECORDING of a role's completed namespace create for one named object (the request
 	// itself has already been answered), modelling a response that is observed late.
 	delays []*observationDelay
+	// managerAfterDirect, when set to a namespace name, makes the manager's create of that namespace wait until the
+	// direct reconciler's create of it has completed and been recorded. The manager then deterministically loses
+	// (409 AlreadyExists), so withholding ITS recording hides the only evidence of the collision.
+	managerAfterDirect string
 }
 
 // observationDelay holds the recording of one role's completed create of one namespace until released.
@@ -285,6 +289,21 @@ func (o *orderingTap) wrap(cfg *rest.Config, role string) *rest.Config {
 					o.add(rec)
 					return nil, err
 				}
+				if role == "manager" && o.managerAfterDirect != "" && req.URL.Path == "/api/v1/namespaces" {
+					want := "/api/v1/namespaces#" + o.managerAfterDirect
+					if err := o.waitForCtx(req.Context(), 30*time.Second, "the direct create of "+want+" to be recorded", func(recs []tapRecord) bool {
+						for _, r := range recs {
+							if r.role == "direct" && r.method == http.MethodPost && r.object == want {
+								return true
+							}
+						}
+						return false
+					}); err != nil {
+						rec.end = time.Now()
+						o.add(rec)
+						return nil, err
+					}
+				}
 			}
 			if req.Method == http.MethodDelete {
 				for _, h := range o.holds {
@@ -350,6 +369,11 @@ func (o *orderingTap) add(r tapRecord) {
 
 // waitFor blocks until pred holds for the records so far, waking on each new record, and fails after the timeout.
 func (o *orderingTap) waitFor(timeout time.Duration, what string, pred func([]tapRecord) bool) error {
+	return o.waitForCtx(context.Background(), timeout, what, pred)
+}
+
+// waitForCtx is waitFor that also gives up when ctx ends.
+func (o *orderingTap) waitForCtx(ctx context.Context, timeout time.Duration, what string, pred func([]tapRecord) bool) error {
 	deadline := time.After(timeout)
 	for {
 		o.mu.Lock()
@@ -361,6 +385,8 @@ func (o *orderingTap) waitFor(timeout time.Duration, what string, pred func([]ta
 		}
 		select {
 		case <-ch:
+		case <-ctx.Done():
+			return ctx.Err()
 		case <-deadline:
 			return fmt.Errorf("timed out after %v waiting for %s", timeout, what)
 		}
@@ -637,6 +663,7 @@ func (s *testSuite) runOldOrderControl(t *testing.T, plain client.Client, typedW
 	if delayManager {
 		releaseObservation = tap.delayObservation(t, "manager", name)
 		stopHooks = append(stopHooks, releaseObservation)
+		tap.managerAfterDirect = name // the manager deterministically loses the race, and its recording is withheld
 	}
 	s.tenantFixture(t, plain, name) // created, not yet reconciled by anyone
 	s.startManagerCfg(t, tap.wrap(s.cfg, "manager"), testManagerOptions(t), stopHooks...)
