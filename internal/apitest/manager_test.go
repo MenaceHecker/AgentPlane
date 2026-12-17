@@ -23,19 +23,6 @@ import (
 
 // Manager startup tests: they use only the rest.Config of the disposable envtest API server.
 
-func freeLoopbackAddr(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := l.Addr().String()
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return addr
-}
-
 // startManager runs manager.Run in a goroutine. Cancellation and the wait for Run to return are
 // registered before the manager starts, and a Run error after a clean cancel fails the test.
 func (s *testSuite) startManager(t *testing.T, opts manager.Options) (cancel func() error) {
@@ -77,7 +64,8 @@ func (s *testSuite) startManagerCfg(t *testing.T, cfg *rest.Config, opts manager
 // managers in one process (see manager.Options.SkipControllerNameValidation).
 func testManagerOptions(t *testing.T) manager.Options {
 	t.Helper()
-	return withSkip(manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)})
+	eps := selectLoopbackEndpoints(t, 2) // metrics and health together, distinct, never the webhook port
+	return withSkip(manager.Options{MetricsAddr: eps[0], HealthAddr: eps[1]})
 }
 
 // withSkip also turns leader election off: the many existing single-manager tests do not elect (the election
@@ -212,7 +200,7 @@ func TestManagerFailsWhenAnEndpointPortIsAlreadyInUse(t *testing.T) {
 	defer stop()
 	done := make(chan error, 1)
 	go func() {
-		done <- manager.Run(ctx, s.cfg, withSkip(manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: busy.Addr().String()}))
+		done <- manager.Run(ctx, s.cfg, withSkip(manager.Options{MetricsAddr: selectLoopbackEndpoints(t, 1, busy.Addr().String())[0], HealthAddr: busy.Addr().String()}))
 	}()
 	select {
 	case err := <-done:
@@ -227,15 +215,16 @@ func TestManagerFailsWhenAnEndpointPortIsAlreadyInUse(t *testing.T) {
 func TestManagerRefusesBadAddressesWithoutStarting(t *testing.T) {
 	defer guard(t)
 	s := need(t)
+	free := selectLoopbackEndpoints(t, 2)
 	for _, o := range []manager.Options{
-		{MetricsAddr: "0.0.0.0:8082", HealthAddr: freeLoopbackAddr(t), DisableLeaderElection: true},
-		{MetricsAddr: freeLoopbackAddr(t), HealthAddr: "not an address", DisableLeaderElection: true},
+		{MetricsAddr: "0.0.0.0:8082", HealthAddr: free[0], DisableLeaderElection: true},
+		{MetricsAddr: free[1], HealthAddr: "not an address", DisableLeaderElection: true},
 	} {
 		if err := manager.Run(context.Background(), s.cfg, o); err == nil {
 			t.Errorf("Run accepted %+v", o)
 		}
 	}
-	same := freeLoopbackAddr(t)
+	same := selectLoopbackEndpoints(t, 1)[0] // deliberately used twice: the identical-address refusal is the point
 	if err := manager.Run(context.Background(), s.cfg, manager.Options{MetricsAddr: same, HealthAddr: same, DisableLeaderElection: true}); err == nil {
 		t.Error("Run accepted identical metrics and health addresses")
 	}
@@ -272,7 +261,8 @@ func TestManagerKeepsControllerNameValidationUnlessAskedOtherwise(t *testing.T) 
 	defer guard(t)
 	s := need(t)
 	plain := func() manager.Options {
-		return manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t), DisableLeaderElection: true}
+		eps := selectLoopbackEndpoints(t, 2)
+		return manager.Options{MetricsAddr: eps[0], HealthAddr: eps[1], DisableLeaderElection: true}
 	}
 	_, _ = manager.New(s.cfg, plain())
 	if _, err := manager.New(s.cfg, plain()); err == nil {
@@ -302,11 +292,12 @@ func TestTheAgentWebhookIsRegisteredOnlyWhenAskedFor(t *testing.T) {
 		_, pattern := mux.Handler(req)
 		return pattern
 	}
-	off := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t)}
+	eps := selectLoopbackEndpoints(t, 5)
+	off := manager.Options{MetricsAddr: eps[0], HealthAddr: eps[1]}
 	if got := route(off); got != "" {
 		t.Errorf("by default %q is routed (pattern %q); no webhook may be registered", webhook.AgentPath, got)
 	}
-	on := manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t), WebhookAddr: freeLoopbackAddr(t), WebhookCertDir: t.TempDir()}
+	on := manager.Options{MetricsAddr: eps[2], HealthAddr: eps[3], WebhookAddr: eps[4], WebhookCertDir: t.TempDir()}
 	if got := route(on); got != webhook.AgentPath {
 		t.Errorf("with the webhook configured the route is %q, want %q", got, webhook.AgentPath)
 	}
