@@ -1,0 +1,3 @@
+$ git diff --check c65f352 HEAD
+cwd=/private/tmp/agentplane-f3-measure/final-clone source=8ae157af58ad791bbfb3cc023f0073d7b119374b
+exit=0
