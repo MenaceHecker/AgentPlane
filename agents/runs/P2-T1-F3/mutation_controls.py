@@ -1,44 +1,93 @@
-"""Mutation controls for test_profile.py: each mutant is applied to a COPY of profile.py in a temp
-directory; the real files are never edited. A mutant must make at least one named test fail.
-Run: python3 -B -I mutation_controls.py   (prints one line per mutant, exit 1 if any survives)"""
+"""Mutation controls for test_profile.py: each mutant is applied to a COPY of profile.py or scaling.py
+in a temp directory; the real files are never edited. A mutant must make at least one named test fail.
+Run: python3 -B -I mutation_controls.py [name-substring ...]
+(prints one line per mutant, exit 1 if any survives; with arguments only matching mutants run)
+
+The first eleven mutants are the originals from commit 8ae157a; their search patterns were updated
+only where the code they target moved (the mutated behaviour is the same). The rest cover the review
+r1 paths: spawn boundary, signals, verified collection, cleanup, inventory validation, scaling verdicts."""
 import hashlib, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PF, SF = "profile.py", "scaling.py"
+COUNT_OLD = 'if len(paths) != expected:\n        raise InventoryError("inventory has %d paths but git ls-files -z lists %d" % (len(paths), expected))\n    if len(set(paths)) != len(paths) or set(paths) != set(tracked):'
 MUTANTS = [
-    ("exit status ignored", 'if res["exit"] != 0:', 'if False:'),
-    ("source change not a failure", 'if res["source_changed"] or not res["inventory_matches"] or not res["tree_clean"]:', 'if False:'),
-    ("leaked descendants not flagged", 'if res["leaked_descendants"]:\n                    problems', 'if False:\n                    problems'),
-    ("temp residue not a failure", 'if residue:\n                    problems', 'if False:\n                    problems'),
-    ("missing tracked path tolerated", 'raise InventoryError("tracked path unreadable', 'continue; raise InventoryError("tracked path unreadable'),
-    ("inventory count check removed", 'if len(paths) != expected:', 'if False:'),
-    ("dirty tree accepted", 'if git(repo, "status", "--porcelain", "--untracked-files=all").stdout.strip():\n        raise ProfileError("checkout is not clean', 'if False:\n        raise ProfileError("checkout is not clean'),
-    ("output inside checkout accepted", 'if out_real == repo_real or out_real.startswith(repo_real + os.sep):', 'if False:'),
-    ("interrupt does not collect child", '        except BaseException:\n            _collect(proc)\n            raise', '        except BaseException:\n            raise'),
-    ("missing executable raises/ignored", 'result["error"] = "cannot start: %s" % e', 'result["exit"] = 0; result["error"] = "cannot start: %s" % e'),
-    ("aborted run reports ok", 'results["ok"] = (not results["failures"]) and not aborted', 'results["ok"] = True'),
+    # --- original eleven (8ae157a) ---
+    ("exit status ignored", PF, 'if res["exit"] != 0:', 'if False:'),
+    ("source change not a failure", PF, 'if not post["ok"]:\n                        problems.append', 'if False:\n                        problems.append'),
+    ("leaked descendants not flagged", PF, 'if res["leaked_descendants"]:\n                        problems', 'if False:\n                        problems'),
+    ("temp residue not a failure", PF, 'if residue:\n                        problems', 'if False:\n                        problems'),
+    ("missing tracked path tolerated", PF, 'raise InventoryError("tracked path unreadable', 'continue; raise InventoryError("tracked path unreadable'),
+    ("inventory count and membership checks removed", PF, COUNT_OLD, 'if False:\n        raise InventoryError("x")\n    if False:'),
+    ("dirty tree accepted", PF, 'if git(repo, "status", "--porcelain", "--untracked-files=all").stdout.strip():\n        raise ProfileError("checkout is not clean', 'if False:\n        raise ProfileError("checkout is not clean'),
+    ("output inside checkout accepted", PF, 'if out_real == repo_real or out_real.startswith(repo_real + os.sep):', 'if False:'),
+    ("interrupt does not collect child (claims it did)", PF, 'exc.collection = _collect(proc)', 'exc.collection = {"outcome": "collected"}'),
+    ("missing executable raises/ignored", PF, 'result["error"] = "cannot start: %s" % e', 'result["exit"] = 0; result["error"] = "cannot start: %s" % e'),
+    ("aborted run reports ok", PF, 'results["ok"] = (not results["failures"]) and not aborted', 'results["ok"] = True'),
+    # --- review r1: profiler ownership ---
+    ("spawn window unprotected", PF, 'with _GATE.deferred():\n                    try:\n                        proc = subprocess.Popen', 'if True:\n                    try:\n                        proc = subprocess.Popen'),
+    ("collection outcome not attached to exception", PF, 'exc.collection = _collect(proc)', '_collect(proc)'),
+    ("permission error treated as absence", PF, 'return "indeterminate"\n        return "alive" if any', 'return "absent"\n        return "alive" if any'),
+    ("collect always claims collected", PF, 'if state == "absent" and info["direct_child_reaped"]:', 'if True:'),
+    ("later signals can replace the first", PF, 'self.tripped = True\n        _raise_for(signum)', '_raise_for(signum)'),
+    ("private temp never removed", PF, 'err = _remove_tree(private_tmp)', 'err = None'),
+    ("removal not verified", PF, 'if os.path.lexists(path):\n        return', 'if False:\n        return'),
+    ("private temp cleanup failure ignored", PF, 'if err:\n                    results["failures"].append("private temp cleanup failed', 'if False:\n                    results["failures"].append("private temp cleanup failed'),
+    ("final results write failure swallowed", PF, 'if not in_flight:\n                        raise', 'if False:\n                        raise'),
+    ("per-stage precheck removed", PF, 'if not pre["ok"]:', 'if False:'),
+    ("unverified collection still exits as a clean interrupt", PF, 'if c is not None and not collection_ok(c):\n        return 3', 'if False:\n        return 3'),
+    ("interrupt message claims collection unconditionally", PF, 'elif collection_ok(c):\n        detail', 'elif True:\n        detail'),
+    # --- review r1: inventory integrity ---
+    ("duplicate inventory path accepted", PF, 'if e["path"] in seen:', 'if False:'),
+    ("inventory membership against checkout not enforced", PF, 'if paths != tracked:', 'if False:'),
+    ("inventory count against run summary not enforced", PF, 'if "total_paths" in summary and summary["total_paths"] != len(entries):', 'if False:'),
+    ("inventory digest against run summary not enforced", PF, 'if "inventory_sha256" in summary and summary["inventory_sha256"] != digest:', 'if False:'),
+    ("inventory() accepts duplicate or substituted paths", PF, 'if len(set(paths)) != len(paths) or set(paths) != set(tracked):', 'if False:'),
+    # --- review r1: scaling verdicts ---
+    ("scaling ignores leaked descendants", SF, 'if res.get("leaked_descendants"):', 'if False:'),
+    ("scaling ignores unconfirmed collection", SF, 'if res.get("group_after_exit") not in (None, "absent")', 'if False'),
+    ("scaling ignores timeouts", SF, 'if res.get("timed_out"):\n        problems.append("%s timed out"', 'if False:\n        problems.append("%s timed out"'),
+    ("scaling ignores case-directory cleanup failure", SF, 'if err:\n        measurement["problems"]', 'if False:\n        measurement["problems"]'),
+    ("scaling ignores work-directory cleanup failure", SF, 'if err:\n                    results["failures"].append("work directory cleanup failed', 'if False:\n                    results["failures"].append("work directory cleanup failed'),
+    ("scaling swallows a failed final write", SF, 'if not in_flight:\n                        raise', 'if False:\n                        raise'),
+    ("scaling does not record unverified ownership", SF, 'if not P.collection_ok(collection):\n                    results["failures"]', 'if False:\n                    results["failures"]'),
 ]
+
 
 def sha(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
 
+
+def run_mutant(spec, files):
+    name, target, old, new = spec
+    with tempfile.TemporaryDirectory() as d:
+        for f in files:
+            shutil.copy(os.path.join(HERE, f), d)
+        src = open(os.path.join(d, target)).read()
+        if src.count(old) != 1:
+            return False, "MUTANT NOT APPLICABLE (pattern count %d): %s" % (src.count(old), name)
+        open(os.path.join(d, target), "w").write(src.replace(old, new))
+        p = subprocess.run([sys.executable, "-B", "-I", "-W", "ignore", "-m", "unittest", "discover", "-s", d, "-p", "test_profile.py"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=900)
+    tail = p.stdout.decode().strip().splitlines()
+    failed = [l.split(" (")[0] for l in tail if l.startswith(("FAIL:", "ERROR:"))]
+    ok = bool(p.returncode != 0 and failed)
+    names = ", ".join(x.split()[-1] for x in failed[:4]) + (" (+%d more)" % (len(failed) - 4) if len(failed) > 4 else "")
+    return ok, "%s: [%s] %s -> %s" % ("DETECTED" if ok else "SURVIVED", target, name, names or tail[-1])
+
+
 def main():
+    from concurrent.futures import ThreadPoolExecutor
+    files = ("profile.py", "scaling.py", "test_profile.py")
+    before = {f: sha(os.path.join(HERE, f)) for f in files}
+    chosen = [m for m in MUTANTS if not sys.argv[1:] or any(a in m[0] for a in sys.argv[1:])]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda m: run_mutant(m, files), chosen))
     survived = 0
-    before = {f: sha(os.path.join(HERE, f)) for f in ("profile.py", "scaling.py", "test_profile.py")}
-    for name, old, new in MUTANTS:
-        with tempfile.TemporaryDirectory() as d:
-            for f in ("profile.py", "scaling.py", "test_profile.py"):
-                shutil.copy(os.path.join(HERE, f), d)
-            src = open(os.path.join(d, "profile.py")).read()
-            if src.count(old) != 1:
-                print("MUTANT NOT APPLICABLE (pattern count %d): %s" % (src.count(old), name)); survived += 1; continue
-            open(os.path.join(d, "profile.py"), "w").write(src.replace(old, new))
-            p = subprocess.run([sys.executable, "-B", "-I", "-m", "unittest", "discover", "-s", d, "-p", "test_profile.py"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
-            tail = p.stdout.decode().strip().splitlines()
-            failed = [l.split(" (")[0] for l in tail if l.startswith(("FAIL:", "ERROR:"))]
-            ok = p.returncode != 0 and failed
-            if not ok: survived += 1
-            print("%s: %s -> %s" % ("DETECTED" if ok else "SURVIVED", name, ", ".join(x.split()[-1] for x in failed) or tail[-1]))
+    for ok, line in results:
+        print(line)
+        survived += 0 if ok else 1
     after = {f: sha(os.path.join(HERE, f)) for f in before}
+    print("mutants: %d, detected: %d, survived or not applicable: %d" % (len(results), len(results) - survived, survived))
     print("source hashes unchanged: %s" % (before == after))
     for f, h in sorted(after.items()): print("  %s %s" % (h, f))
     return 1 if survived or before != after else 0
