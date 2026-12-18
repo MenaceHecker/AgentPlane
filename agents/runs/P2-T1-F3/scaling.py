@@ -80,49 +80,89 @@ def _git(cwd, *args):
     return p.stdout
 
 
-def measure_once(repo, workdir, size, run_index, timeout=STAGE_TIMEOUT_SECONDS):
-    case = tempfile.mkdtemp(prefix="scale-%d-%d-" % (size, run_index), dir=workdir)
+def _safe_remove(path, workdir):
+    """Remove a task-owned case directory inside workdir and verify it is gone; error text or None."""
+    if not os.path.realpath(path).startswith(os.path.realpath(workdir) + os.sep):
+        return "refusing to remove %s: not inside the private work directory" % os.path.basename(path)
+    return P._remove_tree(path)
+
+
+def stage_problems(res, label="make secrets"):
+    """Every ownership/timeout/error outcome of the stage that must make a measurement fail."""
+    problems = []
+    if res["exit"] != 0:
+        problems.append("%s exited %s" % (label, res["exit"]))
+    if res.get("error"):
+        problems.append("%s error: %s" % (label, res["error"]))
+    if res.get("timed_out"):
+        problems.append("%s timed out" % label)
+    if res.get("leaked_descendants"):
+        problems.append("%s left descendant processes (collection: %s)" % (label, (res.get("collection") or {}).get("outcome")))
+    if res.get("group_after_exit") not in (None, "absent") and not P.collection_ok(res.get("collection")):
+        problems.append("%s process group not confirmed collected (group %s, collection %s)" % (label, res.get("group_after_exit"), (res.get("collection") or {}).get("outcome")))
+    elif res.get("timed_out") and not P.collection_ok(res.get("collection")):
+        problems.append("%s timed-out group not confirmed collected" % label)
+    return problems
+
+
+def _measure(repo, case, size, run_index, timeout):
     tmp = os.path.join(case, "tmp")
     os.mkdir(tmp)
     tree = os.path.join(case, "repo")
     os.mkdir(tree)
+    _git(tree, "init", "-q")
+    scanner = copy_scanner(repo, tree)
+    manifest = write_corpus(os.path.join(tree, "corpus"), size)
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "scaling corpus %d" % size)
+    tracked = len([p for p in _git(tree, "ls-files", "-z").split(b"\0") if p])
+    added = len([p for p in _git(tree, "ls-files", "-z", "--", "corpus").split(b"\0") if p])
+    if added != size:
+        raise ScalingError("expected %d added files, found %d" % (size, added))
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "USER") if k in os.environ}
+    env["TMPDIR"] = tmp
+    raw = os.path.join(case, "out.raw")
+    res = P.run_stage(("make", "secrets"), tree, env, raw, timeout)
+    with open(raw, "rb") as f:
+        text = P.redact(f.read().decode("utf-8", "replace"), tree)
+    m = re.search(r"scanned=(\d+).*scan_seconds=([0-9.]+)", text)
+    reported = {"scanned": int(m.group(1)), "scan_seconds": float(m.group(2))} if m else None
+    problems = stage_problems(res)
+    if reported is None or reported["scanned"] != tracked:
+        problems.append("scanner scanned %s of %d tracked files" % (reported and reported["scanned"], tracked))
+    residue = os.listdir(tmp)
+    if residue:
+        problems.append("private temp residue: %s" % sorted(residue))
+    verify_scanner(repo, tree)
+    return {
+        "size": size, "run": run_index, "exit": res["exit"], "wall_seconds": res["seconds"],
+        "scanner_reported": reported, "tracked_files": tracked, "added_files": added,
+        "stage_outcome": {k: res.get(k) for k in ("error", "timed_out", "leaked_descendants", "group_after_exit", "collection")},
+        "fixed_scanner_files": len(SCANNER_FILES), "fixed_scanner_sha256": P.hash_records(scanner),
+        "corpus_template_sha256": manifest["template_sha256"], "corpus_template_bytes": manifest["template_bytes"],
+        "output": text, "problems": problems,
+    }
+
+
+def measure_once(repo, workdir, size, run_index, timeout=STAGE_TIMEOUT_SECONDS):
+    """One measurement. Ownership, timeout, error and cleanup outcomes all land in `problems`.
+
+    Removal of the case directory is verified, never suppressed. If the measurement is interrupted
+    the exception propagates with `.cleanup_error` (None when removal was verified).
+    """
+    case = tempfile.mkdtemp(prefix="scale-%d-%d-" % (size, run_index), dir=workdir)
     try:
-        _git(tree, "init", "-q")
-        scanner = copy_scanner(repo, tree)
-        manifest = write_corpus(os.path.join(tree, "corpus"), size)
-        _git(tree, "add", "-A")
-        _git(tree, "commit", "-q", "-m", "scaling corpus %d" % size)
-        tracked = len([p for p in _git(tree, "ls-files", "-z").split(b"\0") if p])
-        added = len([p for p in _git(tree, "ls-files", "-z", "--", "corpus").split(b"\0") if p])
-        if added != size:
-            raise ScalingError("expected %d added files, found %d" % (size, added))
-        env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "USER") if k in os.environ}
-        env["TMPDIR"] = tmp
-        raw = os.path.join(case, "out.raw")
-        res = P.run_stage(("make", "secrets"), tree, env, raw, timeout)
-        with open(raw, "rb") as f:
-            text = P.redact(f.read().decode("utf-8", "replace"), tree)
-        m = re.search(r"scanned=(\d+).*scan_seconds=([0-9.]+)", text)
-        reported = {"scanned": int(m.group(1)), "scan_seconds": float(m.group(2))} if m else None
-        problems = []
-        if res["exit"] != 0:
-            problems.append("make secrets exited %s" % res["exit"])
-        if reported is None or reported["scanned"] != tracked:
-            problems.append("scanner scanned %s of %d tracked files" % (reported and reported["scanned"], tracked))
-        if os.listdir(tmp):
-            problems.append("private temp residue: %s" % sorted(os.listdir(tmp)))
-        verify_scanner(repo, tree)
-        return {
-            "size": size, "run": run_index, "exit": res["exit"], "wall_seconds": res["seconds"],
-            "scanner_reported": reported, "tracked_files": tracked, "added_files": added,
-            "fixed_scanner_files": len(SCANNER_FILES), "fixed_scanner_sha256": P.hash_records(scanner),
-            "corpus_template_sha256": manifest["template_sha256"], "corpus_template_bytes": manifest["template_bytes"],
-            "output": text, "problems": problems,
-        }
-    finally:
-        # Only this task-owned case directory, created above with mkdtemp inside the private workdir.
-        if os.path.realpath(case).startswith(os.path.realpath(workdir) + os.sep):
-            shutil.rmtree(case, ignore_errors=True)
+        measurement = _measure(repo, case, size, run_index, timeout)
+    except BaseException as exc:
+        with P._GATE.deferred():
+            exc.cleanup_error = _safe_remove(case, workdir)
+        raise
+    with P._GATE.deferred():
+        err = _safe_remove(case, workdir)
+    measurement["cleanup"] = {"case_directory_removed": err is None, "error": err}
+    if err:
+        measurement["problems"].append("case directory cleanup failed: %s" % err)
+    return measurement
 
 
 def run_scaling(repo, output_dir, sizes=SIZES, repeats=REPEATS):
@@ -130,28 +170,60 @@ def run_scaling(repo, output_dir, sizes=SIZES, repeats=REPEATS):
         raise ScalingError("paths must be absolute")
     if os.path.exists(output_dir) and os.listdir(output_dir):
         raise ScalingError("output directory must be new or empty")
-    os.makedirs(output_dir, mode=0o700, exist_ok=True)
-    workdir = tempfile.mkdtemp(prefix="scaling-work-", dir=output_dir)
-    results = {"schema": 1, "sizes": list(sizes), "repeats": repeats, "environment": P.environment_record(repo), "measurements": [], "failures": [], "ok": False}
-    try:
-        for size in sizes:
-            for i in range(1, repeats + 1):
-                m = measure_once(repo, workdir, size, i)
-                out_name = "scale-%d-run%d.log" % (size, i)
-                P.write_text_atomic(os.path.join(output_dir, out_name), m.pop("output"))
-                m["output_file"] = out_name
-                results["measurements"].append(m)
-                results["failures"].extend("size %d run %d: %s" % (size, i, p) for p in m["problems"])
-                P.write_text_atomic(os.path.join(output_dir, "results.json"), json.dumps(results, indent=1, sort_keys=True) + "\n")
-        results["ok"] = not results["failures"] and len(results["measurements"]) == len(sizes) * repeats
-    finally:
-        left = os.listdir(workdir)
-        if left:
-            results["failures"].append("work directory not empty after run: %s" % sorted(left))
+    with P._GATE:
+        os.makedirs(output_dir, mode=0o700, exist_ok=True)
+        workdir = tempfile.mkdtemp(prefix="scaling-work-", dir=output_dir)
+        results_path = os.path.join(output_dir, "results.json")
+        results = {"schema": 2, "sizes": list(sizes), "repeats": repeats, "status": "running", "measurements": [], "failures": [], "ok": False}
+
+        def save():
+            results["signals_received"] = list(P._GATE.received)
+            P.write_text_atomic(results_path, json.dumps(results, indent=1, sort_keys=True) + "\n")
+
+        try:
+            results["environment"] = P.environment_record(repo)
+            for size in sizes:
+                for i in range(1, repeats + 1):
+                    m = measure_once(repo, workdir, size, i)
+                    out_name = "scale-%d-run%d.log" % (size, i)
+                    P.write_text_atomic(os.path.join(output_dir, out_name), m.pop("output"))
+                    m["output_file"] = out_name
+                    results["measurements"].append(m)
+                    results["failures"].extend("size %d run %d: %s" % (size, i, p) for p in m["problems"])
+                    save()
+            results["status"] = "complete"
+            results["ok"] = not results["failures"] and len(results["measurements"]) == len(sizes) * repeats
+        except BaseException as e:
+            results["status"] = "interrupted-or-error: %s" % type(e).__name__
             results["ok"] = False
-        shutil.rmtree(workdir, ignore_errors=True)
-        P.write_text_atomic(os.path.join(output_dir, "results.json"), json.dumps(results, indent=1, sort_keys=True) + "\n")
-    return results
+            results["failures"].append(results["status"])
+            collection = getattr(e, "collection", None)
+            if collection is not None:
+                results["interrupted_collection"] = collection
+                if not P.collection_ok(collection):
+                    results["failures"].append("OWNERSHIP NOT CONFIRMED: collection outcome %s" % collection.get("outcome"))
+            if getattr(e, "cleanup_error", None):
+                results["failures"].append("case directory cleanup failed: %s" % e.cleanup_error)
+            e.results = results
+            raise
+        finally:
+            in_flight = sys.exc_info()[0] is not None  # captured BEFORE any except block below
+            with P._GATE.deferred():
+                left = sorted(os.listdir(workdir)) if os.path.isdir(workdir) else []
+                if left:
+                    results["failures"].append("work directory not empty after run: %s" % left)
+                    results["ok"] = False
+                err = P._remove_tree(workdir)
+                if err:
+                    results["failures"].append("work directory cleanup failed: %s" % err)
+                    results["ok"] = False
+                try:
+                    save()
+                except OSError:
+                    results["ok"] = False
+                    if not in_flight:
+                        raise
+        return results
 
 
 def main(argv):
@@ -161,9 +233,9 @@ def main(argv):
     args = ap.parse_args(argv)
     try:
         r = run_scaling(args.repo, args.output_dir)
-    except KeyboardInterrupt:
-        sys.stderr.write("scaling: interrupted\n")
-        return 130
+    except (KeyboardInterrupt, P.Interrupted) as e:
+        sys.stderr.write(P._interrupt_message("scaling", e))
+        return P.interrupt_exit_code(e)
     except (ScalingError, P.ProfileError, OSError) as e:
         sys.stderr.write("scaling: FAILED: %s\n" % e)
         return 1

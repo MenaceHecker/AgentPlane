@@ -836,5 +836,214 @@ class ScalingCorpus(unittest.TestCase):
                 S.verify_scanner(src, dst)
 
 
+class ScalingIntegration(unittest.TestCase):
+    """measure_once / run_scaling with the scanner stage replaced by a controllable fake.
+
+    Everything else is real: the disposable Git repository, the scanner-file copy, the work and
+    case directories, the verdict logic and the result writes. The fake never scans anything.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = os.path.realpath(self._tmp.name)
+        self.repo = os.path.join(self.root, "prod")
+        for rel in S.SCANNER_FILES:
+            p = os.path.join(self.repo, rel)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "w") as f:
+                f.write("# production stand-in %s\n" % rel)
+        sh(self.repo, "git", "init", "-q")
+        sh(self.repo, "git", "config", "user.email", "t@example.invalid")
+        sh(self.repo, "git", "config", "user.name", "t")
+        sh(self.repo, "git", "add", "-A")
+        sh(self.repo, "git", "commit", "-q", "-m", "stand-in")
+        self.out = os.path.join(self.root, "evidence")
+        self.work_root = os.path.join(self.root, "work")
+        os.makedirs(self.work_root)
+        self.stage_calls = []
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+
+    def fake_stage(self, **overrides):
+        base = {"exit": 0, "error": None, "timed_out": False, "leaked_descendants": False, "group_after_exit": "absent", "collection": None, "seconds": 1.5}
+        base.update(overrides)
+
+        def run_stage(argv, cwd, env, raw_path, timeout=0):
+            self.stage_calls.append(argv)
+            tracked = len([p for p in subprocess.run(("git", "ls-files", "-z"), cwd=cwd, stdout=subprocess.PIPE, check=True).stdout.split(b"\0") if p])
+            with open(raw_path, "w") as f:
+                f.write("secrets: detail listed=%d scanned=%d peak_active=4 scan_seconds=1.0\n" % (tracked, tracked))
+            return dict(base, argv=list(argv))
+
+        return mock.patch.object(S.P, "run_stage", run_stage)
+
+    def run_all(self, **stage):
+        with self.fake_stage(**stage):
+            return S.run_scaling(self.repo, self.out, sizes=(3,), repeats=2)
+
+    def test_clean_run_is_ok_and_leaves_nothing_behind(self):
+        r = self.run_all()
+        self.assertTrue(r["ok"], r["failures"])
+        self.assertEqual(len(r["measurements"]), 2)
+        self.assertEqual([m["cleanup"]["case_directory_removed"] for m in r["measurements"]], [True, True])
+        self.assertFalse([d for d in os.listdir(self.out) if d.startswith("scaling-work-")])
+        self.assertTrue(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_leaked_descendants_make_the_run_fail(self):
+        r = self.run_all(leaked_descendants=True, group_after_exit="alive", collection={"outcome": "collected"})
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("left descendant processes" in f for f in r["failures"]), r["failures"])
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_uncollected_group_makes_the_run_fail_even_without_a_leak_flag(self):
+        r = self.run_all(group_after_exit="indeterminate", collection={"outcome": "indeterminate"})
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("not confirmed collected" in f for f in r["failures"]), r["failures"])
+
+    def test_timeout_and_error_outcomes_make_the_run_fail(self):
+        r = self.run_all(timed_out=True, error="stage exceeded 3600 s and was stopped", collection={"outcome": "collected"})
+        self.assertFalse(r["ok"])
+        joined = " ".join(r["failures"])
+        self.assertIn("timed out", joined)
+        self.assertIn("error:", joined)
+        r2 = S.stage_problems({"exit": None, "error": "cannot start: x", "timed_out": False})
+        self.assertTrue(any("exited None" in p for p in r2) and any("cannot start" in p for p in r2))
+
+    def test_nonzero_exit_makes_the_run_fail(self):
+        self.assertFalse(self.run_all(exit=2)["ok"])
+
+    def test_case_directory_removal_failure_is_reported_not_suppressed(self):
+        real = S.P._remove_tree
+
+        def failing(path):
+            if os.path.basename(path).startswith("scale-"):
+                return "cannot remove %s: Operation not permitted" % os.path.basename(path)
+            return real(path)
+
+        with mock.patch.object(S.P, "_remove_tree", failing):
+            r = self.run_all()
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("case directory cleanup failed" in f for f in r["failures"]), r["failures"])
+        self.assertTrue(any("work directory not empty" in f for f in r["failures"]), r["failures"])
+
+    def test_silent_removal_that_leaves_the_directory_is_still_a_failure(self):
+        # rmtree "succeeds" without removing anything: only verification can notice.
+        with mock.patch.object(S.P.shutil, "rmtree", lambda *a, **k: None):
+            r = self.run_all()
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("still exists after removal" in f for f in r["failures"]), r["failures"])
+
+    def test_final_work_directory_removal_failure_never_yields_ok(self):
+        real = S.P._remove_tree
+
+        def failing(path):
+            if os.path.basename(path).startswith("scaling-work-"):
+                return "cannot remove %s: Operation not permitted" % os.path.basename(path)
+            return real(path)
+
+        with mock.patch.object(S.P, "_remove_tree", failing):
+            r = self.run_all()
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("work directory cleanup failed" in f for f in r["failures"]), r["failures"])
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_failed_final_write_raises_and_leaves_no_ok_true_file(self):
+        real = S.P.write_text_atomic
+        calls = {"n": 0}
+
+        def flaky(path, text):
+            if os.path.basename(path) == "results.json":
+                calls["n"] += 1
+                if calls["n"] == 3:  # two progress saves, then the final one
+                    raise OSError("disk full")
+            return real(path, text)
+
+        with mock.patch.object(S.P, "write_text_atomic", flaky):
+            with self.assertRaises(OSError):
+                self.run_all()
+        self.assertEqual(calls["n"], 3)
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"], "the last file on disk must not claim success")
+
+    def test_failed_measurement_log_write_raises(self):
+        real = S.P.write_text_atomic
+
+        def flaky(path, text):
+            if path.endswith(".log"):
+                raise OSError("disk full")
+            return real(path, text)
+
+        with mock.patch.object(S.P, "write_text_atomic", flaky):
+            with self.assertRaises(OSError):
+                self.run_all()
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_cli_exits_nonzero_for_each_failure(self):
+        with self.fake_stage(leaked_descendants=True, group_after_exit="alive", collection={"outcome": "collected"}), contextlib.redirect_stdout(io.StringIO()):
+            rc = S.main(["--repo", self.repo, "--output-dir", os.path.join(self.root, "cli-out")])
+        self.assertEqual(rc, 1)
+
+    def test_interrupt_mid_run_keeps_partial_evidence_and_cleans_up(self):
+        n = {"calls": 0}
+
+        def stage(argv, cwd, env, raw_path, timeout=0):
+            n["calls"] += 1
+            if n["calls"] == 2:
+                os.kill(os.getpid(), signal.SIGINT)  # during the second measurement
+            with open(raw_path, "w") as f:
+                f.write("secrets: detail listed=1 scanned=1 peak_active=4 scan_seconds=1.0\n")
+            return {"exit": 0, "error": None, "timed_out": False, "leaked_descendants": False, "group_after_exit": "absent", "collection": None, "seconds": 1.0}
+
+        with mock.patch.object(S.P, "run_stage", stage):
+            with self.assertRaises(KeyboardInterrupt) as cm:
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=3)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertIn("interrupted", saved["status"])
+        self.assertEqual(len(saved["measurements"]), 1, "the completed measurement is kept")
+        self.assertIsNone(getattr(cm.exception, "cleanup_error", None))
+        self.assertFalse([d for d in os.listdir(self.out) if d.startswith("scaling-work-")])
+
+    def test_interrupt_with_failed_case_removal_is_recorded(self):
+        real = S.P._remove_tree
+
+        def failing(path):
+            if os.path.basename(path).startswith("scale-"):
+                return "cannot remove %s: busy" % os.path.basename(path)
+            return real(path)
+
+        def stage(argv, cwd, env, raw_path, timeout=0):
+            os.kill(os.getpid(), signal.SIGINT)
+            return {}
+
+        with mock.patch.object(S.P, "run_stage", stage), mock.patch.object(S.P, "_remove_tree", failing):
+            with self.assertRaises(KeyboardInterrupt):
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertTrue(any("case directory cleanup failed" in f for f in saved["failures"]), saved["failures"])
+
+    def test_interrupt_with_unverified_collection_is_recorded_and_exits_3(self):
+        def stage(argv, cwd, env, raw_path, timeout=0):
+            e = KeyboardInterrupt()
+            e.collection = {"outcome": "survivors", "pgid": 99}
+            raise e
+
+        with mock.patch.object(S.P, "run_stage", stage):
+            with self.assertRaises(KeyboardInterrupt) as cm:
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+            rc = S.P.interrupt_exit_code(cm.exception)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertTrue(any("OWNERSHIP NOT CONFIRMED" in f for f in saved["failures"]), saved["failures"])
+        self.assertEqual(rc, 3)
+
+    def test_refuses_to_remove_a_path_outside_the_work_directory(self):
+        outside = os.path.join(self.root, "precious")
+        os.makedirs(outside)
+        self.assertIn("refusing", S._safe_remove(outside, self.work_root))
+        self.assertTrue(os.path.isdir(outside))
+
+
 if __name__ == "__main__":
     unittest.main()
