@@ -12,15 +12,20 @@ or substitute the detector, and it never edits the checkout.
 Rules the runner enforces (each has a control in test_profile.py):
   * the output directory is private (0700), new or empty, and outside the measured checkout, so
     evidence creation never changes an input set;
-  * the checkout must be a clean Git work tree; scanner/workflow/config bytes and the NUL-safe
-    tracked-file inventory are hashed before and after every stage, and any change fails the run;
+  * the checkout must be a clean Git work tree; before AND after every stage the scanner/workflow/config
+    bytes, the NUL-safe tracked-file inventory and `git status` are re-checked, and any change fails
+    the run (a failed precheck skips the stage; the whole-run before/after hashes are kept too);
   * a failed stage keeps its exit status, duration and output and makes the whole run fail, but later
     stages are still measured;
-  * every child runs in its own session; it and any descendant left behind are collected on normal,
-    error and interrupt paths (by the owned process group, never by process name);
+  * every child runs in its own session; spawn-to-registration and collection are protected from
+    SIGINT/SIGTERM/SIGHUP (recorded, delivered afterwards; repeats are counted, never abandon cleanup);
+    the child and any descendant are collected by the owned process group, never by process name, and
+    the outcome is VERIFIED: `collected`, `survivors` or `indeterminate` (a permission error is absence
+    only when `ps` shows a zombie-only group). Anything but `collected` fails the run and is reported;
   * a stage that leaves anything in its private TMPDIR fails the run;
-  * an inventory that is incomplete (a listed path missing) or whose count disagrees with
-    `git ls-files -z` cannot produce a successful report;
+  * an inventory that is incomplete (a listed path missing), whose paths are not exactly the tracked
+    set, or that is malformed/duplicated in a saved manifest cannot produce a successful report or
+    parity result;
   * the report is written atomically; a write failure is a failed run.
 Only the standard library is used. Output contains no file contents; paths are JSON-escaped.
 """
@@ -30,6 +35,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import subprocess
@@ -58,6 +64,105 @@ SOURCE_FILES = (
 
 SIZE_BUCKETS = (0, 1024, 10 * 1024, 100 * 1024, 1024 * 1024, 10 * 1024 * 1024)
 STAGE_TIMEOUT_SECONDS = 3600
+TERM_GRACE_SECONDS = 5
+KILL_GRACE_SECONDS = 5
+REAP_SECONDS = 10
+
+
+class Interrupted(BaseException):
+    """SIGTERM or SIGHUP arrived. (SIGINT is delivered as KeyboardInterrupt.)"""
+
+    def __init__(self, signum):
+        super().__init__("signal %d" % signum)
+        self.signum = signum
+
+
+class _SignalGate:
+    """Re-entrant handler for SIGINT/SIGTERM/SIGHUP.
+
+    Outside a deferred section the first signal raises (KeyboardInterrupt / Interrupted). Inside one
+    it is only recorded and delivered when the outermost deferred section exits without another
+    exception in flight. Once one has been delivered, later signals are only counted, so repeated
+    interrupts cannot abandon cleanup. A signal whose disposition was already SIG_IGN at install time
+    is left ignored (a background job's choice). Handlers can only be installed from the main thread.
+    """
+
+    SIGNALS = tuple(getattr(signal, n) for n in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, n))
+
+    def __init__(self):
+        self.depth = 0
+        self.defer = 0
+        self.tripped = False
+        self.pending = []
+        self.received = []
+        self.previous = {}
+
+    def _handler(self, signum, frame):
+        self.received.append(signum)
+        if self.defer or self.tripped:
+            if not self.tripped:
+                self.pending.append(signum)
+            return
+        self.tripped = True
+        _raise_for(signum)
+
+    def __enter__(self):
+        if self.depth == 0:
+            self.tripped = False
+            self.pending = []
+            self.received = []
+            for sig in self.SIGNALS:
+                try:
+                    prev = signal.getsignal(sig)
+                    if prev == signal.SIG_IGN:
+                        continue
+                    signal.signal(sig, self._handler)
+                    self.previous[sig] = prev
+                except ValueError:  # not the main thread: no handler, no protection claimed
+                    self.previous = {}
+                    break
+        self.depth += 1
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.depth -= 1
+        if self.depth == 0:
+            for sig, prev in self.previous.items():
+                signal.signal(sig, prev)
+            self.previous = {}
+            if exc_type is None and self.pending and not self.tripped:
+                self.tripped = True
+                _raise_for(self.pending.pop(0))
+        return False
+
+    def deferred(self):
+        return _Deferred(self)
+
+
+class _Deferred:
+    def __init__(self, gate):
+        self.gate = gate
+
+    def __enter__(self):
+        self.gate.defer += 1
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        g = self.gate
+        g.defer -= 1
+        if g.defer == 0 and exc_type is None and g.pending and not g.tripped:
+            g.tripped = True
+            _raise_for(g.pending.pop(0))
+        return False
+
+
+def _raise_for(signum):
+    if signum == signal.SIGINT:
+        raise KeyboardInterrupt()
+    raise Interrupted(signum)
+
+
+_GATE = _SignalGate()
 
 
 class ProfileError(Exception):
@@ -184,67 +289,142 @@ def write_text_atomic(path, text):
 
 
 def _killpg(pgid, sig):
+    """Signal the owned group. Returns "sent", "absent" (no such group) or "denied" (EPERM)."""
     try:
         os.killpg(pgid, sig)
-        return True
-    except (ProcessLookupError, PermissionError):
-        # macOS reports EPERM for a group whose only members are zombies awaiting reaping by init.
-        return False
+        return "sent"
+    except ProcessLookupError:
+        return "absent"
+    except PermissionError:
+        return "denied"
 
 
-def _group_alive(pgid):
+def _group_members(pgid):
+    """[(pid, stat)] of the processes in the group according to `ps`, or None if ps is unusable."""
+    try:
+        p = subprocess.run(("ps", "-A", "-o", "pid=,pgid=,stat="), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0:
+        return None
+    members = []
+    for line in p.stdout.decode("utf-8", "replace").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if len(parts) < 3 or not parts[0].isdigit() or not parts[1].isdigit():
+            return None
+        if int(parts[1]) == pgid:
+            members.append((int(parts[0]), parts[2]))
+    return members
+
+
+def group_state(pgid):
+    """"absent" (confirmed), "alive" or "indeterminate".
+
+    ESRCH is confirmed absence. macOS also answers EPERM for a group whose only members are zombies,
+    so EPERM is absence only if `ps` lists no non-zombie member; if ps cannot say, it is indeterminate.
+    """
     try:
         os.killpg(pgid, 0)
-        return True
-    except (ProcessLookupError, PermissionError):
-        return False
+        return "alive"
+    except ProcessLookupError:
+        return "absent"
+    except PermissionError:
+        members = _group_members(pgid)
+        if members is None:
+            return "indeterminate"
+        return "alive" if any(not stat.startswith("Z") for _, stat in members) else "absent"
 
 
 def _collect(proc):
-    """Stop the owned group: TERM, wait, KILL, reap the direct child."""
+    """Stop the owned group (TERM, grace, KILL) and verify. Never raises for process errors.
+
+    Returns {"outcome": "collected"|"survivors"|"indeterminate", "direct_child_reaped": bool,
+    "signals": [...], "final_state": ...}. Only "collected" means the group is confirmed gone and the
+    direct child reaped. Runs with signal delivery deferred, so repeated interrupts cannot abandon it.
+    """
     pgid = proc.pid
-    _killpg(pgid, signal.SIGTERM)
-    try:
-        proc.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        _killpg(pgid, signal.SIGKILL)
-        proc.wait()
-    deadline = time.monotonic() + 5
-    while _group_alive(pgid) and time.monotonic() < deadline:
-        _killpg(pgid, signal.SIGKILL)
-        time.sleep(0.01)
+    info = {"pgid": pgid, "signals": [], "direct_child_reaped": False, "outcome": None, "final_state": None}
+
+    def send(name, sig):
+        info["signals"].append("%s:%s" % (name, _killpg(pgid, sig)))
+
+    with _GATE.deferred():
+        send("TERM", signal.SIGTERM)
+        try:
+            proc.wait(timeout=TERM_GRACE_SECONDS)
+            info["direct_child_reaped"] = True
+        except subprocess.TimeoutExpired:
+            send("KILL", signal.SIGKILL)
+            try:
+                proc.wait(timeout=REAP_SECONDS)
+                info["direct_child_reaped"] = True
+            except subprocess.TimeoutExpired:
+                pass
+        state = group_state(pgid)
+        deadline = time.monotonic() + KILL_GRACE_SECONDS
+        while state == "alive" and time.monotonic() < deadline:
+            send("KILL", signal.SIGKILL)
+            time.sleep(0.01)
+            state = group_state(pgid)
+        info["final_state"] = state
+    if state == "absent" and info["direct_child_reaped"]:
+        info["outcome"] = "collected"
+    elif state == "indeterminate":
+        info["outcome"] = "indeterminate"
+    else:
+        info["outcome"] = "survivors"
+    return info
+
+
+def collection_ok(info):
+    return info is not None and info.get("outcome") == "collected"
 
 
 def run_stage(argv, cwd, env, raw_path, timeout=STAGE_TIMEOUT_SECONDS):
     """Run one stage command. Returns a result dict; raises only for interrupts/internal errors.
 
-    The child runs in its own session. The raw (unredacted) output goes to raw_path; the caller
-    redacts and retains it. A missing executable is a failed stage, not an exception.
+    The child runs in its own session. Spawn through registration is protected from signals, so a
+    signal can never be handled between the child existing and it being owned; any exception that
+    leaves with a child alive carries `.collection` (the verified outcome). The raw (unredacted)
+    output goes to raw_path; the caller redacts and retains it. A missing executable is a failed
+    stage, not an exception.
     """
-    result = {"argv": list(argv), "exit": None, "error": None, "seconds": None, "leaked_descendants": False, "timed_out": False}
-    with open(raw_path, "wb") as out:
-        t0 = time.monotonic()
-        try:
-            proc = subprocess.Popen(list(argv), cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
-        except OSError as e:
-            result["error"] = "cannot start: %s" % e
-            result["seconds"] = time.monotonic() - t0
-            return result
-        try:
+    result = {"argv": list(argv), "exit": None, "error": None, "seconds": None, "leaked_descendants": False, "timed_out": False, "group_after_exit": None, "collection": None}
+    with _GATE:
+        with open(raw_path, "wb") as out:
+            t0 = time.monotonic()
+            proc = None
             try:
-                result["exit"] = proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                result["timed_out"] = True
-                result["error"] = "stage exceeded %d s and was stopped" % timeout
-                _collect(proc)
-                result["exit"] = proc.returncode
-            result["seconds"] = time.monotonic() - t0
-            if _group_alive(proc.pid):
-                result["leaked_descendants"] = True
-                _collect(proc)
-        except BaseException:
-            _collect(proc)
-            raise
+                with _GATE.deferred():
+                    try:
+                        proc = subprocess.Popen(list(argv), cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+                    except OSError as e:
+                        result["error"] = "cannot start: %s" % e
+                        result["seconds"] = time.monotonic() - t0
+                        return result
+                try:
+                    result["exit"] = proc.wait(timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    result["timed_out"] = True
+                    result["error"] = "stage exceeded %d s and was stopped" % timeout
+                    result["collection"] = _collect(proc)
+                    result["exit"] = proc.returncode
+                result["seconds"] = time.monotonic() - t0
+                with _GATE.deferred():
+                    state = group_state(proc.pid)
+                    result["group_after_exit"] = state
+                    if state != "absent":
+                        result["leaked_descendants"] = state == "alive"
+                        result["collection"] = _collect(proc)
+            except BaseException as exc:
+                if proc is not None:
+                    try:
+                        exc.collection = _collect(proc)
+                    except Exception as e2:  # attach evidence even if collection itself broke
+                        exc.collection = {"outcome": "indeterminate", "error": repr(e2)}
+                raise
     return result
 
 
@@ -300,113 +480,176 @@ def _check_dirs(repo, output_dir):
         raise ProfileError("checkout is not clean; refusing to measure a dirty tree")
 
 
+def _checkout_state(repo, base_src, base_inv_sha):
+    """Re-check what a measurement depends on: source bytes, tracked inventory, git status."""
+    src = source_hashes(repo)
+    state = {"source_changed": sorted(k for k in base_src if base_src[k] != src[k])}
+    try:
+        state["inventory_matches"] = inventory(repo)["inventory_sha256"] == base_inv_sha
+    except InventoryError as e:
+        state["inventory_matches"] = False
+        state["inventory_error"] = str(e)
+    state["tree_clean"] = not git(repo, "status", "--porcelain", "--untracked-files=all").stdout.strip()
+    state["ok"] = not state["source_changed"] and state["inventory_matches"] and state["tree_clean"]
+    return state
+
+
+def _remove_tree(path):
+    """Remove a task-owned directory and VERIFY it is gone. Returns an error string or None."""
+    try:
+        shutil.rmtree(path)
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        return "cannot remove %s: %s" % (os.path.basename(path), e)
+    if os.path.lexists(path):
+        return "%s still exists after removal" % os.path.basename(path)
+    return None
+
+
 def run_profile(repo, output_dir, repeats, stages=STAGES, stage_timeout=STAGE_TIMEOUT_SECONDS):
-    """Profile `stages` `repeats` times. Returns the results dict; results["ok"] is the verdict."""
+    """Profile `stages` `repeats` times. Returns the results dict; results["ok"] is the verdict.
+
+    The signal gate and the cleanup cover everything after the private directories exist, not just
+    stage waits. An interrupted run raises with the partial results saved (ok=False) and
+    `exc.collection` set when a child was being collected.
+    """
     if repeats < 1:
         raise ProfileError("repeats must be at least 1")
-    _check_dirs(repo, output_dir)
-    os.makedirs(output_dir, mode=0o700, exist_ok=True)
-    os.chmod(output_dir, 0o700)
-    stages_dir = os.path.join(output_dir, "stage-output")
-    os.mkdir(stages_dir, 0o700)
-    private_tmp = tempfile.mkdtemp(prefix="profile-tmp-", dir=output_dir)
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "USER") if k in os.environ}
-    env["TMPDIR"] = private_tmp
+    with _GATE:
+        _check_dirs(repo, output_dir)
+        results = {
+            "schema": 2, "repo": "<REPO>", "repeats": repeats, "ok": False, "status": "initializing",
+            "runs": [], "failures": [], "signals_received": [],
+        }
+        os.makedirs(output_dir, mode=0o700, exist_ok=True)
+        os.chmod(output_dir, 0o700)
+        stages_dir = os.path.join(output_dir, "stage-output")
+        os.mkdir(stages_dir, 0o700)
+        private_tmp = tempfile.mkdtemp(prefix="profile-tmp-", dir=output_dir)
+        results_path = os.path.join(output_dir, "results.json")
 
-    base_inv = inventory(repo)
-    base_src = source_hashes(repo)
-    results = {
-        "schema": 1,
-        "repo": "<REPO>",
-        "repeats": repeats,
-        "ok": False,
-        "status": "running",
-        "environment": environment_record(repo),
-        "refs": refs_inventory(repo),
-        "inventory_summary": {k: v for k, v in base_inv.items() if k != "entries"},
-        "source_hashes_before_run": hash_records(base_src),
-        "runs": [],
-        "failures": [],
-    }
-    inv_path = os.path.join(output_dir, "inventory.json")
-    write_text_atomic(inv_path, json.dumps({"entries": base_inv["entries"]}, indent=1, sort_keys=True) + "\n")
-    results_path = os.path.join(output_dir, "results.json")
+        def save():
+            results["signals_received"] = list(_GATE.received)
+            write_text_atomic(results_path, json.dumps(results, indent=1, sort_keys=True) + "\n")
 
-    def save():
-        write_text_atomic(results_path, json.dumps(results, indent=1, sort_keys=True) + "\n")
-
-    aborted = False
-    try:
-        save()
-        for rep in range(1, repeats + 1):
-            run = {"repeat": rep, "stages": []}
-            results["runs"].append(run)
-            for name, argv in stages:
-                if aborted:
-                    break
-                raw = os.path.join(stages_dir, "r%d-%s.raw" % (rep, name))
-                res = run_stage(argv, repo, env, raw, stage_timeout)
-                res["name"] = name
-                res["repeat"] = rep
-                with open(raw, "rb") as f:
-                    data = f.read()
-                os.unlink(raw)
-                text = redact(data.decode("utf-8", "replace"), repo)
-                out_name = "r%d-%s.log" % (rep, name)
-                write_text_atomic(os.path.join(stages_dir, out_name), text)
-                res["output_file"] = "stage-output/" + out_name
-                res["output_bytes"] = len(text.encode("utf-8"))
-                res["output_sha256"] = sha256_bytes(text.encode("utf-8"))
-                res["argv"] = [redact(a, repo) for a in res["argv"]]
-                # Integrity after the stage: nothing the measurement depends on may have moved.
-                after_src = source_hashes(repo)
-                res["source_changed"] = sorted(k for k in base_src if base_src[k] != after_src[k])
-                try:
-                    after_inv = inventory(repo)
-                    res["inventory_matches"] = after_inv["inventory_sha256"] == base_inv["inventory_sha256"]
-                except InventoryError as e:
-                    res["inventory_matches"] = False
-                    res["inventory_error"] = str(e)
-                res["tree_clean"] = not git(repo, "status", "--porcelain", "--untracked-files=all").stdout.strip()
-                residue = sorted(os.listdir(private_tmp))
-                res["tmp_residue"] = residue
-                for item in residue:
-                    p = os.path.join(private_tmp, item)
-                    shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.unlink(p)
-                problems = []
-                if res["exit"] != 0:
-                    problems.append("stage %s repeat %d exited %s%s" % (name, rep, res["exit"], " (%s)" % res["error"] if res["error"] else ""))
-                if res["leaked_descendants"]:
-                    problems.append("stage %s repeat %d left descendant processes (collected)" % (name, rep))
-                if residue:
-                    problems.append("stage %s repeat %d left %d private temp entries (removed)" % (name, rep, len(residue)))
-                if res["source_changed"] or not res["inventory_matches"] or not res["tree_clean"]:
-                    problems.append("stage %s repeat %d changed the measured checkout" % (name, rep))
-                    aborted = True
-                res["problems"] = problems
-                results["failures"].extend(problems)
-                run["stages"].append(res)
-                save()
-        results["source_hashes_after_run"] = hash_records(source_hashes(repo))
-        results["status"] = "aborted-source-mutation" if aborted else "complete"
-        results["ok"] = (not results["failures"]) and not aborted
-    except BaseException as e:
-        results["status"] = "interrupted-or-error: %s" % type(e).__name__
-        results["ok"] = False
-        results["failures"].append(results["status"])
+        aborted = False
+        current = None
         try:
+            env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "USER") if k in os.environ}
+            env["TMPDIR"] = private_tmp
+            base_inv = inventory(repo)
+            base_src = source_hashes(repo)
+            results.update({
+                "status": "running",
+                "environment": environment_record(repo),
+                "refs": refs_inventory(repo),
+                "inventory_summary": {k: v for k, v in base_inv.items() if k != "entries"},
+                "source_hashes_before_run": hash_records(base_src),
+            })
+            write_text_atomic(os.path.join(output_dir, "inventory.json"), json.dumps({"entries": base_inv["entries"]}, indent=1, sort_keys=True) + "\n")
             save()
-        except OSError:
-            pass
-        raise
-    finally:
-        try:
-            shutil.rmtree(private_tmp)
-        except OSError as e:
-            results["failures"].append("private temp cleanup failed: %s" % e)
+            for rep in range(1, repeats + 1):
+                run = {"repeat": rep, "stages": []}
+                results["runs"].append(run)
+                for name, argv in stages:
+                    if aborted:
+                        break
+                    current = {"name": name, "repeat": rep}
+                    pre = _checkout_state(repo, base_src, base_inv["inventory_sha256"])
+                    if not pre["ok"]:
+                        msg = "stage %s repeat %d NOT RUN: checkout changed before it started" % (name, rep)
+                        run["stages"].append({"name": name, "repeat": rep, "argv": [redact(a, repo) for a in argv], "exit": None, "seconds": None, "skipped": "precheck failed", "precheck": pre, "problems": [msg]})
+                        results["failures"].append(msg)
+                        aborted = True
+                        save()
+                        break
+                    raw = os.path.join(stages_dir, "r%d-%s.raw" % (rep, name))
+                    res = run_stage(argv, repo, env, raw, stage_timeout)
+                    res["name"] = name
+                    res["repeat"] = rep
+                    res["precheck"] = pre
+                    with open(raw, "rb") as f:
+                        data = f.read()
+                    os.unlink(raw)
+                    text = redact(data.decode("utf-8", "replace"), repo)
+                    out_name = "r%d-%s.log" % (rep, name)
+                    write_text_atomic(os.path.join(stages_dir, out_name), text)
+                    res["output_file"] = "stage-output/" + out_name
+                    res["output_bytes"] = len(text.encode("utf-8"))
+                    res["output_sha256"] = sha256_bytes(text.encode("utf-8"))
+                    res["argv"] = [redact(a, repo) for a in res["argv"]]
+                    # Integrity after the stage: nothing the measurement depends on may have moved.
+                    post = _checkout_state(repo, base_src, base_inv["inventory_sha256"])
+                    res["source_changed"] = post["source_changed"]
+                    res["inventory_matches"] = post["inventory_matches"]
+                    if "inventory_error" in post:
+                        res["inventory_error"] = post["inventory_error"]
+                    res["tree_clean"] = post["tree_clean"]
+                    residue = sorted(os.listdir(private_tmp))
+                    res["tmp_residue"] = residue
+                    cleanup_errors = []
+                    for item in residue:
+                        p = os.path.join(private_tmp, item)
+                        if os.path.isdir(p) and not os.path.islink(p):
+                            err = _remove_tree(p)
+                        else:
+                            try:
+                                os.unlink(p)
+                                err = None
+                            except FileNotFoundError:
+                                err = None
+                            except OSError as e:
+                                err = "cannot remove %s: %s" % (item, e)
+                        if err:
+                            cleanup_errors.append(err)
+                    problems = []
+                    if res["exit"] != 0:
+                        problems.append("stage %s repeat %d exited %s%s" % (name, rep, res["exit"], " (%s)" % res["error"] if res["error"] else ""))
+                    if res["leaked_descendants"]:
+                        problems.append("stage %s repeat %d left descendant processes (collection: %s)" % (name, rep, (res["collection"] or {}).get("outcome")))
+                    if res["group_after_exit"] not in (None, "absent") and not collection_ok(res["collection"]):
+                        problems.append("stage %s repeat %d: process group not confirmed collected (group %s, collection %s)" % (name, rep, res["group_after_exit"], (res["collection"] or {}).get("outcome")))
+                    elif res["timed_out"] and not collection_ok(res["collection"]):
+                        problems.append("stage %s repeat %d: timed-out group not confirmed collected (%s)" % (name, rep, (res["collection"] or {}).get("outcome")))
+                    if residue:
+                        problems.append("stage %s repeat %d left %d private temp entries (%s)" % (name, rep, len(residue), "removed" if not cleanup_errors else "REMOVAL FAILED: " + "; ".join(cleanup_errors)))
+                    if not post["ok"]:
+                        problems.append("stage %s repeat %d changed the measured checkout" % (name, rep))
+                        aborted = True
+                    res["problems"] = problems
+                    results["failures"].extend(problems)
+                    run["stages"].append(res)
+                    current = None
+                    save()
+            results["source_hashes_after_run"] = hash_records(source_hashes(repo))
+            results["status"] = "aborted-source-mutation" if aborted else "complete"
+            results["ok"] = (not results["failures"]) and not aborted
+        except BaseException as e:
+            results["status"] = "interrupted-or-error: %s" % type(e).__name__
             results["ok"] = False
-    save()
-    return results
+            results["failures"].append(results["status"])
+            collection = getattr(e, "collection", None)
+            if current is not None:
+                results["interrupted_stage"] = dict(current, collection=collection)
+            if collection is not None and not collection_ok(collection):
+                results["failures"].append("OWNERSHIP NOT CONFIRMED: stage %s collection outcome %s" % ((current or {}).get("name"), collection.get("outcome")))
+            e.results = results
+            raise
+        finally:
+            in_flight = sys.exc_info()[0] is not None  # captured BEFORE any except block below
+            with _GATE.deferred():
+                err = _remove_tree(private_tmp)
+                if err:
+                    results["failures"].append("private temp cleanup failed: %s" % err)
+                    results["ok"] = False
+                try:
+                    save()
+                except OSError as e:
+                    results["ok"] = False
+                    if not in_flight:
+                        raise
+        return results
 
 
 def compare_inventories(a_path, b_path):
@@ -421,6 +664,24 @@ def compare_inventories(a_path, b_path):
     only_b = sorted(set(ib) - set(ia))
     differ = sorted(p for p in set(ia) & set(ib) if ia[p] != ib[p])
     return {"identical": not (only_a or only_b or differ), "only_in_first": only_a, "only_in_second": only_b, "content_or_mode_differs": differ, "first_count": len(a), "second_count": len(b)}
+
+
+def _interrupt_message(what, e):
+    c = getattr(e, "collection", None)
+    if c is None:
+        detail = "no child was being collected"
+    elif collection_ok(c):
+        detail = "owned process group confirmed collected"
+    else:
+        detail = "OWNED PROCESS GROUP NOT CONFIRMED COLLECTED (%s); check pgid %s by hand" % (c.get("outcome"), c.get("pgid"))
+    return "%s: interrupted by %s; %s\n" % (what, type(e).__name__ if not isinstance(e, Interrupted) else "signal %d" % e.signum, detail)
+
+
+def interrupt_exit_code(e):
+    c = getattr(e, "collection", None)
+    if c is not None and not collection_ok(c):
+        return 3
+    return 130 if isinstance(e, KeyboardInterrupt) else 128 + getattr(e, "signum", 15)
 
 
 def main(argv):
@@ -442,15 +703,18 @@ def main(argv):
         ap.error("--repo and --output-dir are required")
     try:
         results = run_profile(args.repo, args.output_dir, args.repeats)
-    except KeyboardInterrupt:
-        sys.stderr.write("profile: interrupted; owned children collected\n")
-        return 130
+    except (KeyboardInterrupt, Interrupted) as e:
+        sys.stderr.write(_interrupt_message("profile", e))
+        return interrupt_exit_code(e)
     except (ProfileError, OSError) as e:
         sys.stderr.write("profile: FAILED: %s\n" % e)
         return 1
     for run in results["runs"]:
         for s in run["stages"]:
-            sys.stdout.write("repeat=%d stage=%s exit=%s seconds=%.3f\n" % (s["repeat"], s["name"], s["exit"], s["seconds"]))
+            if s.get("skipped"):
+                sys.stdout.write("repeat=%d stage=%s SKIPPED (%s)\n" % (s["repeat"], s["name"], s["skipped"]))
+            else:
+                sys.stdout.write("repeat=%d stage=%s exit=%s seconds=%.3f\n" % (s["repeat"], s["name"], s["exit"], s["seconds"]))
     for f in results["failures"]:
         sys.stdout.write("FAILURE: %s\n" % f)
     sys.stdout.write("profile: %s\n" % ("ok" if results["ok"] else "FAILED (%s)" % results["status"]))

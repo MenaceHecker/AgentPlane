@@ -6,11 +6,14 @@ Every control uses temporary Git repos and harmless temporary subprocesses. No r
 scanner is involved. Each test names the way a broken runner would still look successful.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -54,6 +57,44 @@ def make_repo(root, name="repo"):
     sh(repo, "git", "add", "-A")
     sh(repo, "git", "commit", "-q", "-m", "init")
     return repo
+
+
+def pid_alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def group_gone(pgid):
+    """True when no non-zombie process remains in the group (uses the runner's own verified check)."""
+    return P.group_state(pgid) == "absent"
+
+
+def read_text(path):
+    with open(path) as f:
+        return f.read()
+
+
+def wait_for(path, seconds=20):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if os.path.exists(path) and read_text(path).strip():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def kill_group_if_alive(pgid):
+    """Test-owned cleanup: only ever a process group this test created."""
+    if pgid:
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
 
 
 class Base(unittest.TestCase):
@@ -188,6 +229,334 @@ class Interrupts(Base):
         self.assertFalse([d for d in os.listdir(self.out) if d.startswith("profile-tmp-")])
         with self.assertRaises(ProcessLookupError):
             os.kill(int(open(pidfile).read()), 0)
+
+
+class OwnershipBase(Base):
+    def setUp(self):
+        super().setUp()
+        # Baseline handlers that do nothing: a signal that arrives when the runner under test is
+        # broken (outside its gate) must fail a named test, not kill or abort the test runner itself.
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            previous = signal.signal(sig, lambda *a: None)
+            self.addCleanup(signal.signal, sig, previous)
+        self.test_pgids = []
+        self.addCleanup(lambda: [kill_group_if_alive(g) for g in self.test_pgids])
+
+
+class SpawnBoundary(OwnershipBase):
+    """A signal landing exactly between the child existing and the runner owning it."""
+
+    def _run_with_signal_at_spawn(self, signum):
+        orig = subprocess.Popen
+        state = {"n": 0, "pid": None}
+
+        def spawn(*a, **k):
+            p = orig(*a, **k)
+            state["n"] += 1
+            if state["n"] == 1:
+                state["pid"] = p.pid
+                self.test_pgids.append(p.pid)
+                os.kill(os.getpid(), signum)  # the handler runs HERE, before spawn() returns
+            return p
+
+        raw = os.path.join(self.root, "raw")
+        with mock.patch.object(P.subprocess, "Popen", spawn):
+            try:
+                P.run_stage(("sleep", "60"), self.repo, dict(os.environ), raw, 60)
+            except BaseException as e:  # the exception type is the assertion
+                return state, e
+        self.fail("no exception was delivered")
+
+    def test_sigint_at_spawn_boundary_still_collects_the_child(self):
+        state, exc = self._run_with_signal_at_spawn(signal.SIGINT)
+        self.assertIsInstance(exc, KeyboardInterrupt)
+        self.assertEqual(exc.collection["outcome"], "collected")
+        self.assertTrue(group_gone(state["pid"]), "child created at the boundary must not survive")
+
+    def test_sigterm_at_spawn_boundary_still_collects_the_child(self):
+        state, exc = self._run_with_signal_at_spawn(signal.SIGTERM)
+        self.assertIsInstance(exc, P.Interrupted)
+        self.assertEqual(exc.signum, signal.SIGTERM)
+        self.assertEqual(exc.collection["outcome"], "collected")
+        self.assertTrue(group_gone(state["pid"]))
+
+    def test_signal_during_private_state_setup_cleans_private_directories(self):
+        real = P.inventory
+
+        def inventory_then_sigterm(*a, **k):
+            os.kill(os.getpid(), signal.SIGTERM)  # after the private dirs exist, before any stage
+            return real(*a, **k)
+
+        with mock.patch.object(P, "inventory", inventory_then_sigterm):
+            with self.assertRaises(P.Interrupted):
+                self.run_stages((("one", ("true",)),))
+        self.assertFalse([d for d in os.listdir(self.out) if d.startswith("profile-tmp-")], "private temp must be removed")
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertIn("interrupted", saved["status"])
+
+
+class RepeatedAndRealSignals(OwnershipBase):
+    def test_repeated_interrupts_during_collection_do_not_abandon_it(self):
+        ready = os.path.join(self.root, "ready")
+        raw = os.path.join(self.root, "raw")
+        sent = []
+        real_killpg = P._killpg
+
+        def spying_killpg(pgid, sig):
+            r = real_killpg(pgid, sig)
+            if sig == signal.SIGTERM:
+                sent.append(pgid)
+            return r
+
+        def helper():
+            if not wait_for(ready):
+                return
+            os.kill(os.getpid(), signal.SIGTERM)  # first: delivered, starts collection
+            deadline = time.monotonic() + 20
+            while not sent and time.monotonic() < deadline:  # collection has sent TERM (child ignores it)
+                time.sleep(0.01)
+            os.kill(os.getpid(), signal.SIGINT)  # repeated while collection is waiting
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        script = 'trap "" TERM; echo $$ > %s; while :; do sleep 1; done' % ready
+        t = threading.Thread(target=helper)
+        t.start()
+        caught = None
+        try:
+            with mock.patch.object(P, "_killpg", spying_killpg), mock.patch.object(P, "TERM_GRACE_SECONDS", 0.6):
+                try:
+                    P.run_stage(("sh", "-c", script), self.repo, dict(os.environ), raw, 60)
+                except BaseException as e:  # whatever escapes is the assertion, even a stray KeyboardInterrupt
+                    caught = e
+        finally:
+            t.join()
+        pgid = int(read_text(ready))
+        self.test_pgids.append(pgid)
+        self.assertIsInstance(caught, P.Interrupted, "the FIRST signal (SIGTERM) must be the one delivered")
+
+        class _CM:  # keep the assertions below readable
+            exception = caught
+        cm = _CM
+        self.assertEqual(cm.exception.collection["outcome"], "collected")
+        self.assertTrue(group_gone(pgid))
+        self.assertEqual(len(P._GATE.received), 3, "all three signals were seen and counted")
+        self.assertIn("KILL:sent", cm.exception.collection["signals"], "TERM was ignored, so collection had to escalate")
+
+    def _run_driver(self, signum):
+        pidfile = os.path.join(self.root, "stage.pid")
+        driver = os.path.join(self.root, "driver.py")
+        with open(driver, "w") as f:
+            f.write(
+                "import functools, importlib.util, sys\n"
+                "spec = importlib.util.spec_from_file_location('p', %r)\n"
+                "P = importlib.util.module_from_spec(spec); spec.loader.exec_module(P)\n"
+                "stages = (('hang', ('sh', '-c', 'echo $$ > %s; sleep 60')),)\n"
+                "P.run_profile = functools.partial(P.run_profile, stages=stages, stage_timeout=120)\n"
+                "sys.exit(P.main(['--repo', %r, '--output-dir', %r, '--repeats', '1']))\n" % (os.path.join(HERE, "profile.py"), pidfile, self.repo, self.out)
+            )
+        p = subprocess.Popen([sys.executable, "-B", "-I", driver], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        try:
+            self.assertTrue(wait_for(pidfile), "stage never started")
+            stage_pid = int(read_text(pidfile))
+            self.test_pgids.append(stage_pid)
+            os.kill(p.pid, signum)
+            out, err = p.communicate(timeout=60)
+        finally:
+            if p.poll() is None:
+                os.killpg(p.pid, signal.SIGKILL)  # the driver's own session, created above
+                p.communicate()
+        return p.returncode, err.decode(), stage_pid
+
+    def test_real_sigterm_to_the_profiler_process_collects_the_stage_group(self):
+        rc, err, stage_pid = self._run_driver(signal.SIGTERM)
+        self.assertEqual(rc, 143, err)
+        self.assertIn("confirmed collected", err)
+        self.assertTrue(group_gone(stage_pid), "SIGTERM to the profiler must not leave its stage group running")
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertEqual(saved["interrupted_stage"]["collection"]["outcome"], "collected")
+        self.assertFalse([d for d in os.listdir(self.out) if d.startswith("profile-tmp-")])
+
+    def test_real_sigint_to_the_profiler_process_collects_the_stage_group(self):
+        rc, err, stage_pid = self._run_driver(signal.SIGINT)
+        self.assertEqual(rc, 130, err)
+        self.assertTrue(group_gone(stage_pid))
+
+
+class CollectionVerdicts(OwnershipBase):
+    def _fast_fail(self):
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(P, "_killpg", return_value="sent"))
+        for name in ("TERM_GRACE_SECONDS", "KILL_GRACE_SECONDS", "REAP_SECONDS"):
+            stack.enter_context(mock.patch.object(P, name, 0.2))
+        return stack
+
+    def test_group_state_distinguishes_absence_from_permission_failure(self):
+        with mock.patch.object(P.os, "killpg", side_effect=ProcessLookupError):
+            self.assertEqual(P.group_state(4242), "absent")
+        with mock.patch.object(P.os, "killpg", side_effect=PermissionError):
+            with mock.patch.object(P, "_group_members", return_value=None):
+                self.assertEqual(P.group_state(4242), "indeterminate", "EPERM with no way to look is NOT absence")
+            with mock.patch.object(P, "_group_members", return_value=[(9, "S"), (10, "Z")]):
+                self.assertEqual(P.group_state(4242), "alive")
+            with mock.patch.object(P, "_group_members", return_value=[(10, "Z"), (11, "Z+")]):
+                self.assertEqual(P.group_state(4242), "absent", "zombie-only group: macOS answers EPERM")
+        with mock.patch.object(P.os, "killpg", return_value=None):
+            self.assertEqual(P.group_state(4242), "alive")
+
+    def test_group_members_parses_ps_and_refuses_garbage(self):
+        class R:
+            returncode = 0
+            stdout = b"  10  4242 S\n  11  4242 Z+\n  12  1 Ss\n"
+        with mock.patch.object(P.subprocess, "run", return_value=R()):
+            self.assertEqual(P._group_members(4242), [(10, "S"), (11, "Z+")])
+        R.stdout = b"garbage line\n"
+        with mock.patch.object(P.subprocess, "run", return_value=R()):
+            self.assertIsNone(P._group_members(4242))
+
+    def _child(self):
+        p = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        self.test_pgids.append(p.pid)
+        self.addCleanup(p.wait)
+        return p
+
+    def test_collect_reports_survivors_when_the_group_cannot_be_killed(self):
+        p = self._child()
+        with self._fast_fail():
+            info = P._collect(p)
+        self.assertEqual(info["outcome"], "survivors")
+        self.assertFalse(P.collection_ok(info))
+        self.assertFalse(group_gone(p.pid), "the control really left a live group")
+
+    def test_collect_reports_indeterminate_when_the_group_cannot_be_inspected(self):
+        p = self._child()
+        with mock.patch.object(P, "group_state", return_value="indeterminate"):
+            info = P._collect(p)
+        self.assertEqual(info["outcome"], "indeterminate")
+        self.assertFalse(P.collection_ok(info))
+
+    def test_collect_confirms_a_real_group(self):
+        p = self._child()
+        info = P._collect(p)
+        self.assertEqual(info["outcome"], "collected")
+        self.assertTrue(info["direct_child_reaped"])
+
+    def test_leaked_group_that_cannot_be_collected_fails_the_run_and_names_it(self):
+        pidfile = os.path.join(self.root, "g.pid")
+        script = "sleep 60 & echo $! > %s; exit 0" % pidfile
+        with self._fast_fail():
+            r = self.run_stages((("leaky", ("sh", "-c", script)),))
+        s = r["runs"][0]["stages"][0]
+        self.test_pgids.append(s["collection"]["pgid"])
+        self.assertFalse(r["ok"])
+        self.assertEqual(s["collection"]["outcome"], "survivors")
+        self.assertTrue(any("not confirmed collected" in x for x in r["failures"]), r["failures"])
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_interrupt_with_failed_collection_keeps_evidence_and_says_so(self):
+        pidfile = os.path.join(self.root, "h.pid")
+
+        def send():
+            wait_for(pidfile)
+            os.kill(os.getpid(), signal.SIGINT)
+
+        t = threading.Thread(target=send)
+        t.start()
+        try:
+            with self._fast_fail():
+                with self.assertRaises(KeyboardInterrupt) as cm:
+                    self.run_stages((("hang", ("sh", "-c", "echo $$ > %s; sleep 60" % pidfile)),))
+        finally:
+            t.join()
+        self.test_pgids.append(int(read_text(pidfile)))
+        self.assertEqual(cm.exception.collection["outcome"], "survivors")
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertTrue(any("OWNERSHIP NOT CONFIRMED" in x for x in saved["failures"]), saved["failures"])
+        self.assertEqual(saved["interrupted_stage"]["name"], "hang")
+        self.assertEqual(P.interrupt_exit_code(cm.exception), 3)
+        self.assertIn("NOT CONFIRMED COLLECTED", P._interrupt_message("profile", cm.exception))
+
+    def test_interrupt_message_is_conditional_on_verified_collection(self):
+        ok = KeyboardInterrupt()
+        ok.collection = {"outcome": "collected"}
+        none = KeyboardInterrupt()
+        bad = P.Interrupted(signal.SIGTERM)
+        bad.collection = {"outcome": "indeterminate", "pgid": 7}
+        self.assertIn("owned process group confirmed collected", P._interrupt_message("x", ok))
+        self.assertIn("no child was being collected", P._interrupt_message("x", none))
+        self.assertIn("NOT CONFIRMED", P._interrupt_message("x", bad))
+        self.assertEqual((P.interrupt_exit_code(ok), P.interrupt_exit_code(none), P.interrupt_exit_code(bad)), (130, 130, 3))
+
+
+class FinalWrite(Base):
+    def test_failed_final_results_write_raises_and_leaves_no_ok_true_file(self):
+        real = P.write_text_atomic
+        calls = {"n": 0}
+
+        def flaky(path, text):
+            if os.path.basename(path) == "results.json":
+                calls["n"] += 1
+                if calls["n"] == 3:  # start, after the stage, then the final save
+                    raise OSError("disk full")
+            return real(path, text)
+
+        with mock.patch.object(P, "write_text_atomic", flaky):
+            with self.assertRaises(OSError):
+                self.run_stages((("one", ("true",)),))
+        self.assertEqual(calls["n"], 3)
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_private_temp_removal_failure_fails_the_run(self):
+        real = P._remove_tree
+
+        def failing(path):
+            if os.path.basename(path).startswith("profile-tmp-"):
+                return "cannot remove %s: busy" % os.path.basename(path)
+            return real(path)
+
+        with mock.patch.object(P, "_remove_tree", failing):
+            r = self.run_stages((("one", ("true",)),))
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("private temp cleanup failed" in f for f in r["failures"]), r["failures"])
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_silent_private_temp_removal_that_leaves_it_is_a_failure(self):
+        with mock.patch.object(P.shutil, "rmtree", lambda *a, **k: None):
+            r = self.run_stages((("one", ("true",)),))
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("still exists after removal" in f for f in r["failures"]), r["failures"])
+
+
+class Prechecks(Base):
+    def test_checkout_drift_between_stages_skips_the_next_stage(self):
+        marker = os.path.join(self.root, "stage2-ran")
+        real = P._checkout_state
+        calls = {"n": 0}
+
+        def drifting(repo, base_src, base_inv):
+            r = real(repo, base_src, base_inv)
+            calls["n"] += 1
+            if calls["n"] == 2:  # just after stage 1's own post-check, before stage 2's precheck
+                with open(os.path.join(repo, "scripts/scan_secrets.py"), "a") as f:
+                    f.write("# drift\n")
+            return r
+
+        with mock.patch.object(P, "_checkout_state", drifting):
+            r = self.run_stages((("one", ("true",)), ("two", ("sh", "-c", "echo x > %s" % marker))))
+        self.assertFalse(r["ok"])
+        self.assertFalse(os.path.exists(marker), "stage two must not run on a drifted checkout")
+        two = r["runs"][0]["stages"][1]
+        self.assertEqual(two["skipped"], "precheck failed")
+        self.assertEqual(two["precheck"]["source_changed"], ["scripts/scan_secrets.py"])
+        self.assertEqual(r["status"], "aborted-source-mutation")
+
+    def test_every_stage_records_a_passing_precheck(self):
+        r = self.run_stages((("one", ("true",)), ("two", ("true",))))
+        self.assertTrue(r["ok"], r["failures"])
+        for s in r["runs"][0]["stages"]:
+            self.assertTrue(s["precheck"]["ok"])
 
 
 class Integrity(Base):
