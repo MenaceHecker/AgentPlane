@@ -1,0 +1,6 @@
+$ make check-generated
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f2 source=035dab62687854493b47a361d82c7224da298780
+generate: deepcopy code is current
+manifests: CRDs are current
+check-generated: OK (nothing changed, nothing committed or staged by this check)
+exit=0

@@ -1,0 +1,1 @@
+First r1-fix mutation run (source d86a92f): F4 (completion barrier removed) SURVIVED because the delayed variant was not deterministic; see SUMMARY.txt. Preserved as evidence; the fix is the next commit and the full set was rerun under mutations/.

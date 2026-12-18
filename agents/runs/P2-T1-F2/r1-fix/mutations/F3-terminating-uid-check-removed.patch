@@ -1,0 +1,13 @@
+--- a/internal/apitest/fixture_ordering_test.go
++++ b/internal/apitest/fixture_ordering_test.go
+@@ -53,9 +53,7 @@
+ 	if err := c.Get(context.Background(), types.NamespacedName{Name: name}, &tn); err != nil {
+ 		return fmt.Errorf("the Tenant is not observable any more: %w", err)
+ 	}
+-	if tn.UID != uid {
+-		return fmt.Errorf("the Tenant uid is %s, want %s", tn.UID, uid)
+-	}
++
+ 	if tn.DeletionTimestamp == nil {
+ 		return errors.New("the Tenant has no deletionTimestamp")
+ 	}

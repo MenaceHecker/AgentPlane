@@ -1,0 +1,118 @@
+$ go test -count=3 -race -v ./internal/apitest -run '^(TestEndpointSelection.*|TestFixturePreparationDoesNotOverlapWatchedReconciliation|TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget|TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads)$'
+cwd=/private/tmp/agentplane-p2-t1-f2 source=035dab62687854493b47a361d82c7224da298780 assets=/private/tmp/agentplane-p2-t1-f2/bin/envtest-assets/k8s/1.37.0-darwin-arm64 TMPDIR=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.qorcJV version=1.37.0
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields
+--- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget (3.44s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace (0.00s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields (0.01s)
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+--- PASS: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+--- PASS: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+--- PASS: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+--- PASS: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+--- PASS: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+--- PASS: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+--- PASS: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.01s)
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation
+    fixture_ordering_test.go:489: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-19/resourcequotas overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-19/limitranges overlapped the direct fixture reconciliation manager POST /apis/networking.k8s.io/v1/namespaces/ord-old-19/networkpolicies overlapped the direct fixture reconciliation direct POST /api/v1/namespaces was answered 409 AlreadyExists direct POST /api/v1/namespaces/ord-old-19/resourcequotas was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces both writers attempted to create /api/v1/namespaces/ord-old-19/resourcequotas]
+--- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation (1.84s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts (1.54s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation (0.29s)
+=== RUN   TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads
+--- PASS: TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads (1.44s)
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields
+--- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget (1.45s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace (0.00s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields (0.01s)
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+--- PASS: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+--- PASS: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+--- PASS: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+--- PASS: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+--- PASS: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+--- PASS: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+--- PASS: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.01s)
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation
+    fixture_ordering_test.go:489: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-45/resourcequotas overlapped the direct fixture reconciliation manager PATCH /apis/agentplane.io/v1alpha1/tenants/ord-old-45/status overlapped the direct fixture reconciliation manager POST /apis/events.k8s.io/v1/namespaces/default/events overlapped the direct fixture reconciliation manager POST /api/v1/namespaces was answered 409 AlreadyExists manager POST /api/v1/namespaces/ord-old-45/resourcequotas was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces both writers attempted to create /api/v1/namespaces/ord-old-45/resourcequotas]
+--- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation (1.85s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts (1.54s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation (0.30s)
+=== RUN   TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads
+--- PASS: TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads (1.46s)
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted
+=== RUN   TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields
+--- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget (1.49s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_that_is_not_a_Tenant_namespace (0.00s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_labelled_for_a_Tenant_that_does_not_exist (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_namespace_carrying_another_uid (0.00s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/a_Tenant_that_is_being_deleted (0.01s)
+    --- PASS: TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget/an_Agent_that_claims_another_Tenant_in_its_own_fields (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+--- PASS: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+--- PASS: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+--- PASS: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+--- PASS: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+--- PASS: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+--- PASS: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+--- PASS: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.01s)
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation
+    fixture_ordering_test.go:489: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-71/resourcequotas overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-71/limitranges overlapped the direct fixture reconciliation manager POST /apis/networking.k8s.io/v1/namespaces/ord-old-71/networkpolicies overlapped the direct fixture reconciliation direct POST /api/v1/namespaces was answered 409 AlreadyExists direct POST /api/v1/namespaces/ord-old-71/resourcequotas was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces both writers attempted to create /api/v1/namespaces/ord-old-71/resourcequotas]
+--- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation (1.71s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts (1.43s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation (0.27s)
+=== RUN   TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads
+--- PASS: TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads (1.45s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	21.984s
+go test exit=0
+leftover processes naming the private TMPDIR: []
+private TMPDIR contents after run:        0 entries

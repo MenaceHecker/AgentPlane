@@ -1,0 +1,27 @@
+source HEAD d86a92ff4bdabbecec04f69f12c2a4f91e0aa894
+before sha256 internal/apitest/endpoint_selection_test.go fae35374afe2dc13c2bbcf4e2dbac416f51dca3d0e894d583a35599aaee21a1a
+before sha256 internal/apitest/fixture_ordering_test.go 343a5c63e32e554d9bea834e5a95c3fdd92dae47ca06ae75066bd89cd9c5a842
+before sha256 internal/apitest/manager_test.go cea3bff077c7fd440c5f1fc2422abc0a7fa6616a1dc8f1781c4971034bc21869
+before sha256 internal/apitest/agent_webhook_test.go ebfc194965df72dcb230b7ac507c6adc27497f509772d88ed15a7940614b4fce
+before sha256 internal/apitest/manager_leader_election_test.go 8a636fb405f579a72b10f6e2842c3049be8344283d29e33f8a57f49bbb5fd425
+== baseline first exit=0
+DETECTED-BEHAVIOURALLY E1-webhook-port-exclusion-disabled | exit=1 built=True restored=True required=['TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling'] named_failures=['TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes', 'TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling']
+DETECTED-BEHAVIOURALLY E2-chosen-port-distinctness-check-removed-(reservation-unaffected) | exit=1 built=True restored=True required=['TestEndpointSelectionNeverReturnsARepeatedCandidate'] named_failures=['TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes', 'TestEndpointSelectionNeverReturnsARepeatedCandidate']
+DETECTED-BEHAVIOURALLY E3-attempt-limit-ignored | exit=1 built=True restored=True required=['TestEndpointSelectionIsBoundedAndClosesWhatItOpened'] named_failures=['TestEndpointSelectionIsBoundedAndClosesWhatItOpened']
+DETECTED-BEHAVIOURALLY E4-listeners-not-closed | exit=1 built=True restored=True required=['TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling'] named_failures=['TestAStandbyKeepsServingTheAgentBudgetWebhookWhileAnotherManagerLeads', 'TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails', 'TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes', 'TestEndpointSelectionIgnoresAPortZeroCandidate', 'TestEndpointSelectionIsBoundedAndClosesWhatItOpened']
+DETECTED-BEHAVIOURALLY E5-candidate-closed-early-(reservation-removed) | exit=1 built=True restored=True required=['TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes'] named_failures=['TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails', 'TestEndpointSelectionHoldsEarlierCandidatesOpenWhileAcquiringLaterOnes', 'TestEndpointSelectionIgnoresAPortZeroCandidate', 'TestEndpointSelectionIsBoundedAndClosesWhatItOpened', 'TestEndpointSelectionNeverReturnsARepeatedCandidate']
+DETECTED-BEHAVIOURALLY F1-old-order-manager-started-before-fixtures-prepared | exit=1 built=True restored=True required=['TestFixturePreparationDoesNotOverlapWatchedReconciliation'] named_failures=['TestFixturePreparationDoesNotOverlapWatchedReconciliation', 'TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops', 'TestWebhookDeniesWhenTheNamespaceIsNotAProvedTenantNamespaceEvenForAZeroBudget']
+DETECTED-BEHAVIOURALLY F2-terminating-hold-check-removed | exit=1 built=True restored=True required=['TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition'] named_failures=['TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition']
+DETECTED-BEHAVIOURALLY F3-terminating-uid-check-removed | exit=1 built=True restored=True required=['TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition'] named_failures=['TestTerminatingTenantHoldIsObservableAndAnEarlyReleaseFailsThePrecondition']
+NOT-DETECTED-AS-REQUIRED F4-completion-barrier-removed-(inspect-right-after-direct-returns) | exit=0 built=True restored=True required=['TestFixturePreparationDoesNotOverlapWatchedReconciliation'] named_failures=[]
+DETECTED-BEHAVIOURALLY F5-delete-hold-release-not-wired-to-the-manager-stop | exit=1 built=True restored=True required=['TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops'] named_failures=['TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops']
+DETECTED-BEHAVIOURALLY F6-create-identity-keyed-by-path-not-object | exit=1 built=True restored=True required=['TestOverlapViolationsAreKeyedToObjectIdentityNotToTheCollection'] named_failures=['TestOverlapViolationsAreKeyedToObjectIdentityNotToTheCollection']
+DETECTED-BEHAVIOURALLY F7-beforeStop-hooks-ignored-by-the-manager-cleanup | exit=1 built=True restored=True required=['TestBeforeStopHooksRunWhileTheManagerIsStillServing'] named_failures=['TestBeforeStopHooksRunWhileTheManagerIsStillServing', 'TestNamespaceProofSetupReleasesTheDeleteHoldBeforeTheManagerStops']
+DETECTED-BEHAVIOURALLY F8-hold-cancellation-fallback-removed | exit=1 built=True restored=True required=['TestNamespaceDeleteHoldIsReleasedByReleaseAndByCancellation'] named_failures=['TestNamespaceDeleteHoldIsReleasedByReleaseAndByCancellation']
+after sha256 internal/apitest/endpoint_selection_test.go fae35374afe2dc13c2bbcf4e2dbac416f51dca3d0e894d583a35599aaee21a1a match=True
+after sha256 internal/apitest/fixture_ordering_test.go 343a5c63e32e554d9bea834e5a95c3fdd92dae47ca06ae75066bd89cd9c5a842 match=True
+after sha256 internal/apitest/manager_test.go cea3bff077c7fd440c5f1fc2422abc0a7fa6616a1dc8f1781c4971034bc21869 match=True
+after sha256 internal/apitest/agent_webhook_test.go ebfc194965df72dcb230b7ac507c6adc27497f509772d88ed15a7940614b4fce match=True
+after sha256 internal/apitest/manager_leader_election_test.go 8a636fb405f579a72b10f6e2842c3049be8344283d29e33f8a57f49bbb5fd425 match=True
+== baseline last exit=0
+unexpected_results=1

@@ -128,6 +128,20 @@ assets, installs the generated CRDs into it, and runs `internal/apitest`. Detail
   comes from `make test-envtest`, which fails on any skip or when nothing passed.
 - **Raw requests.** Negative cases post raw JSON so a field that is omitted really is omitted; a
   typed Go value would serialize a zero in its place.
+- **Manager endpoints** (P2-T1-F2). Tests pick a manager's metrics and health addresses together
+  with `selectLoopbackEndpoints`: every candidate listener stays open until all addresses are chosen,
+  the suite's webhook port is never selected (in any loopback spelling), attempts are bounded, and
+  every temporary listener is closed. The production options take plain strings, so the gap between
+  releasing a port and the manager binding it remains: an unrelated process can still take it, and
+  that fails the test normally. Do not claim more than that.
+- **Fixture ownership.** Once a manager is running, its Tenant controller reconciles every Tenant. A
+  test must finish preparing Tenant fixtures with direct `TenantReconciler` calls (`tenantNS`)
+  **before** it starts a watched manager; two writers on one fixture race to create the same
+  objects (`AlreadyExists`). `setupNamespaceProofEnv` is the shared example, and
+  `TestFixturePreparationDoesNotOverlapWatchedReconciliation` checks the order. envtest has no
+  namespace controller, so once a manager has deleted a Tenant's namespace the API server's own
+  lifecycle admission refuses new content in it before any webhook runs; a test that needs the
+  webhook's Terminating answer keeps the manager mid-deletion with a transport-level hold.
 - **Teardown.** The API server is stopped by `TestMain` on every normal exit, a stop error fails the
   run, and every test converts a panic into a failure so a crashing test cannot skip the stop. These
   processes are children of the `go test` binary, **not** of the ownership library behind the

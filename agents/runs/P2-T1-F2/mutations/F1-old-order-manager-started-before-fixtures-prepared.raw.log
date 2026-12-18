@@ -1,0 +1,16 @@
+$ go test -count=1 -race -v ./internal/apitest -run '^(TestFixturePreparationDoesNotOverlapWatchedReconciliation)$'
+cwd=/private/tmp/agentplane-p2-t1-f2 source=035dab62687854493b47a361d82c7224da298780 assets=/private/tmp/agentplane-p2-t1-f2/bin/envtest-assets/k8s/1.35.0-darwin-arm64 TMPDIR=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.bLer0Z version=1.35.0
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts
+    fixture_ordering_test.go:407: reconciling at-5: adding the finalizer: Operation cannot be fulfilled on tenants.agentplane.io "at-5": the object has been modified; please apply your changes to the latest version and try again
+=== RUN   TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation
+    fixture_ordering_test.go:484: old order violations (expected): [manager POST /api/v1/namespaces overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-6/resourcequotas overlapped the direct fixture reconciliation manager POST /api/v1/namespaces/ord-old-6/limitranges overlapped the direct fixture reconciliation manager POST /apis/networking.k8s.io/v1/namespaces/ord-old-6/networkpolicies overlapped the direct fixture reconciliation direct POST /api/v1/namespaces was answered 409 AlreadyExists direct POST /api/v1/namespaces/ord-old-6/resourcequotas was answered 409 AlreadyExists both writers attempted to create /api/v1/namespaces both writers attempted to create /api/v1/namespaces/ord-old-6/resourcequotas]
+--- FAIL: TestFixturePreparationDoesNotOverlapWatchedReconciliation (4.60s)
+    --- FAIL: TestFixturePreparationDoesNotOverlapWatchedReconciliation/corrected_order:_every_fixture_is_prepared,_then_the_watched_manager_starts (4.30s)
+    --- PASS: TestFixturePreparationDoesNotOverlapWatchedReconciliation/old_order:_the_same_checker_rejects_a_manager_started_before_the_manual_reconciliation (0.28s)
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/apitest	8.487s
+FAIL
+go test exit=1
+leftover processes naming the private TMPDIR: []
+private TMPDIR contents after run:        0 entries

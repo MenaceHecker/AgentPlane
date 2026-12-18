@@ -1,0 +1,4 @@
+$ go mod verify
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f2 source=035dab62687854493b47a361d82c7224da298780
+all modules verified
+exit=0

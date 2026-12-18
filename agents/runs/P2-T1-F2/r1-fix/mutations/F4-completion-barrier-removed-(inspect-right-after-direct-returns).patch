@@ -1,0 +1,18 @@
+--- a/internal/apitest/fixture_ordering_test.go
++++ b/internal/apitest/fixture_ordering_test.go
+@@ -681,15 +681,6 @@
+ 	case <-time.After(45 * time.Second):
+ 		t.Fatal("the direct reconciliation did not return")
+ 	}
+-	if delayManager {
+-		if bothCompleted(tap.records(), intended) {
+-			t.Fatal("setup: the manager's observation was supposed to be withheld until now")
+-		}
+-		releaseObservation()
+-	}
+-	if err := tap.waitFor(30*time.Second, "both writers' creates of "+intended+" to be recorded", func(recs []tapRecord) bool { return bothCompleted(recs, intended) }); err != nil {
+-		t.Fatalf("%v; records: %v", err, tap.records())
+-	}
+ 	recs := tap.records()
+ 	v := overlapViolations(recs)
+ 	if len(v) == 0 {

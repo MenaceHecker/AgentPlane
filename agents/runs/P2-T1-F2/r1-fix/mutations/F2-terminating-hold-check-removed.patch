@@ -1,0 +1,16 @@
+--- a/internal/apitest/fixture_ordering_test.go
++++ b/internal/apitest/fixture_ordering_test.go
+@@ -59,12 +59,7 @@
+ 	if tn.DeletionTimestamp == nil {
+ 		return errors.New("the Tenant has no deletionTimestamp")
+ 	}
+-	for _, f := range tn.Finalizers {
+-		if f == holdFinalizer {
+-			return nil
+-		}
+-	}
+-	return fmt.Errorf("the test-owned hold is gone (finalizers %v)", tn.Finalizers)
++	return nil
+ }
+ 
+ // prepareForeignUIDTenant builds a Tenant namespace whose ownership label carries another uid. Direct

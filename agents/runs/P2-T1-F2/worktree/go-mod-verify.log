@@ -1,0 +1,4 @@
+$ go mod verify
+cwd=/private/tmp/agentplane-p2-t1-f2 source=035dab62687854493b47a361d82c7224da298780
+all modules verified
+exit=0

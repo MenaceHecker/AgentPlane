@@ -1,0 +1,13 @@
+--- a/internal/apitest/fixture_ordering_test.go
++++ b/internal/apitest/fixture_ordering_test.go
+@@ -292,10 +292,6 @@
+ 						h.heldOne.Do(func() { close(h.held) })
+ 						select {
+ 						case <-h.release:
+-						case <-req.Context().Done():
+-							rec.end = time.Now()
+-							o.add(rec)
+-							return nil, req.Context().Err()
+ 						}
+ 					}
+ 				}

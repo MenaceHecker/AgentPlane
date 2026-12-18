@@ -1,0 +1,12 @@
+--- a/internal/apitest/manager_test.go
++++ b/internal/apitest/manager_test.go
+@@ -56,9 +56,6 @@
+ 		}
+ 	}
+ 	t.Cleanup(func() {
+-		for _, f := range beforeStop {
+-			f()
+-		}
+ 		if err := cancel(); err != nil {
+ 			t.Errorf("stopping the manager: %v", err)
+ 		}

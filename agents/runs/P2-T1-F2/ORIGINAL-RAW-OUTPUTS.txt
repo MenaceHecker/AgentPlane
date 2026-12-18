@@ -1,0 +1,19 @@
+Original raw outputs of the P2-T1-F2 validation run (source 035dab6), preserved verbatim
+as tracked .log copies of files that the repository's *.out ignore rule kept out of Git.
+Each copy is byte-identical to the original local file; the sha256 below is of that file.
+These are the ORIGINAL results. Anything produced later by the review-r1 fixes is under r1-fix/.
+Copied on 2026-12-17T20:51:03Z from the untouched original local files; nothing was regenerated or reconstructed.
+
+0dcde9956b300ef51a10b50adaf70040be4aede9728815bbbf5f558c1dc7431a  worktree/focused-1.35.0.out -> worktree/focused-1.35.0.raw.log
+db699c9939f701ee03170db995dc239f8e755243c9aa9ed6fcc4f56888c7b540  worktree/focused-1.37.0.out -> worktree/focused-1.37.0.raw.log
+23e03029ab34a12d11e7379146646abd428e91fb27e00256bd8adac4f07dd8a4  clean-clone/focused-1.35.0.out -> clean-clone/focused-1.35.0.raw.log
+46c2b1a6a0fb7091034c4ca9c8efb2ad3f995cc718c77593db2ca53a8f7c7586  clean-clone/focused-1.37.0.out -> clean-clone/focused-1.37.0.raw.log
+16de7cd5187674f0211118bbcafa093a297b4c9538eb442edbfe0a574ddd6640  mutations/E1-webhook-port-exclusion-disabled.out -> mutations/E1-webhook-port-exclusion-disabled.raw.log
+c4f8695b309a58581d3c24fc610cf864f1ebcb714c408c87939b29d62b16e300  mutations/E2-distinctness-and-reservation-disabled.out -> mutations/E2-distinctness-and-reservation-disabled.raw.log
+8e204ba6f3e4b94b4b9aeb3117c72ac7d81290d50b15b2aed165c8740c2738cd  mutations/E3-unbounded-style-attempt-limit-ignored.out -> mutations/E3-unbounded-style-attempt-limit-ignored.raw.log
+9e92c2a9f9e0fa5657930b840e2f85fff85a01c40eca345645a0acd52d63035a  mutations/E4-listeners-not-closed.out -> mutations/E4-listeners-not-closed.raw.log
+5b3b8bf3a9bd914853ef0e84e8e1ed8216f19fd1cd7c0ccaddaeb08b2558c5b8  mutations/F1-old-order-manager-started-before-fixtures-prepared.out -> mutations/F1-old-order-manager-started-before-fixtures-prepared.raw.log
+3b53266c823a7364e8f4e08c793b6448dd0af307875ba9ec6c5c321e04b80dc2  mutations/F2-terminating-hold-check-removed.out -> mutations/F2-terminating-hold-check-removed.raw.log
+5300188dedec8bca2c50fddc872dccb035601aa1beb8d256a46229048b336f1b  mutations/F3-terminating-uid-check-removed.out -> mutations/F3-terminating-uid-check-removed.raw.log
+1bb49f78d261b374898a517f98319bdab4bc194e0487f711aaff0143b332bee4  mutations/baseline-first.out -> mutations/baseline-first.raw.log
+79bc95ba957c0cea1d8528f675ddead94de2145fe17f32275a14be86f6708738  mutations/baseline-last.out -> mutations/baseline-last.raw.log

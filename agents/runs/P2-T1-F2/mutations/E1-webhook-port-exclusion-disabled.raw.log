@@ -1,0 +1,32 @@
+$ go test -count=1 -race -v ./internal/apitest -run '^TestEndpointSelection'
+cwd=/private/tmp/agentplane-p2-t1-f2 source=035dab62687854493b47a361d82c7224da298780 assets=/private/tmp/agentplane-p2-t1-f2/bin/envtest-assets/k8s/1.35.0-darwin-arm64 TMPDIR=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.jL85Wu version=1.35.0
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+    endpoint_selection_test.go:181: 127.0.0.1:34411: selected [127.0.0.1:34411 127.0.0.1:50001], want the two non-excluded ports
+    endpoint_selection_test.go:184: 127.0.0.1:34411: 2 listens, want 3 (the excluded candidate skipped)
+    endpoint_selection_test.go:181: localhost:34411: selected [127.0.0.1:34411 127.0.0.1:50001], want the two non-excluded ports
+    endpoint_selection_test.go:184: localhost:34411: 2 listens, want 3 (the excluded candidate skipped)
+    endpoint_selection_test.go:181: [::1]:34411: selected [127.0.0.1:34411 127.0.0.1:50001], want the two non-excluded ports
+    endpoint_selection_test.go:184: [::1]:34411: 2 listens, want 3 (the excluded candidate skipped)
+    endpoint_selection_test.go:181: [::ffff:127.0.0.1]:34411: selected [127.0.0.1:34411 127.0.0.1:50001], want the two non-excluded ports
+    endpoint_selection_test.go:184: [::ffff:127.0.0.1]:34411: 2 listens, want 3 (the excluded candidate skipped)
+--- FAIL: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+--- PASS: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+--- PASS: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+--- PASS: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+--- PASS: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+--- PASS: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+--- PASS: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.01s)
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/apitest	3.099s
+FAIL
+go test exit=1
+leftover processes naming the private TMPDIR: []
+private TMPDIR contents after run:        0 entries

@@ -303,7 +303,8 @@ func (s *testSuite) electionNamespace(t *testing.T, c client.Client) string {
 
 func electionOptions(t *testing.T, ns string) manager.Options {
 	t.Helper()
-	return manager.Options{MetricsAddr: freeLoopbackAddr(t), HealthAddr: freeLoopbackAddr(t), LeaderElectionNamespace: ns, SkipControllerNameValidation: true}
+	eps := selectLoopbackEndpoints(t, 2) // distinct, and never the suite webhook port a standby may also serve on
+	return manager.Options{MetricsAddr: eps[0], HealthAddr: eps[1], LeaderElectionNamespace: ns, SkipControllerNameValidation: true}
 }
 
 func getLease(c client.Client, ns string) (*coordinationv1.Lease, error) {

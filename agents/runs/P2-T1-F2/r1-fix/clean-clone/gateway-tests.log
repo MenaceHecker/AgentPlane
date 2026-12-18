@@ -1,0 +1,5 @@
+$ go test -count=1 -race ./internal/gateway ./cmd/gateway
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f2r source=ed1b38e4e6146cb80f03dc3221fd54aaee764334
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	7.508s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	3.186s
+exit=0

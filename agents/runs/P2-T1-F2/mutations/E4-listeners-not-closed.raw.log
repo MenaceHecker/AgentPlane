@@ -1,0 +1,51 @@
+$ go test -count=1 -race -v ./internal/apitest -run '^TestEndpointSelection'
+cwd=/private/tmp/agentplane-p2-t1-f2 source=035dab62687854493b47a361d82c7224da298780 assets=/private/tmp/agentplane-p2-t1-f2/bin/envtest-assets/k8s/1.35.0-darwin-arm64 TMPDIR=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.kdpfXi version=1.35.0
+=== RUN   TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling
+    endpoint_selection_test.go:183: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 1 (port 127.0.0.1:50001) closed 0 times, want exactly once
+    endpoint_selection_test.go:183: listener 2 (port 127.0.0.1:50002) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionNeverReturnsTheWebhookPortInAnySpelling (0.00s)
+=== RUN   TestEndpointSelectionNeverReturnsARepeatedCandidate
+    endpoint_selection_test.go:196: listener 0 (port 127.0.0.1:40000) closed 0 times, want exactly once
+    endpoint_selection_test.go:196: listener 1 (port 127.0.0.1:40000) closed 0 times, want exactly once
+    endpoint_selection_test.go:196: listener 2 (port 127.0.0.1:40000) closed 0 times, want exactly once
+    endpoint_selection_test.go:196: listener 3 (port 127.0.0.1:40001) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionNeverReturnsARepeatedCandidate (0.00s)
+=== RUN   TestEndpointSelectionIgnoresAPortZeroCandidate
+    endpoint_selection_test.go:205: listener 0 (port 127.0.0.1:0) closed 0 times, want exactly once
+    endpoint_selection_test.go:205: listener 1 (port 127.0.0.1:40010) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionIgnoresAPortZeroCandidate (0.00s)
+=== RUN   TestEndpointSelectionIsBoundedAndClosesWhatItOpened
+    endpoint_selection_test.go:221: listener 0 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:221: listener 1 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:221: listener 2 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:221: listener 3 (port 127.0.0.1:34411) closed 0 times, want exactly once
+    endpoint_selection_test.go:221: listener 4 (port 127.0.0.1:34411) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionIsBoundedAndClosesWhatItOpened (0.00s)
+=== RUN   TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails
+    endpoint_selection_test.go:233: listener 0 (port 127.0.0.1:40020) closed 0 times, want exactly once
+    endpoint_selection_test.go:233: listener 1 (port 127.0.0.1:40021) closed 0 times, want exactly once
+--- FAIL: TestEndpointSelectionClosesPartialSelectionsWhenAcquisitionFails (0.00s)
+=== RUN   TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest
+    endpoint_selection_test.go:240: got [127.0.0.1:40030 127.0.0.1:40031 127.0.0.1:40032], <nil>; want the close error and no endpoints
+--- FAIL: TestEndpointSelectionReportsACloseFailureAndStillClosesTheRest (0.00s)
+=== RUN   TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest
+--- PASS: TestEndpointSelectionRejectsAnUnusableExclusionAndAnEmptyRequest (0.00s)
+=== RUN   TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased
+    endpoint_selection_test.go:279: selected endpoint 127.0.0.1:57831 was not released: listen tcp 127.0.0.1:57831: bind: address already in use
+--- FAIL: TestEndpointSelectionWithRealListenersIsDistinctLoopbackAndReleased (0.00s)
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/apitest	4.925s
+FAIL
+go test exit=1
+leftover processes naming the private TMPDIR: []
+private TMPDIR contents after run:        0 entries

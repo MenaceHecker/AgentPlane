@@ -1,0 +1,3 @@
+$ git merge-base --is-ancestor bd9c1a2cde7a89005bffa321c3f1375cc4c9362d HEAD
+cwd=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/cc-f2r source=ed1b38e4e6146cb80f03dc3221fd54aaee764334
+exit=0

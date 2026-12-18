@@ -1,0 +1,14 @@
+--- a/internal/apitest/endpoint_selection_test.go
++++ b/internal/apitest/endpoint_selection_test.go
+@@ -68,10 +68,7 @@
+ 	// Every listener this call opened is closed exactly once on every path, and a close failure is reported.
+ 	defer func() {
+ 		var errs []error
+-		for _, l := range held {
+-			if cerr := l.Close(); cerr != nil {
+-				errs = append(errs, cerr)
+-			}
++		for range held {
+ 		}
+ 		if len(errs) > 0 {
+ 			endpoints = nil

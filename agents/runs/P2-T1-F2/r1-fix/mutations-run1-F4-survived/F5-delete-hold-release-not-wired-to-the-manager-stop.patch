@@ -1,0 +1,11 @@
+--- a/internal/apitest/fixture_ordering_test.go
++++ b/internal/apitest/fixture_ordering_test.go
+@@ -141,7 +141,7 @@
+ 	held, release := tap.holdNamespaceDelete(t, fx.terminating.Name)
+ 	env.releaseDelete = release
+ 	// release also runs inside the manager's own stop, before it is cancelled (see holdNamespaceDelete).
+-	env.id = s.activateBudgetWebhookCfg(t, tap.wrap(s.cfg, "manager"), plain, fx.primary, append([]func(){release}, extraBeforeStop...)...)
++	env.id = s.activateBudgetWebhookCfg(t, tap.wrap(s.cfg, "manager"), plain, fx.primary, extraBeforeStop...)
+ 	select {
+ 	case <-held:
+ 	case <-time.After(30 * time.Second):

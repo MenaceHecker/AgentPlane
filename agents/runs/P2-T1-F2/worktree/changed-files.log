@@ -1,0 +1,11 @@
+$ git diff --name-status bd9c1a2cde7a89005bffa321c3f1375cc4c9362d HEAD
+cwd=/private/tmp/agentplane-p2-t1-f2 source=035dab62687854493b47a361d82c7224da298780
+A	agents/plans/P2-T1-F2.md
+M	docs/PROGRESS.md
+M	docs/controller-development.md
+M	internal/apitest/agent_webhook_test.go
+A	internal/apitest/endpoint_selection_test.go
+A	internal/apitest/fixture_ordering_test.go
+M	internal/apitest/manager_leader_election_test.go
+M	internal/apitest/manager_test.go
+exit=0

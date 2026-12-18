@@ -1,0 +1,24 @@
+--- a/internal/apitest/fixture_ordering_test.go
++++ b/internal/apitest/fixture_ordering_test.go
+@@ -126,16 +126,11 @@
+ // uses it for why). plain is the client for everything that is not direct fixture reconciliation.
+ func (s *testSuite) setupNamespaceProofEnv(t *testing.T, direct, plain client.Client, tap *orderingTap) namespaceProofEnv {
+ 	t.Helper()
+-	fx := s.prepareNamespaceProofFixtures(t, direct)
+-	env := namespaceProofEnv{fx: fx, existingTenants: tenantCount(t, plain), reconcileBaseline: tenantReconcileTotal(t)}
+-	held, release := tap.holdNamespaceDelete(t, fx.terminating.Name)
+-	env.releaseDelete = release
+-	env.id = s.activateBudgetWebhookCfg(t, tap.wrap(s.cfg, "manager"), plain, fx.primary)
+-	select {
+-	case <-held:
+-	case <-time.After(30 * time.Second):
+-		t.Fatal("the manager never began deleting the terminating Tenant's namespace")
+-	}
++	primary := s.tenantNS(t, direct)
++	env := namespaceProofEnv{existingTenants: tenantCount(t, plain), reconcileBaseline: tenantReconcileTotal(t)}
++	env.releaseDelete = func() {}
++	env.id = s.activateBudgetWebhookCfg(t, tap.wrap(s.cfg, "manager"), plain, primary)
++	env.fx = namespaceProofFixtures{primary: primary, foreignUID: s.prepareForeignUIDTenant(t, direct), terminating: s.prepareTerminatingTenant(t, direct)}
+ 	return env
+ }
+ 

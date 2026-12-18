@@ -1,0 +1,11 @@
+--- a/internal/apitest/endpoint_selection_test.go
++++ b/internal/apitest/endpoint_selection_test.go
+@@ -86,7 +86,7 @@
+ 		}
+ 		held = append(held, l)
+ 		tcp, ok := l.Addr().(*net.TCPAddr)
+-		if !ok || tcp.Port == 0 || excluded[tcp.Port] || chosen[tcp.Port] {
++		if !ok || tcp.Port == 0 || chosen[tcp.Port] {
+ 			continue // kept open until the end, so the same port cannot be offered again
+ 		}
+ 		chosen[tcp.Port] = true

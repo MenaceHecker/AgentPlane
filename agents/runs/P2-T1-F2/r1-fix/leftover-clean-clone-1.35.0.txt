@@ -1,0 +1,11 @@
+Leftover found after the clean-clone focused run on Kubernetes 1.35.0 (recorded 2026-12-17T22:39:20Z before removal)
+path: /var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T//envtest-f2.qeJlJe
+<private TMPDIR>
+<private TMPDIR>/k8s_test_framework_1039050076
+<private TMPDIR>/k8s_test_framework_1039050076/sa-signer.crt
+<private TMPDIR>/k8s_test_framework_1039050076/3568196752.kubecfg
+<private TMPDIR>/k8s_test_framework_1039050076/apiserver.key
+<private TMPDIR>/k8s_test_framework_1039050076/client-cert-auth-ca.crt
+<private TMPDIR>/k8s_test_framework_1039050076/sa-signer.key
+<private TMPDIR>/k8s_test_framework_1039050076/apiserver.crt
+no process named this path (pgrep): []

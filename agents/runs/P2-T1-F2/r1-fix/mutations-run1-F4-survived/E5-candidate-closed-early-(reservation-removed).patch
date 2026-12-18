@@ -1,0 +1,11 @@
+--- a/internal/apitest/endpoint_selection_test.go
++++ b/internal/apitest/endpoint_selection_test.go
+@@ -84,7 +84,7 @@
+ 		if lerr != nil {
+ 			return nil, fmt.Errorf("acquiring a loopback endpoint (attempt %d, %d of %d selected): %w", attempt+1, len(endpoints), n, lerr)
+ 		}
+-		held = append(held, l)
++		_ = l.Close()
+ 		tcp, ok := l.Addr().(*net.TCPAddr)
+ 		if !ok || tcp.Port == 0 || excluded[tcp.Port] || chosen[tcp.Port] {
+ 			continue // kept open until the end, so the same port cannot be offered again
