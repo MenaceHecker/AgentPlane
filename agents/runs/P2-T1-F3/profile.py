@@ -202,9 +202,12 @@ def inventory(repo, paths=None):
     repo_b = os.fsencode(repo)
     if paths is None:
         paths = tracked_paths(repo)
-    expected = len(tracked_paths(repo))
+    tracked = tracked_paths(repo)
+    expected = len(tracked)
     if len(paths) != expected:
         raise InventoryError("inventory has %d paths but git ls-files -z lists %d" % (len(paths), expected))
+    if len(set(paths)) != len(paths) or set(paths) != set(tracked):
+        raise InventoryError("inventory paths are not exactly the tracked paths (duplicate or substituted entry)")
     entries = []
     regular = 0
     regular_bytes = 0
@@ -652,18 +655,73 @@ def run_profile(repo, output_dir, repeats, stages=STAGES, stage_timeout=STAGE_TI
         return results
 
 
-def compare_inventories(a_path, b_path):
-    """Compare two inventory.json files; returns a dict. Parity requires identical entries."""
-    with open(a_path) as f:
-        a = json.load(f)["entries"]
-    with open(b_path) as f:
-        b = json.load(f)["entries"]
+def _validate_inventory(doc, label):
+    """Strict schema check of a saved inventory.json. Returns the entries or raises InventoryError."""
+    if not isinstance(doc, dict) or set(doc) != {"entries"} or not isinstance(doc["entries"], list):
+        raise InventoryError("%s: not an inventory document ({entries: [...]})" % label)
+    seen = set()
+    for i, e in enumerate(doc["entries"]):
+        if not isinstance(e, dict) or set(e) != {"path", "kind", "size", "mode", "sha256"}:
+            raise InventoryError("%s: entry %d has the wrong shape" % (label, i))
+        if not isinstance(e["path"], str) or not e["path"]:
+            raise InventoryError("%s: entry %d has no path" % (label, i))
+        if e["path"] in seen:
+            raise InventoryError("%s: duplicate path %s" % (label, json.dumps(e["path"])))
+        seen.add(e["path"])
+        if e["kind"] not in ("file", "symlink", "other"):
+            raise InventoryError("%s: entry %d has unknown kind" % (label, i))
+        if not isinstance(e["size"], int) or isinstance(e["size"], bool) or e["size"] < 0:
+            raise InventoryError("%s: entry %d has an invalid size" % (label, i))
+        if not isinstance(e["mode"], str) or not re.fullmatch(r"0o[0-7]+", e["mode"]):
+            raise InventoryError("%s: entry %d has an invalid mode" % (label, i))
+        want_digest = e["kind"] != "other"
+        if not isinstance(e["sha256"], str) or bool(re.fullmatch(r"[0-9a-f]{64}", e["sha256"])) != want_digest or (not want_digest and e["sha256"] != ""):
+            raise InventoryError("%s: entry %d has an invalid sha256 for kind %s" % (label, i, e["kind"]))
+    return doc["entries"]
+
+
+def inventory_digest(entries):
+    return sha256_bytes(json.dumps(entries, sort_keys=True, ensure_ascii=True).encode("ascii"))
+
+
+def _load_inventory(path, repo=None):
+    label = os.path.basename(os.path.dirname(os.path.abspath(path))) + "/" + os.path.basename(path)
+    with open(path) as f:
+        entries = _validate_inventory(json.load(f), label)
+    digest = inventory_digest(entries)
+    sibling = os.path.join(os.path.dirname(os.path.abspath(path)), "results.json")
+    if os.path.isfile(sibling):
+        with open(sibling) as f:
+            summary = json.load(f).get("inventory_summary") or {}
+        if "total_paths" in summary and summary["total_paths"] != len(entries):
+            raise InventoryError("%s: %d entries but the run recorded total_paths=%s" % (label, len(entries), summary["total_paths"]))
+        if "inventory_sha256" in summary and summary["inventory_sha256"] != digest:
+            raise InventoryError("%s: entries do not hash to the run's recorded inventory_sha256" % label)
+    if repo is not None:
+        tracked = {os.fsdecode(p) for p in tracked_paths(repo)}
+        paths = {e["path"] for e in entries}
+        if paths != tracked:
+            raise InventoryError("%s: paths are not exactly the tracked paths of %s (%d missing, %d extra)" % (label, "<checkout>", len(tracked - paths), len(paths - tracked)))
+    return entries, digest
+
+
+def compare_inventories(a_path, b_path, repo_a=None, repo_b=None):
+    """Compare two inventory.json files after validating each. Parity requires identical entries.
+
+    Validation: schema, unique paths, entry count and digest against the run's own results.json when
+    it sits beside the file, and (when repo_a/repo_b are given) exact tracked-path membership.
+    """
+    a, da = _load_inventory(a_path, repo_a)
+    b, db = _load_inventory(b_path, repo_b)
     ia = {e["path"]: e for e in a}
     ib = {e["path"]: e for e in b}
     only_a = sorted(set(ia) - set(ib))
     only_b = sorted(set(ib) - set(ia))
     differ = sorted(p for p in set(ia) & set(ib) if ia[p] != ib[p])
-    return {"identical": not (only_a or only_b or differ), "only_in_first": only_a, "only_in_second": only_b, "content_or_mode_differs": differ, "first_count": len(a), "second_count": len(b)}
+    identical = not (only_a or only_b or differ) and len(a) == len(b)
+    return {"identical": identical, "only_in_first": only_a, "only_in_second": only_b, "content_or_mode_differs": differ,
+            "first_count": len(a), "second_count": len(b), "first_inventory_sha256": da, "second_inventory_sha256": db,
+            "membership_checked_against_checkouts": repo_a is not None and repo_b is not None}
 
 
 def _interrupt_message(what, e):
@@ -690,10 +748,16 @@ def main(argv):
     ap.add_argument("--output-dir")
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--compare", nargs=2, metavar=("A", "B"))
+    ap.add_argument("--repo-a", help="with --compare: checkout whose tracked paths inventory A must match exactly")
+    ap.add_argument("--repo-b", help="with --compare: checkout whose tracked paths inventory B must match exactly")
     ap.add_argument("--output")
     args = ap.parse_args(argv)
     if args.compare:
-        cmp = compare_inventories(*args.compare)
+        try:
+            cmp = compare_inventories(args.compare[0], args.compare[1], args.repo_a, args.repo_b)
+        except (InventoryError, ProfileError, OSError, ValueError) as e:
+            sys.stderr.write("compare: FAILED: %s\n" % e)
+            return 1
         text = json.dumps(cmp, indent=1, sort_keys=True) + "\n"
         if args.output:
             write_text_atomic(args.output, text)

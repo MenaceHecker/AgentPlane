@@ -559,6 +559,106 @@ class Prechecks(Base):
             self.assertTrue(s["precheck"]["ok"])
 
 
+class InventoryValidation(Base):
+    def _profile_pair(self):
+        clone = os.path.join(self.root, "clone")
+        sh(self.root, "git", "clone", "-q", "--no-hardlinks", self.repo, clone)
+        out2 = os.path.join(self.root, "evidence2")
+        P.run_profile(self.repo, self.out, 1, stages=(("one", ("true",)),))
+        P.run_profile(clone, out2, 1, stages=(("one", ("true",)),))
+        return clone, out2
+
+    def _rewrite(self, directory, fn):
+        path = os.path.join(directory, "inventory.json")
+        doc = load_json(path)
+        fn(doc["entries"])
+        with open(path, "w") as f:
+            json.dump(doc, f, indent=1, sort_keys=True)
+
+    def test_inventory_rejects_equal_length_duplicate_and_substituted_paths(self):
+        tracked = P.tracked_paths(self.repo)
+        with open(os.path.join(self.repo, "extra.txt"), "w") as f:
+            f.write("untracked\n")
+        dup = [tracked[0], tracked[0]] + tracked[2:]
+        self.assertEqual(len(dup), len(tracked))
+        with self.assertRaises(P.InventoryError):
+            P.inventory(self.repo, paths=dup)
+        swapped = tracked[:-1] + [b"extra.txt"]
+        self.assertEqual(len(swapped), len(tracked))
+        with self.assertRaises(P.InventoryError):
+            P.inventory(self.repo, paths=swapped)
+
+    def test_compare_rejects_duplicate_entry_even_when_both_inventories_have_equal_length(self):
+        clone, out2 = self._profile_pair()
+        a, b = os.path.join(self.out, "inventory.json"), os.path.join(out2, "inventory.json")
+        self.assertTrue(P.compare_inventories(a, b)["identical"])
+        for d in (self.out, out2):
+            os.unlink(os.path.join(d, "results.json"))  # no run summary to cross-check: uniqueness alone must catch it
+            self._rewrite(d, lambda e: e.__setitem__(1, dict(e[0])))
+        with self.assertRaises(P.InventoryError):
+            P.compare_inventories(a, b)
+
+    def test_compare_rejects_substituted_entry_via_run_digest_and_via_membership(self):
+        clone, out2 = self._profile_pair()
+        a, b = os.path.join(self.out, "inventory.json"), os.path.join(out2, "inventory.json")
+        for d in (self.out, out2):
+            self._rewrite(d, lambda e: e[1].__setitem__("path", "ghost.txt"))
+        with self.assertRaises(P.InventoryError):
+            P.compare_inventories(a, b)  # sibling results.json digest no longer matches
+        for d in (self.out, out2):
+            os.unlink(os.path.join(d, "results.json"))  # no run summary: only membership can catch it
+        self.assertTrue(P.compare_inventories(a, b)["identical"], "both equally wrong and nothing to check against")
+        with self.assertRaises(P.InventoryError):
+            P.compare_inventories(a, b, self.repo, clone)
+
+    def test_compare_rejects_count_mismatch_with_the_runs_own_summary(self):
+        clone, out2 = self._profile_pair()
+        a, b = os.path.join(self.out, "inventory.json"), os.path.join(out2, "inventory.json")
+        self._rewrite(self.out, lambda e: e.append(dict(e[0], path="extra-one.txt")))
+        res_path = os.path.join(self.out, "results.json")
+        res = load_json(res_path)
+        res["inventory_summary"]["inventory_sha256"] = P.inventory_digest(load_json(a)["entries"])  # digest consistent, count stale
+        with open(res_path, "w") as f:
+            json.dump(res, f)
+        with self.assertRaises(P.InventoryError):
+            P.compare_inventories(a, b)
+
+    def test_compare_checks_exact_membership_against_the_checkouts(self):
+        clone, out2 = self._profile_pair()
+        a, b = os.path.join(self.out, "inventory.json"), os.path.join(out2, "inventory.json")
+        r = P.compare_inventories(a, b, self.repo, clone)
+        self.assertTrue(r["identical"])
+        self.assertTrue(r["membership_checked_against_checkouts"])
+        self.assertEqual(r["first_inventory_sha256"], r["second_inventory_sha256"])
+
+    def test_malformed_inventory_documents_are_rejected(self):
+        h = "0" * 64
+        bad_docs = [
+            [], {"entries": "x"}, {"entries": [], "extra": 1}, {"entries": [{"path": "a"}]},
+            {"entries": [{"path": "a", "kind": "weird", "size": 1, "mode": "0o644", "sha256": h}]},
+            {"entries": [{"path": "a", "kind": "file", "size": -1, "mode": "0o644", "sha256": h}]},
+            {"entries": [{"path": "a", "kind": "file", "size": 1, "mode": "644", "sha256": h}]},
+            {"entries": [{"path": "a", "kind": "file", "size": 1, "mode": "0o644", "sha256": "xyz"}]},
+            {"entries": [{"path": "a", "kind": "other", "size": 1, "mode": "0o644", "sha256": h}]},
+            {"entries": [{"path": "", "kind": "file", "size": 1, "mode": "0o644", "sha256": h}]},
+        ]
+        for doc in bad_docs:
+            with self.subTest(doc=str(doc)[:60]):
+                with self.assertRaises(P.InventoryError):
+                    P._validate_inventory(doc, "t")
+        good = {"entries": [{"path": "a", "kind": "file", "size": 1, "mode": "0o644", "sha256": h}, {"path": "d", "kind": "other", "size": 0, "mode": "0o755", "sha256": ""}]}
+        self.assertEqual(len(P._validate_inventory(good, "t")), 2)
+
+    def test_compare_cli_fails_closed_on_a_malformed_manifest(self):
+        clone, out2 = self._profile_pair()
+        a, b = os.path.join(self.out, "inventory.json"), os.path.join(out2, "inventory.json")
+        self._rewrite(self.out, lambda e: e.append(dict(e[0])))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(P.main(["--compare", a, b]), 1)
+        self.assertIn("FAILED", err.getvalue())
+
+
 class Integrity(Base):
     def test_failed_output_write_cannot_yield_success(self):
         with mock.patch.object(P, "write_text_atomic", side_effect=OSError("disk full")):
