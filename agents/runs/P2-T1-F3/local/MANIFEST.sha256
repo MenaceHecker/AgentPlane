@@ -1,3 +1,9 @@
+6d61f45d2b37f025d0a0561f7fa7b4f4de441775e01c318ad5942595a407cb9b  ./acceptance-attempt1-failed/clone/SUMMARY.txt
+8264d77abf00a8e9c9881bf13c850cd392eea2e77a0f56b0ac3494117004b326  ./acceptance-attempt1-failed/clone/identity.log
+9a06fbee269a4937515a289a8e71aa5866ffbe90e20ea8ba616453db2c12d84a  ./acceptance-attempt1-failed/clone/unittest.log
+839460bff2282b1ebb2f5ad060d88d2269d0ac3e71e73a011ea8f946e2488cfc  ./acceptance-attempt1-failed/worktree/SUMMARY.txt
+8264d77abf00a8e9c9881bf13c850cd392eea2e77a0f56b0ac3494117004b326  ./acceptance-attempt1-failed/worktree/identity.log
+288916e2eef1249b31132e36a9fa60fb560570155b0136d6fa095b97259ab9da  ./acceptance-attempt1-failed/worktree/unittest.log
 e23f14878f97ecfdcc3662decf0459df572e00d28f4c6384fd5dfd528b777ced  ./baseline.profile.stdout.log
 b79a179aa39bb3e45c68ea68e50d1bc0bab03dcde863d6770ad732126fabea3e  ./baseline/inventory.json
 22553adb6ada6fdd96a473dd2ae5076a7e330607688bd989286a68beab9a89f4  ./baseline/results.json
@@ -30,7 +36,7 @@ e74ea4f9cc9999fa4b6c2978f265f15ffeafcfa71cb2d16891c9ef40c3fcd8fc  ./clean-clone/
 84725cdbbdcf3554d143c498fc8f70f459d56aea8c69e68b6f4e20fca6d8dbe7  ./clean-clone/stage-output/r3-working-tree.log
 3c5b522ea97cd475ac69e0627c562567ffb160e89414406a5a5db8afd5ad0164  ./driver.log
 010bde4f21613630cb1d5395b94448d2298092f0409eb3d0d1110a98d85c034b  ./inventory-compare.json
-0b30ee61eb7eee781c6eb8d8edfdc5f17fad436ad5f68a0633185bf934050e5d  ./mutation-controls.txt
+bba32bc5216d31d468b6264cd838037a3ab9e71d654a4a04ee27af411ad3a964  ./mutation-controls.txt
 1d439bdabac6d27342a6e94d341a4768a21b7a733557de146d67b7f4f95bf5e1  ./scaling.stdout.log
 427967ae33cd843e4b092566a64f26512a6b8959b7fe515b67cf1b14a0c12da4  ./scaling/results.json
 9b78bd4965c05d92c5e0471f1679d6ba7e2dfe56de6060ac2886cfcc943c9f78  ./scaling/scale-100-run1.log
@@ -43,4 +49,4 @@ ac377d5f122dc983907e79a0aa89c6ecb1caf30f6cc2039236852ef25d0caa7e  ./scaling/scal
 3bef710954430124afff3dbcef2895385c3edd3df8536810959e483032e4ea12  ./scaling/scale-500-run2.log
 8370c9de628af418688c845df4222d18fef82f616a649ff8b46ea79165a27aed  ./scaling/scale-500-run3.log
 17f7611b62057c97e245ffe8dea93e7e3ae1728ff4fbb27d1c790dbfe84e48ad  ./single-invocation-probe.txt
-5456da1b4ec69b95a454da20c6b17926d0ce3e5c940a42c3c50ec851aaaab328  ./unittest.txt
+a145fc251d0a7821bb99032a50de627c711d3c8c0d51b67d83cd82a57596ab08  ./unittest.txt
