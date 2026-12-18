@@ -115,7 +115,7 @@ def measure_once(repo, workdir, size, run_index, timeout=STAGE_TIMEOUT_SECONDS):
         return {
             "size": size, "run": run_index, "exit": res["exit"], "wall_seconds": res["seconds"],
             "scanner_reported": reported, "tracked_files": tracked, "added_files": added,
-            "fixed_scanner_files": len(SCANNER_FILES), "fixed_scanner_sha256": scanner,
+            "fixed_scanner_files": len(SCANNER_FILES), "fixed_scanner_sha256": P.hash_records(scanner),
             "corpus_template_sha256": manifest["template_sha256"], "corpus_template_bytes": manifest["template_bytes"],
             "output": text, "problems": problems,
         }

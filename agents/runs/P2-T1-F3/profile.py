@@ -149,6 +149,12 @@ def source_hashes(repo, files=SOURCE_FILES):
     return out
 
 
+def hash_records(hashes):
+    """Serialize path->sha256 as records, not as JSON keys: a key such as scan-secrets.sh next to a
+    hex value is what the repository's own generic-api-key rule flags (P2-T1-F3 first attempt)."""
+    return [{"path": k, "sha256": v} for k, v in sorted(hashes.items())]
+
+
 def refs_inventory(repo):
     refs = git(repo, "for-each-ref", "--format=%(refname) %(objectname)").stdout.decode("utf-8", "replace").splitlines()
     count = git(repo, "rev-list", "--all", "--count").stdout.decode().strip()
@@ -318,7 +324,7 @@ def run_profile(repo, output_dir, repeats, stages=STAGES, stage_timeout=STAGE_TI
         "environment": environment_record(repo),
         "refs": refs_inventory(repo),
         "inventory_summary": {k: v for k, v in base_inv.items() if k != "entries"},
-        "source_hashes_before_run": base_src,
+        "source_hashes_before_run": hash_records(base_src),
         "runs": [],
         "failures": [],
     }
@@ -381,7 +387,7 @@ def run_profile(repo, output_dir, repeats, stages=STAGES, stage_timeout=STAGE_TI
                 results["failures"].extend(problems)
                 run["stages"].append(res)
                 save()
-        results["source_hashes_after_run"] = source_hashes(repo)
+        results["source_hashes_after_run"] = hash_records(source_hashes(repo))
         results["status"] = "aborted-source-mutation" if aborted else "complete"
         results["ok"] = (not results["failures"]) and not aborted
     except BaseException as e:

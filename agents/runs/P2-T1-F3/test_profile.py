@@ -242,6 +242,13 @@ class Integrity(Base):
         with self.assertRaises(P.ProfileError):
             P.run_profile("relative/repo", self.out, 1)
 
+    def test_results_do_not_use_scanner_file_names_as_json_keys(self):
+        r = self.run_stages((("one", ("true",)),))
+        text = open(os.path.join(self.out, "results.json")).read()
+        self.assertNotIn('"scripts/scan_secrets.py":', text, "file names next to hashes trip the repo's own generic-api-key rule")
+        self.assertIn({"path": "scripts/scan_secrets.py", "sha256": P.sha256_bytes(b"# scanner\n")}, r["source_hashes_before_run"])
+        self.assertEqual(r["source_hashes_before_run"], r["source_hashes_after_run"])
+
     def test_output_dir_is_private(self):
         self.run_stages((("one", ("true",)),))
         self.assertEqual(os.stat(self.out).st_mode & 0o777, 0o700)
