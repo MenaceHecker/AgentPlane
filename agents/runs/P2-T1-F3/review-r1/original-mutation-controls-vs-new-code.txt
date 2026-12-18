@@ -1,0 +1,15 @@
+DETECTED: exit status ignored -> test_missing_executable_is_a_failed_stage_not_a_success, test_nonzero_stage_amid_successes_fails_run_but_is_retained_and_later_stages_run, test_timeout_stops_the_stage_and_fails
+MUTANT NOT APPLICABLE (pattern count 0): source change not a failure
+MUTANT NOT APPLICABLE (pattern count 0): leaked descendants not flagged
+MUTANT NOT APPLICABLE (pattern count 0): temp residue not a failure
+DETECTED: missing tracked path tolerated -> test_incomplete_inventory_missing_tracked_file_is_refused
+SURVIVED: inventory count check removed -> OK
+DETECTED: dirty tree accepted -> test_dirty_checkout_is_refused_before_any_stage
+DETECTED: output inside checkout accepted -> test_output_inside_the_checkout_is_refused
+MUTANT NOT APPLICABLE (pattern count 0): interrupt does not collect child
+DETECTED: missing executable raises/ignored -> test_missing_executable_is_a_failed_stage_not_a_success
+DETECTED: aborted run reports ok -> test_leaked_group_that_cannot_be_collected_fails_the_run_and_names_it, test_modified_tracked_content_changes_inventory_hash, test_new_untracked_file_in_checkout_counts_as_mutation, test_unexpected_source_mutation_fails_and_stops_further_stages, test_checkout_drift_between_stages_skips_the_next_stage, test_missing_executable_is_a_failed_stage_not_a_success, test_nonzero_stage_amid_successes_fails_run_but_is_retained_and_later_stages_run, test_private_temp_residue_fails_the_run_and_is_removed, test_stage_left_descendant_is_flagged_failed_and_collected, test_timeout_stops_the_stage_and_fails
+source hashes unchanged: True
+  83924a627d6a7400934a7cf4363b31d7d803aeafa2cf4d68ac1d6436f640b699 profile.py
+  84d7fc27a5174dddfd72038d55d92cf5f745ef4ae7f7c4e1c6474e90962128e6 scaling.py
+  ff57eeabb95b0d708bc5a7b325d650c9d8ea11841c3cbeedbb1c9e28565593a6 test_profile.py

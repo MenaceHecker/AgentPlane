@@ -1,0 +1,7 @@
+worktree head: 51f7dde58a19408765c763a8b2a5c1ad1d2f0bd0
+worktree status: [ M agents/runs/P2-T1-F3.md]
+83924a627d6a7400934a7cf4363b31d7d803aeafa2cf4d68ac1d6436f640b699  /private/tmp/agentplane-p2-t1-f3/agents/runs/P2-T1-F3/profile.py
+84d7fc27a5174dddfd72038d55d92cf5f745ef4ae7f7c4e1c6474e90962128e6  /private/tmp/agentplane-p2-t1-f3/agents/runs/P2-T1-F3/scaling.py
+ff57eeabb95b0d708bc5a7b325d650c9d8ea11841c3cbeedbb1c9e28565593a6  /private/tmp/agentplane-p2-t1-f3/agents/runs/P2-T1-F3/test_profile.py
+2bf22f77810423962498d2c9e2a0aadc3883505fa89268ae8480254fcc130577  /private/tmp/agentplane-p2-t1-f3/agents/runs/P2-T1-F3/mutation_controls.py
+8.30.1
