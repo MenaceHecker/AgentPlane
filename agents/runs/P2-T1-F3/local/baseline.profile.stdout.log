@@ -1,0 +1,13 @@
+repeat=1 stage=history exit=0 seconds=1.469
+repeat=1 stage=working-tree exit=0 seconds=218.330
+repeat=1 stage=go-sum-history exit=0 seconds=0.713
+repeat=1 stage=selftest exit=0 seconds=33.094
+repeat=2 stage=history exit=0 seconds=1.531
+repeat=2 stage=working-tree exit=0 seconds=224.291
+repeat=2 stage=go-sum-history exit=0 seconds=0.665
+repeat=2 stage=selftest exit=0 seconds=31.039
+repeat=3 stage=history exit=0 seconds=1.533
+repeat=3 stage=working-tree exit=0 seconds=219.402
+repeat=3 stage=go-sum-history exit=0 seconds=0.675
+repeat=3 stage=selftest exit=0 seconds=30.999
+profile: ok

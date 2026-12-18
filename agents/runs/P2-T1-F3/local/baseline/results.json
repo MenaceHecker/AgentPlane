@@ -1,0 +1,502 @@
+{
+ "environment": {
+  "cache_state": "not controlled: no cache purge and no cold-start claim; stage order is fixed, repeats are sequential on one machine",
+  "cpu_count": 11,
+  "cpu_model": "Apple M3 Pro",
+  "git_version": "git version 2.50.1 (Apple Git-155)",
+  "gitleaks_path": "/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/f3/bin/gitleaks",
+  "gitleaks_sha256": "ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f",
+  "gitleaks_version": "8.30.1",
+  "machine": "arm64",
+  "make_version": "GNU Make 3.81",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "python": "3.14.7",
+  "source_head": "c65f3523046af2936c620ff26f7cdc4277e3bada"
+ },
+ "failures": [],
+ "inventory_summary": {
+  "categories": {
+   "(root)": {
+    "bytes": 75475,
+    "files": 12
+   },
+   ".github": {
+    "bytes": 11521,
+    "files": 1
+   },
+   "agents": {
+    "bytes": 25872175,
+    "files": 3056
+   },
+   "api": {
+    "bytes": 34740,
+    "files": 7
+   },
+   "audit": {
+    "bytes": 0,
+    "files": 1
+   },
+   "cmd": {
+    "bytes": 86364,
+    "files": 14
+   },
+   "config": {
+    "bytes": 23141,
+    "files": 3
+   },
+   "controllers": {
+    "bytes": 0,
+    "files": 1
+   },
+   "deploy": {
+    "bytes": 6349,
+    "files": 9
+   },
+   "docs": {
+    "bytes": 618292,
+    "files": 208
+   },
+   "experiments": {
+    "bytes": 0,
+    "files": 2
+   },
+   "gateway": {
+    "bytes": 0,
+    "files": 1
+   },
+   "infra": {
+    "bytes": 0,
+    "files": 1
+   },
+   "internal": {
+    "bytes": 625249,
+    "files": 54
+   },
+   "mockmodel": {
+    "bytes": 116778,
+    "files": 15
+   },
+   "policy": {
+    "bytes": 0,
+    "files": 1
+   },
+   "scripts": {
+    "bytes": 973124,
+    "files": 43
+   }
+  },
+  "inventory_sha256": "6ffd81fc31eb8169d309c25ecc465d989abf128822e410fda76058c84bd98526",
+  "regular_bytes": 28443208,
+  "regular_files": 3429,
+  "size_distribution_ge_bytes": {
+   "ge_0": 2305,
+   "ge_1024": 662,
+   "ge_10240": 448,
+   "ge_102400": 12,
+   "ge_1048576": 2,
+   "ge_10485760": 0
+  },
+  "total_paths": 3429
+ },
+ "ok": true,
+ "refs": {
+  "commits_reachable_from_all_refs": 650,
+  "ref_count": 40,
+  "refs": [
+   "refs/heads/phase-2/secret-scan-timing",
+   "refs/remotes/origin/HEAD",
+   "refs/remotes/origin/docs/remove-claude-prompt",
+   "refs/remotes/origin/docs/remove-historical-claude-prompts",
+   "refs/remotes/origin/main",
+   "refs/remotes/origin/phase-0/adrs",
+   "refs/remotes/origin/phase-0/agent-protocol",
+   "refs/remotes/origin/phase-0/api-contracts",
+   "refs/remotes/origin/phase-0/exit-acceptance",
+   "refs/remotes/origin/phase-0/final-acceptance",
+   "refs/remotes/origin/phase-0/foundations-plan",
+   "refs/remotes/origin/phase-0/kind",
+   "refs/remotes/origin/phase-0/mockmodel",
+   "refs/remotes/origin/phase-0/normalize-progress",
+   "refs/remotes/origin/phase-0/record-kind-merge",
+   "refs/remotes/origin/phase-0/repo-bootstrap",
+   "refs/remotes/origin/phase-0/wrap-up",
+   "refs/remotes/origin/phase-1/agent-concurrency",
+   "refs/remotes/origin/phase-1/agent-controller",
+   "refs/remotes/origin/phase-1/controller-integration",
+   "refs/remotes/origin/phase-1/drift",
+   "refs/remotes/origin/phase-1/exit-acceptance",
+   "refs/remotes/origin/phase-1/leader-election-test-race",
+   "refs/remotes/origin/phase-1/netpol-enforcement",
+   "refs/remotes/origin/phase-1/p1-t1-merge-record",
+   "refs/remotes/origin/phase-1/p1-t3-merge-record",
+   "refs/remotes/origin/phase-1/p1-t4-merge-record",
+   "refs/remotes/origin/phase-1/p1-t6-live-review",
+   "refs/remotes/origin/phase-1/p1-t7-review",
+   "refs/remotes/origin/phase-1/p1-t7-review-r2",
+   "refs/remotes/origin/phase-1/p1-t7-review-r3",
+   "refs/remotes/origin/phase-1/restart-safety",
+   "refs/remotes/origin/phase-1/scaffold",
+   "refs/remotes/origin/phase-1/secret-scan-performance",
+   "refs/remotes/origin/phase-1/tenant-controller",
+   "refs/remotes/origin/phase-1/validation-webhook",
+   "refs/remotes/origin/phase-2/envtest-reliability",
+   "refs/remotes/origin/phase-2/gateway-skeleton",
+   "refs/remotes/origin/phase-2/go-security-patch",
+   "refs/remotes/origin/phase-2/secret-scan-timing"
+  ],
+  "refs_sha256": "02a5bda83a4f220a62e34b0360dba014736e4d9991bf4dcdab30466afa2b9c51"
+ },
+ "repeats": 3,
+ "repo": "<REPO>",
+ "runs": [
+  {
+   "repeat": 1,
+   "stages": [
+    {
+     "argv": [
+      "gitleaks",
+      "git",
+      "--redact",
+      "--no-banner",
+      "--log-opts=--all",
+      "."
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "history",
+     "output_bytes": 314,
+     "output_file": "stage-output/r1-history.log",
+     "output_sha256": "f20b5d3dfbadf0afdae6fa8b006658e12c471bf1915f63445af0463b0d7ec6ce",
+     "problems": [],
+     "repeat": 1,
+     "seconds": 1.4691951250424609,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "working-tree",
+     "output_bytes": 212,
+     "output_file": "stage-output/r1-working-tree.log",
+     "output_sha256": "cdb0aa918dc0ae24b9ced6e1ce90822aa0341cc16eea1559cde1bd848e73a57d",
+     "problems": [],
+     "repeat": 1,
+     "seconds": 218.33029399998486,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets-history"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "go-sum-history",
+     "output_bytes": 62,
+     "output_file": "stage-output/r1-go-sum-history.log",
+     "output_sha256": "61079e01da3be789a20de0009844d79e963c76f5b94907ae6b94db34a931be27",
+     "problems": [],
+     "repeat": 1,
+     "seconds": 0.7128372080624104,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets-selftest"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "selftest",
+     "output_bytes": 3647,
+     "output_file": "stage-output/r1-selftest.log",
+     "output_sha256": "71233fd2c07d19278efcc5e41ae1160f1d6b981ef55de7218e551e0271dee660",
+     "problems": [],
+     "repeat": 1,
+     "seconds": 33.09413487510756,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    }
+   ]
+  },
+  {
+   "repeat": 2,
+   "stages": [
+    {
+     "argv": [
+      "gitleaks",
+      "git",
+      "--redact",
+      "--no-banner",
+      "--log-opts=--all",
+      "."
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "history",
+     "output_bytes": 314,
+     "output_file": "stage-output/r2-history.log",
+     "output_sha256": "71bfb23224834c8a7a105399bd30bcab9366266ad23648451168ee5957e933d7",
+     "problems": [],
+     "repeat": 2,
+     "seconds": 1.531156999990344,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "working-tree",
+     "output_bytes": 212,
+     "output_file": "stage-output/r2-working-tree.log",
+     "output_sha256": "8561b65468ecee11d627d9c7e770ccdff8f87bb170f9c36d686ee26df9914746",
+     "problems": [],
+     "repeat": 2,
+     "seconds": 224.29050258395728,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets-history"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "go-sum-history",
+     "output_bytes": 62,
+     "output_file": "stage-output/r2-go-sum-history.log",
+     "output_sha256": "61079e01da3be789a20de0009844d79e963c76f5b94907ae6b94db34a931be27",
+     "problems": [],
+     "repeat": 2,
+     "seconds": 0.664871291955933,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets-selftest"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "selftest",
+     "output_bytes": 3647,
+     "output_file": "stage-output/r2-selftest.log",
+     "output_sha256": "99cd5c3873de1548923b1a8dfbf96c0b198a37cd487d13ea629cabbb44ce3490",
+     "problems": [],
+     "repeat": 2,
+     "seconds": 31.038763875025325,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    }
+   ]
+  },
+  {
+   "repeat": 3,
+   "stages": [
+    {
+     "argv": [
+      "gitleaks",
+      "git",
+      "--redact",
+      "--no-banner",
+      "--log-opts=--all",
+      "."
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "history",
+     "output_bytes": 314,
+     "output_file": "stage-output/r3-history.log",
+     "output_sha256": "6e4d7db83460c4f49d06e0cbbb75a4ab751126085bb0d993f1710e973140f193",
+     "problems": [],
+     "repeat": 3,
+     "seconds": 1.5334624579409137,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "working-tree",
+     "output_bytes": 212,
+     "output_file": "stage-output/r3-working-tree.log",
+     "output_sha256": "6ac807703fc37a4a4f3d23892e391ebf9f39106e4cfd8351a0f716db9868f7d5",
+     "problems": [],
+     "repeat": 3,
+     "seconds": 219.4022653750144,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets-history"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "go-sum-history",
+     "output_bytes": 62,
+     "output_file": "stage-output/r3-go-sum-history.log",
+     "output_sha256": "61079e01da3be789a20de0009844d79e963c76f5b94907ae6b94db34a931be27",
+     "problems": [],
+     "repeat": 3,
+     "seconds": 0.6746105829952285,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    },
+    {
+     "argv": [
+      "make",
+      "secrets-selftest"
+     ],
+     "error": null,
+     "exit": 0,
+     "inventory_matches": true,
+     "leaked_descendants": false,
+     "name": "selftest",
+     "output_bytes": 3647,
+     "output_file": "stage-output/r3-selftest.log",
+     "output_sha256": "6fc04ee25eeb83dc3bac9ff97f6d2c718032d23b6f5e0c2b2cf67871a45dec7c",
+     "problems": [],
+     "repeat": 3,
+     "seconds": 30.998599040904082,
+     "source_changed": [],
+     "timed_out": false,
+     "tmp_residue": [],
+     "tree_clean": true
+    }
+   ]
+  }
+ ],
+ "schema": 1,
+ "source_hashes_after_run": [
+  {
+   "path": ".github/workflows/ci.yml",
+   "sha256": "70571bcb8debb432a40c427a73d7f5f4ce05e3b1653b8b4be9ed7b69479fbeb5"
+  },
+  {
+   "path": ".gitleaks.toml",
+   "sha256": "ABSENT"
+  },
+  {
+   "path": ".pre-commit-config.yaml",
+   "sha256": "f2ae6e94eb3fd7656eee8a9921c6f0f0376b4dabacbb0032a4c1d4de16327815"
+  },
+  {
+   "path": "Makefile",
+   "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+  },
+  {
+   "path": "scripts/scan-secrets.sh",
+   "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+  },
+  {
+   "path": "scripts/scan_secrets.py",
+   "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+  },
+  {
+   "path": "scripts/test-secrets.sh",
+   "sha256": "a99b37209088e8deb023463279dd312fe7e543fcfe8cec2774a55c1d70bd1088"
+  },
+  {
+   "path": "scripts/tests/test_secret_scan.py",
+   "sha256": "22ad654078f2c1af7e88c1faecff37eec1b30f0c57965b12379c7f2fb68590ab"
+  }
+ ],
+ "source_hashes_before_run": [
+  {
+   "path": ".github/workflows/ci.yml",
+   "sha256": "70571bcb8debb432a40c427a73d7f5f4ce05e3b1653b8b4be9ed7b69479fbeb5"
+  },
+  {
+   "path": ".gitleaks.toml",
+   "sha256": "ABSENT"
+  },
+  {
+   "path": ".pre-commit-config.yaml",
+   "sha256": "f2ae6e94eb3fd7656eee8a9921c6f0f0376b4dabacbb0032a4c1d4de16327815"
+  },
+  {
+   "path": "Makefile",
+   "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+  },
+  {
+   "path": "scripts/scan-secrets.sh",
+   "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+  },
+  {
+   "path": "scripts/scan_secrets.py",
+   "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+  },
+  {
+   "path": "scripts/test-secrets.sh",
+   "sha256": "a99b37209088e8deb023463279dd312fe7e543fcfe8cec2774a55c1d70bd1088"
+  },
+  {
+   "path": "scripts/tests/test_secret_scan.py",
+   "sha256": "22ad654078f2c1af7e88c1faecff37eec1b30f0c57965b12379c7f2fb68590ab"
+  }
+ ],
+ "status": "complete"
+}
