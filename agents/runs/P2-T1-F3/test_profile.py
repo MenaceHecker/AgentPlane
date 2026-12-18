@@ -134,6 +134,13 @@ class StageVerdicts(Base):
 
 
 class Interrupts(Base):
+    def setUp(self):
+        super().setUp()
+        # A job started in the background inherits SIGINT as ignored, and Python then installs no
+        # KeyboardInterrupt handler; make the controls independent of how the suite was launched.
+        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
+        self.addCleanup(signal.signal, signal.SIGINT, previous)
+
     def test_interrupt_collects_the_child_and_its_descendant(self):
         pidfile = os.path.join(self.root, "child.pids")
         script = "sleep 60 & echo $$ $! > %s; wait" % pidfile
