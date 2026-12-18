@@ -1,0 +1,5 @@
+$ gitleaks dir --redact --no-banner agents/runs/P2-T1-F3
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r1 source=8ebc87a9288f06ae3e9362c2a83793879f47860b
+[90m6:12PM[0m [32mINF[0m [1mscanned ~3695230 bytes (3.70 MB) in 80.2ms[0m
+[90m6:12PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0

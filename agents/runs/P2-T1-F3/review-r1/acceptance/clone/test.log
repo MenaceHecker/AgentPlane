@@ -1,0 +1,19 @@
+$ make tes
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r1 source=8ebc87a9288f06ae3e9362c2a83793879f47860b
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	1.290s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	1.386s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	3.572s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	1.885s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	1.538s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	6.292s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	2.381s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	1.984s
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	2.465s
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	4.702s
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	4.459s
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	9.629s
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	2.670s
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	3.080s
+ok  	github.com/MenaceHecker/AgentPlane/internal/webhook	3.452s
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	6.290s
+exit=0

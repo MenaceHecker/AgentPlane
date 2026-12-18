@@ -1,0 +1,4 @@
+$ make fmt-check
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r1 source=8ebc87a9288f06ae3e9362c2a83793879f47860b
+fmt-check: OK
+exit=0
