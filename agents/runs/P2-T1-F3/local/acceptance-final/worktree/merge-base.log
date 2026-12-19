@@ -1,0 +1,3 @@
+$ git merge-base --is-ancestor c65f3523046af2936c620ff26f7cdc4277e3bada HEAD
+cwd=/private/tmp/agentplane-p2-t1-f3 source=8ae157af58ad791bbfb3cc023f0073d7b119374b
+exit=0

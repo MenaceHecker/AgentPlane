@@ -1,0 +1,11 @@
+{
+ "content_or_mode_differs": [],
+ "first_count": 3429,
+ "first_inventory_sha256": "6ffd81fc31eb8169d309c25ecc465d989abf128822e410fda76058c84bd98526",
+ "identical": true,
+ "membership_checked_against_checkouts": true,
+ "only_in_first": [],
+ "only_in_second": [],
+ "second_count": 3429,
+ "second_inventory_sha256": "6ffd81fc31eb8169d309c25ecc465d989abf128822e410fda76058c84bd98526"
+}

@@ -1,0 +1,40 @@
+DETECTED: [profile.py] exit status ignored -> test_missing_executable_is_a_failed_stage_not_a_success, test_nonzero_stage_amid_successes_fails_run_but_is_retained_and_later_stages_run, test_timeout_stops_the_stage_and_fails
+DETECTED: [profile.py] source change not a failure -> test_modified_tracked_content_changes_inventory_hash, test_unexpected_source_mutation_fails_and_stops_further_stages
+DETECTED: [profile.py] leaked descendants not flagged -> test_stage_left_descendant_is_flagged_failed_and_collected
+DETECTED: [profile.py] temp residue not a failure -> test_private_temp_residue_fails_the_run_and_is_removed
+DETECTED: [profile.py] missing tracked path tolerated -> test_incomplete_inventory_missing_tracked_file_is_refused
+DETECTED: [profile.py] inventory count and membership checks removed -> test_inventory_count_mismatch_is_refused, test_inventory_rejects_equal_length_duplicate_and_substituted_paths
+DETECTED: [profile.py] dirty tree accepted -> test_dirty_checkout_is_refused_before_any_stage
+DETECTED: [profile.py] output inside checkout accepted -> test_output_inside_the_checkout_is_refused
+DETECTED: [profile.py] interrupt does not collect child (claims it did) -> test_interrupt_with_failed_collection_keeps_evidence_and_says_so, test_interrupt_collects_the_child_and_its_descendant, test_interrupt_in_run_profile_writes_partial_failed_results_and_cleans_temp, test_real_sigint_to_the_profiler_process_collects_the_stage_group (+4 more)
+DETECTED: [profile.py] missing executable raises/ignored -> test_missing_executable_is_a_failed_stage_not_a_success
+DETECTED: [profile.py] aborted run reports ok -> test_leaked_group_that_cannot_be_collected_fails_the_run_and_names_it, test_modified_tracked_content_changes_inventory_hash, test_new_untracked_file_in_checkout_counts_as_mutation, test_unexpected_source_mutation_fails_and_stops_further_stages (+6 more)
+DETECTED: [profile.py] spawn window unprotected -> test_sigint_at_spawn_boundary_still_collects_the_child, test_sigterm_at_spawn_boundary_still_collects_the_child
+DETECTED: [profile.py] collection outcome not attached to exception -> test_interrupt_with_failed_collection_keeps_evidence_and_says_so, test_repeated_interrupts_during_collection_do_not_abandon_it, test_sigint_at_spawn_boundary_still_collects_the_child, test_sigterm_at_spawn_boundary_still_collects_the_child (+1 more)
+DETECTED: [profile.py] permission error treated as absence -> test_group_state_distinguishes_absence_from_permission_failure
+DETECTED: [profile.py] collect always claims collected -> test_collect_reports_indeterminate_when_the_group_cannot_be_inspected, test_collect_reports_survivors_when_the_group_cannot_be_killed, test_interrupt_with_failed_collection_keeps_evidence_and_says_so, test_leaked_group_that_cannot_be_collected_fails_the_run_and_names_it
+DETECTED: [profile.py] later signals can replace the first -> test_repeated_interrupts_during_collection_do_not_abandon_it
+DETECTED: [profile.py] private temp never removed -> test_private_temp_removal_failure_fails_the_run, test_silent_private_temp_removal_that_leaves_it_is_a_failure, test_interrupt_in_run_profile_writes_partial_failed_results_and_cleans_temp, test_real_sigterm_to_the_profiler_process_collects_the_stage_group (+2 more)
+DETECTED: [profile.py] removal not verified -> test_silent_private_temp_removal_that_leaves_it_is_a_failure, test_silent_removal_that_leaves_the_directory_is_still_a_failure
+DETECTED: [profile.py] private temp cleanup failure ignored -> test_private_temp_removal_failure_fails_the_run, test_silent_private_temp_removal_that_leaves_it_is_a_failure
+DETECTED: [profile.py] final results write failure swallowed -> test_failed_final_results_write_raises_and_leaves_no_ok_true_file
+DETECTED: [profile.py] per-stage precheck removed -> test_checkout_drift_between_stages_skips_the_next_stage
+DETECTED: [profile.py] unverified collection still exits as a clean interrupt -> test_interrupt_message_is_conditional_on_verified_collection, test_interrupt_with_failed_collection_keeps_evidence_and_says_so, test_interrupt_with_unverified_collection_is_recorded_and_exits_3
+DETECTED: [profile.py] interrupt message claims collection unconditionally -> test_interrupt_message_is_conditional_on_verified_collection, test_interrupt_with_failed_collection_keeps_evidence_and_says_so
+DETECTED: [profile.py] duplicate inventory path accepted -> test_compare_rejects_duplicate_entry_even_when_both_inventories_have_equal_length
+DETECTED: [profile.py] inventory membership against checkout not enforced -> test_compare_rejects_substituted_entry_via_run_digest_and_via_membership
+DETECTED: [profile.py] inventory count against run summary not enforced -> test_compare_rejects_count_mismatch_with_the_runs_own_summary
+DETECTED: [profile.py] inventory digest against run summary not enforced -> test_compare_rejects_substituted_entry_via_run_digest_and_via_membership
+DETECTED: [profile.py] inventory() accepts duplicate or substituted paths -> test_inventory_rejects_equal_length_duplicate_and_substituted_paths
+DETECTED: [scaling.py] scaling ignores leaked descendants -> test_cli_exits_nonzero_for_each_failure, test_leaked_descendants_make_the_run_fail
+DETECTED: [scaling.py] scaling ignores unconfirmed collection -> test_uncollected_group_makes_the_run_fail_even_without_a_leak_flag
+DETECTED: [scaling.py] scaling ignores timeouts -> test_timeout_and_error_outcomes_make_the_run_fail
+DETECTED: [scaling.py] scaling ignores case-directory cleanup failure -> test_case_directory_removal_failure_is_reported_not_suppressed
+DETECTED: [scaling.py] scaling ignores work-directory cleanup failure -> test_final_work_directory_removal_failure_never_yields_ok
+DETECTED: [scaling.py] scaling swallows a failed final write -> test_failed_final_write_raises_and_leaves_no_ok_true_file
+DETECTED: [scaling.py] scaling does not record unverified ownership -> test_interrupt_with_unverified_collection_is_recorded_and_exits_3
+mutants: 35, detected: 35, survived or not applicable: 0
+source hashes unchanged: True
+  83924a627d6a7400934a7cf4363b31d7d803aeafa2cf4d68ac1d6436f640b699 profile.py
+  84d7fc27a5174dddfd72038d55d92cf5f745ef4ae7f7c4e1c6474e90962128e6 scaling.py
+  ff57eeabb95b0d708bc5a7b325d650c9d8ea11841c3cbeedbb1c9e28565593a6 test_profile.py

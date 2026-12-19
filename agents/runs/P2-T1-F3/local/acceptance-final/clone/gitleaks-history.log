@@ -1,0 +1,7 @@
+$ gitleaks git --redact --no-banner --log-opts=--all .
+cwd=/private/tmp/agentplane-f3-measure/final-clone source=8ae157af58ad791bbfb3cc023f0073d7b119374b
+[90m1:54PM[0m [32mINF[0m [1mUnknown SCM platform. Use --platform to include links in findings.[0m [36mhost=[0m
+[90m1:54PM[0m [32mINF[0m [1m606 commits scanned.[0m
+[90m1:54PM[0m [32mINF[0m [1mscanned ~30831584 bytes (30.83 MB) in 1.4s[0m
+[90m1:54PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0

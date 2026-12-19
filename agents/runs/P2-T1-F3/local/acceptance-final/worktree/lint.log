@@ -1,0 +1,4 @@
+$ make lint
+cwd=/private/tmp/agentplane-p2-t1-f3 source=8ae157af58ad791bbfb3cc023f0073d7b119374b
+0 issues.
+exit=0

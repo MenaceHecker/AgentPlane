@@ -1,0 +1,325 @@
+2026-12-17T22:42:09.5752025Z Current runner version: '2.338.2'
+2026-12-17T22:42:09.5779353Z ##[group]Runner Image Provisioner
+2026-12-17T22:42:09.5780323Z Hosted Compute Agent
+2026-12-17T22:42:09.5780998Z Version: 20261207.648
+2026-12-17T22:42:09.5781708Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-17T22:42:09.5782618Z Build Date: 2026-12-07T12:11:09Z
+2026-12-17T22:42:09.5783372Z Worker ID: {5e0ad121-71bc-49d2-8c79-1f7f3e465f82}
+2026-12-17T22:42:09.5784157Z Region: eastus
+2026-12-17T22:42:09.5784748Z Cloud: Azure
+2026-12-17T22:42:09.5785765Z ##[endgroup]
+2026-12-17T22:42:09.5787336Z ##[group]Operating System
+2026-12-17T22:42:09.5788040Z Ubuntu
+2026-12-17T22:42:09.5788685Z 26.04.1
+2026-12-17T22:42:09.5789244Z LTS
+2026-12-17T22:42:09.5789889Z ##[endgroup]
+2026-12-17T22:42:09.5790507Z ##[group]Runner Image
+2026-12-17T22:42:09.5791165Z Image: ubuntu-26.04
+2026-12-17T22:42:09.5791827Z Version: 20261214.36.1
+2026-12-17T22:42:09.5793202Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-17T22:42:09.5794924Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-17T22:42:09.5796280Z ##[endgroup]
+2026-12-17T22:42:09.5797549Z ##[group]GITHUB_TOKEN Permissions
+2026-12-17T22:42:09.5799565Z Contents: read
+2026-12-17T22:42:09.5800247Z Metadata: read
+2026-12-17T22:42:09.5800829Z ##[endgroup]
+2026-12-17T22:42:09.5803568Z Secret source: Actions
+2026-12-17T22:42:09.5804517Z Cache mode: write
+2026-12-17T22:42:09.5805888Z Prepare workflow directory
+2026-12-17T22:42:09.6203650Z Prepare all required actions
+2026-12-17T22:42:09.6275321Z Getting action download info
+2026-12-17T22:42:09.8603577Z Download action repository 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-17T22:42:10.0824534Z Complete job name: gitleaks
+2026-12-17T22:42:10.1780138Z ##[group]Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+2026-12-17T22:42:10.1781261Z with:
+2026-12-17T22:42:10.1781735Z   fetch-depth: 0
+2026-12-17T22:42:10.1782225Z   persist-credentials: false
+2026-12-17T22:42:10.1782800Z   repository: MenaceHecker/AgentPlane
+2026-12-17T22:42:10.1787500Z   token: ***
+2026-12-17T22:42:10.1787972Z   ssh-strict: true
+2026-12-17T22:42:10.1788445Z   ssh-user: git
+2026-12-17T22:42:10.1788908Z   clean: true
+2026-12-17T22:42:10.1789395Z   sparse-checkout-cone-mode: true
+2026-12-17T22:42:10.1789971Z   fetch-tags: false
+2026-12-17T22:42:10.1790463Z   show-progress: true
+2026-12-17T22:42:10.1790958Z   lfs: false
+2026-12-17T22:42:10.1791414Z   submodules: false
+2026-12-17T22:42:10.1791918Z   set-safe-directory: true
+2026-12-17T22:42:10.1792472Z   allow-unsafe-pr-checkout: false
+2026-12-17T22:42:10.1793283Z env:
+2026-12-17T22:42:10.1793746Z   PRE_COMMIT_VERSION: 4.7.0
+2026-12-17T22:42:10.1794291Z   GITLEAKS_VERSION: 8.30.1
+2026-12-17T22:42:10.1794870Z   GOLANGCI_LINT_VERSION: 2.15.0
+2026-12-17T22:42:10.1795563Z   IMAGE_SCANNER_VERSION: 0.76.2
+2026-12-17T22:42:10.1796464Z   IMAGE_SCANNER_LINUX_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+2026-12-17T22:42:10.1797461Z ##[endgroup]
+2026-12-17T22:42:10.2880407Z Syncing repository: MenaceHecker/AgentPlane
+2026-12-17T22:42:10.2884036Z ##[group]Getting Git version info
+2026-12-17T22:42:10.2885565Z Working directory is '/home/runner/work/AgentPlane/AgentPlane'
+2026-12-17T22:42:10.2887419Z [command]/usr/bin/git version
+2026-12-17T22:42:10.2888372Z git version 2.56.1
+2026-12-17T22:42:10.2920973Z ##[endgroup]
+2026-12-17T22:42:10.2928486Z Temporarily overriding HOME='/home/runner/work/_temp/827f9504-929f-4311-bef8-a11618b1eb47' before making global git config changes
+2026-12-17T22:42:10.2930905Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T22:42:10.2933937Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/AgentPlane/AgentPlane
+2026-12-17T22:42:10.3017153Z Deleting the contents of '/home/runner/work/AgentPlane/AgentPlane'
+2026-12-17T22:42:10.3020725Z ##[group]Determining repository object format
+2026-12-17T22:42:10.3022871Z ##[endgroup]
+2026-12-17T22:42:10.3024130Z ##[group]Initializing the repository
+2026-12-17T22:42:10.3029188Z [command]/usr/bin/git init /home/runner/work/AgentPlane/AgentPlane
+2026-12-17T22:42:10.3199776Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-17T22:42:10.3208636Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-17T22:42:10.3210962Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-17T22:42:10.3212348Z hint: call:
+2026-12-17T22:42:10.3213049Z hint:
+2026-12-17T22:42:10.3213973Z hint: 	git config --global init.defaultBranch <name>
+2026-12-17T22:42:10.3215033Z hint:
+2026-12-17T22:42:10.3216386Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-17T22:42:10.3218197Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-17T22:42:10.3219638Z hint:
+2026-12-17T22:42:10.3220485Z hint: 	git branch -m <name>
+2026-12-17T22:42:10.3221365Z hint:
+2026-12-17T22:42:10.3222522Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-17T22:42:10.3224485Z Initialized empty Git repository in /home/runner/work/AgentPlane/AgentPlane/.git/
+2026-12-17T22:42:10.3230318Z [command]/usr/bin/git remote add origin https://github.com/MenaceHecker/AgentPlane
+2026-12-17T22:42:10.3347733Z ##[endgroup]
+2026-12-17T22:42:10.3349209Z ##[group]Disabling automatic garbage collection
+2026-12-17T22:42:10.3361341Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-17T22:42:10.3402703Z ##[endgroup]
+2026-12-17T22:42:10.3404001Z ##[group]Setting up auth
+2026-12-17T22:42:10.3404996Z Removing SSH command configuration
+2026-12-17T22:42:10.3411573Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T22:42:10.3452238Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T22:42:10.3960678Z Removing HTTP extra header
+2026-12-17T22:42:10.3967922Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T22:42:10.4006370Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T22:42:10.4297526Z Removing includeIf entries pointing to credentials config files
+2026-12-17T22:42:10.4299142Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T22:42:10.4334094Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T22:42:10.4626336Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-17T22:42:10.4669823Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git.path /home/runner/work/_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:10.4706439Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:10.4757247Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:10.4795750Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:10.4827802Z ##[endgroup]
+2026-12-17T22:42:10.4829235Z ##[group]Fetching the repository
+2026-12-17T22:42:10.4836994Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules origin +refs/heads/*:refs/remotes/origin/* +refs/tags/*:refs/tags/* +8280ccf06e5c71b85e31663f1d3b236e6e742bae:refs/remotes/pull/39/merge
+2026-12-17T22:42:11.0437353Z From https://github.com/MenaceHecker/AgentPlane
+2026-12-17T22:42:11.0439921Z  * [new branch]      docs/remove-claude-prompt                -> origin/docs/remove-claude-prompt
+2026-12-17T22:42:11.0443323Z  * [new branch]      docs/remove-historical-claude-prompts    -> origin/docs/remove-historical-claude-prompts
+2026-12-17T22:42:11.0446398Z  * [new branch]      main                                     -> origin/main
+2026-12-17T22:42:11.0449179Z  * [new branch]      phase-0/adrs                             -> origin/phase-0/adrs
+2026-12-17T22:42:11.0451470Z  * [new branch]      phase-0/api-contracts                    -> origin/phase-0/api-contracts
+2026-12-17T22:42:11.0453874Z  * [new branch]      phase-0/exit-acceptance                  -> origin/phase-0/exit-acceptance
+2026-12-17T22:42:11.0456853Z  * [new branch]      phase-0/final-acceptance                 -> origin/phase-0/final-acceptance
+2026-12-17T22:42:11.0459414Z  * [new branch]      phase-0/foundations-plan                 -> origin/phase-0/foundations-plan
+2026-12-17T22:42:11.0461591Z  * [new branch]      phase-0/kind                             -> origin/phase-0/kind
+2026-12-17T22:42:11.0464159Z  * [new branch]      phase-0/mockmodel                        -> origin/phase-0/mockmodel
+2026-12-17T22:42:11.0467822Z  * [new branch]      phase-0/record-kind-merge                -> origin/phase-0/record-kind-merge
+2026-12-17T22:42:11.0471776Z  * [new branch]      phase-0/wrap-up                          -> origin/phase-0/wrap-up
+2026-12-17T22:42:11.0474383Z  * [new branch]      phase-1/agent-concurrency                -> origin/phase-1/agent-concurrency
+2026-12-17T22:42:11.0478031Z  * [new branch]      phase-1/agent-controller                 -> origin/phase-1/agent-controller
+2026-12-17T22:42:11.0481343Z  * [new branch]      phase-1/controller-integration           -> origin/phase-1/controller-integration
+2026-12-17T22:42:11.0484278Z  * [new branch]      phase-1/drift                            -> origin/phase-1/drift
+2026-12-17T22:42:11.0487843Z  * [new branch]      phase-1/leader-election-test-race        -> origin/phase-1/leader-election-test-race
+2026-12-17T22:42:11.0491189Z  * [new branch]      phase-1/netpol-enforcement               -> origin/phase-1/netpol-enforcement
+2026-12-17T22:42:11.0494291Z  * [new branch]      phase-1/p1-t1-merge-record               -> origin/phase-1/p1-t1-merge-record
+2026-12-17T22:42:11.0497692Z  * [new branch]      phase-1/p1-t3-merge-record               -> origin/phase-1/p1-t3-merge-record
+2026-12-17T22:42:11.0501058Z  * [new branch]      phase-1/p1-t4-merge-record               -> origin/phase-1/p1-t4-merge-record
+2026-12-17T22:42:11.0504417Z  * [new branch]      phase-1/p1-t7-review-r3                  -> origin/phase-1/p1-t7-review-r3
+2026-12-17T22:42:11.0507938Z  * [new branch]      phase-1/restart-safety                   -> origin/phase-1/restart-safety
+2026-12-17T22:42:11.0511292Z  * [new branch]      phase-1/scaffold                         -> origin/phase-1/scaffold
+2026-12-17T22:42:11.0515392Z  * [new branch]      phase-1/secret-scan-performance          -> origin/phase-1/secret-scan-performance
+2026-12-17T22:42:11.0518984Z  * [new branch]      phase-1/tenant-controller                -> origin/phase-1/tenant-controller
+2026-12-17T22:42:11.0522260Z  * [new branch]      phase-1/validation-webhook               -> origin/phase-1/validation-webhook
+2026-12-17T22:42:11.0525859Z  * [new branch]      phase-2/envtest-reliability              -> origin/phase-2/envtest-reliability
+2026-12-17T22:42:11.0529188Z  * [new branch]      phase-2/gateway-skeleton                 -> origin/phase-2/gateway-skeleton
+2026-12-17T22:42:11.0532423Z  * [new branch]      phase-2/go-security-patch                -> origin/phase-2/go-security-patch
+2026-12-17T22:42:11.0535599Z  * [new ref]         8280ccf06e5c71b85e31663f1d3b236e6e742bae -> pull/39/merge
+2026-12-17T22:42:11.0540598Z ##[endgroup]
+2026-12-17T22:42:11.0542601Z ##[group]Determining the checkout info
+2026-12-17T22:42:11.0544863Z ##[endgroup]
+2026-12-17T22:42:11.0546775Z [command]/usr/bin/git sparse-checkout disable
+2026-12-17T22:42:11.0551233Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-17T22:42:11.0557205Z ##[group]Checking out the ref
+2026-12-17T22:42:11.0559798Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/39/merge
+2026-12-17T22:42:11.2369713Z Note: switching to 'refs/remotes/pull/39/merge'.
+2026-12-17T22:42:11.2371905Z
+2026-12-17T22:42:11.2373716Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-17T22:42:11.2377789Z changes and commit them, and you can discard any commits you make in this
+2026-12-17T22:42:11.2381448Z state without impacting any branches by switching back to a branch.
+2026-12-17T22:42:11.2383509Z
+2026-12-17T22:42:11.2384701Z If you want to create a new branch to retain commits you create, you may
+2026-12-17T22:42:11.2387731Z do so (now or later) by using -c with the switch command. Example:
+2026-12-17T22:42:11.2390001Z
+2026-12-17T22:42:11.2391030Z   git switch -c <new-branch-name>
+2026-12-17T22:42:11.2392487Z
+2026-12-17T22:42:11.2393410Z Or undo this operation with:
+2026-12-17T22:42:11.2394826Z
+2026-12-17T22:42:11.2395927Z   git switch -
+2026-12-17T22:42:11.2397042Z
+2026-12-17T22:42:11.2398886Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-17T22:42:11.2401359Z
+2026-12-17T22:42:11.2404277Z HEAD is now at 8280ccf Merge a8f4dda1e35dc967bdda6aaa232301be4d195020 into bd9c1a2cde7a89005bffa321c3f1375cc4c9362d
+2026-12-17T22:42:11.2412131Z ##[endgroup]
+2026-12-17T22:42:11.2461031Z [command]/usr/bin/git log -1 --format=%H
+2026-12-17T22:42:11.2493223Z 8280ccf06e5c71b85e31663f1d3b236e6e742bae
+2026-12-17T22:42:11.2505493Z ##[group]Removing auth
+2026-12-17T22:42:11.2507010Z Removing SSH command configuration
+2026-12-17T22:42:11.2510783Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T22:42:11.2552990Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T22:42:11.2844980Z Removing HTTP extra header
+2026-12-17T22:42:11.2849481Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T22:42:11.2888831Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T22:42:11.3173499Z Removing includeIf entries pointing to credentials config files
+2026-12-17T22:42:11.3179318Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T22:42:11.3206007Z includeif.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git.path
+2026-12-17T22:42:11.3208984Z includeif.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git/worktrees/*.path
+2026-12-17T22:42:11.3211498Z includeif.gitdir:/github/workspace/.git.path
+2026-12-17T22:42:11.3213703Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T22:42:11.3219619Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git.path
+2026-12-17T22:42:11.3242935Z /home/runner/work/_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:11.3256161Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-146a9800\-4a13\-4b20\-8ad9\-070a66657159\.config
+2026-12-17T22:42:11.3301832Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git/worktrees/*.path
+2026-12-17T22:42:11.3326272Z /home/runner/work/_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:11.3336374Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/AgentPlane/AgentPlane/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-146a9800\-4a13\-4b20\-8ad9\-070a66657159\.config
+2026-12-17T22:42:11.3373753Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-17T22:42:11.3401784Z /github/runner_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:11.3411432Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-146a9800\-4a13\-4b20\-8ad9\-070a66657159\.config
+2026-12-17T22:42:11.3454560Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T22:42:11.3479994Z /github/runner_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config
+2026-12-17T22:42:11.3495483Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-146a9800\-4a13\-4b20\-8ad9\-070a66657159\.config
+2026-12-17T22:42:11.3528904Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T22:42:11.3813509Z Removing credentials config '/home/runner/work/_temp/git-credentials-146a9800-4a13-4b20-8ad9-070a66657159.config'
+2026-12-17T22:42:11.3822882Z ##[endgroup]
+2026-12-17T22:42:11.4076675Z ##[group]Run set -euo pipefail
+2026-12-17T22:42:11.4077976Z ^[[36;1mset -euo pipefail^[[0m
+2026-12-17T22:42:11.4079872Z ^[[36;1mbase="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"^[[0m
+2026-12-17T22:42:11.4082143Z ^[[36;1mfile="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"^[[0m
+2026-12-17T22:42:11.4083851Z ^[[36;1mcurl -fsSLO "${base}/${file}"^[[0m
+2026-12-17T22:42:11.4085799Z ^[[36;1mcurl -fsSLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"^[[0m
+2026-12-17T22:42:11.4088050Z ^[[36;1mgrep " ${file}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -^[[0m
+2026-12-17T22:42:11.4090289Z ^[[36;1mtar -xzf "${file}" -C "${RUNNER_TEMP}" gitleaks^[[0m
+2026-12-17T22:42:11.4092070Z ^[[36;1mecho "${RUNNER_TEMP}" >> "${GITHUB_PATH}"^[[0m
+2026-12-17T22:42:11.4136666Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:42:11.4217667Z env:
+2026-12-17T22:42:11.4218799Z   PRE_COMMIT_VERSION: 4.7.0
+2026-12-17T22:42:11.4220057Z   GITLEAKS_VERSION: 8.30.1
+2026-12-17T22:42:11.4221329Z   GOLANGCI_LINT_VERSION: 2.15.0
+2026-12-17T22:42:11.4222613Z   IMAGE_SCANNER_VERSION: 0.76.2
+2026-12-17T22:42:11.4224709Z   IMAGE_SCANNER_LINUX_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+2026-12-17T22:42:11.4227173Z ##[endgroup]
+2026-12-17T22:42:11.5607945Z gitleaks_8.30.1_linux_x64.tar.gz: OK
+2026-12-17T22:42:11.6629813Z ##[group]Run gitleaks git --redact --no-banner --log-opts="--all" .
+2026-12-17T22:42:11.6632728Z ^[[36;1mgitleaks git --redact --no-banner --log-opts="--all" .^[[0m
+2026-12-17T22:42:11.6679055Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:42:11.6680164Z env:
+2026-12-17T22:42:11.6681113Z   PRE_COMMIT_VERSION: 4.7.0
+2026-12-17T22:42:11.6682331Z   GITLEAKS_VERSION: 8.30.1
+2026-12-17T22:42:11.6683549Z   GOLANGCI_LINT_VERSION: 2.15.0
+2026-12-17T22:42:11.6684814Z   IMAGE_SCANNER_VERSION: 0.76.2
+2026-12-17T22:42:11.6687148Z   IMAGE_SCANNER_LINUX_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+2026-12-17T22:42:11.6689431Z ##[endgroup]
+2026-12-17T22:42:14.0886644Z ^[[90m10:42PM^[[0m ^[[32mINF^[[0m ^[[1m588 commits scanned.^[[0m
+2026-12-17T22:42:14.0888291Z ^[[90m10:42PM^[[0m ^[[32mINF^[[0m ^[[1mscanned ~28777688 bytes (28.78 MB) in 2.07s^[[0m
+2026-12-17T22:42:14.0889381Z ^[[90m10:42PM^[[0m ^[[32mINF^[[0m ^[[1mno leaks found^[[0m
+2026-12-17T22:42:14.1036685Z ##[group]Run make secrets
+2026-12-17T22:42:14.1037144Z ^[[36;1mmake secrets^[[0m
+2026-12-17T22:42:14.1077409Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:42:14.1077909Z env:
+2026-12-17T22:42:14.1078509Z   PRE_COMMIT_VERSION: 4.7.0
+2026-12-17T22:42:14.1078929Z   GITLEAKS_VERSION: 8.30.1
+2026-12-17T22:42:14.1079330Z   GOLANGCI_LINT_VERSION: 2.15.0
+2026-12-17T22:42:14.1079744Z   IMAGE_SCANNER_VERSION: 0.76.2
+2026-12-17T22:42:14.1080424Z   IMAGE_SCANNER_LINUX_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+2026-12-17T22:42:14.1081157Z ##[endgroup]
+2026-12-17T22:55:00.6507016Z secrets: detail listed=3428 scanned=3428 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.046 scan_seconds=766.145
+2026-12-17T22:55:00.6509897Z secrets: scanned 3428 tracked files, exit 0
+2026-12-17T22:55:00.6621179Z ##[group]Run make secrets-history
+2026-12-17T22:55:00.6621586Z ^[[36;1mmake secrets-history^[[0m
+2026-12-17T22:55:00.6659353Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:55:00.6659708Z env:
+2026-12-17T22:55:00.6659986Z   PRE_COMMIT_VERSION: 4.7.0
+2026-12-17T22:55:00.6660342Z   GITLEAKS_VERSION: 8.30.1
+2026-12-17T22:55:00.6660687Z   GOLANGCI_LINT_VERSION: 2.15.0
+2026-12-17T22:55:00.6661065Z   IMAGE_SCANNER_VERSION: 0.76.2
+2026-12-17T22:55:00.6661681Z   IMAGE_SCANNER_LINUX_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+2026-12-17T22:55:00.6662366Z ##[endgroup]
+2026-12-17T22:55:01.4801754Z go.sum history: scanned 188 distinct historical lines, exit 0
+2026-12-17T22:55:01.4855595Z ##[group]Run make secrets-selftest
+2026-12-17T22:55:01.4855978Z ^[[36;1mmake secrets-selftest^[[0m
+2026-12-17T22:55:01.4893379Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:55:01.4893695Z env:
+2026-12-17T22:55:01.4893950Z   PRE_COMMIT_VERSION: 4.7.0
+2026-12-17T22:55:01.4894203Z   GITLEAKS_VERSION: 8.30.1
+2026-12-17T22:55:01.4894455Z   GOLANGCI_LINT_VERSION: 2.15.0
+2026-12-17T22:55:01.4894710Z   IMAGE_SCANNER_VERSION: 0.76.2
+2026-12-17T22:55:01.4895447Z   IMAGE_SCANNER_LINUX_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+2026-12-17T22:55:01.4895938Z ##[endgroup]
+2026-12-17T22:55:01.7968034Z PASS  the oracle gives up after 25 undetected candidates
+2026-12-17T22:55:01.8459730Z PASS  the oracle skips three undetected candidates and returns the fourth (deterministic)
+2026-12-17T22:55:01.8634756Z PASS  the oracle returns the first candidate when it is detected
+2026-12-17T22:55:01.8938863Z PASS  a detector error is a setup error, never a detection
+2026-12-17T22:55:01.9131421Z PASS  a detector that cannot run (exit 126) is a setup error, never a detection
+2026-12-17T22:55:02.3572018Z PASS  the real detector returns 0 for text without a secret
+2026-12-17T22:55:02.8191439Z PASS  the real detector returns exactly 1 for a GitHub-token-shaped secret
+2026-12-17T22:55:03.9084626Z PASS  the repository's real go.sum passes
+2026-12-17T22:55:04.9997517Z PASS  synthetic checksum-shaped lines in go.sum pass
+2026-12-17T22:55:06.5423773Z PASS  a generic api_key on its own line in go.sum is detected
+2026-12-17T22:55:06.5494174Z PASS  findings are printed and the secret in go.sum is redacted
+2026-12-17T22:55:08.1049432Z PASS  a key appended to a checksum line in go.sum is detected
+2026-12-17T22:55:09.6537203Z PASS  a key used as the module field in go.sum is detected
+2026-12-17T22:55:10.7374472Z PASS  a GitHub-token-shaped value in go.sum is detected (other rules intact)
+2026-12-17T22:55:12.2699381Z PASS  a generic api_key in another file is detected
+2026-12-17T22:55:12.2762158Z PASS  findings are printed and the secret in an ordinary file is redacted
+2026-12-17T22:55:13.3535974Z PASS  a checksum-shaped line in another file is not excepted
+2026-12-17T22:55:14.4504471Z PASS  a checksum-shaped line in a nested go.sum is not excepted (exact root path only)
+2026-12-17T22:55:14.4738912Z PASS  a missing gitleaks fails the scan instead of passing
+2026-12-17T22:55:14.8255769Z PASS  a scan of zero tracked files fails instead of passing
+2026-12-17T22:55:15.1819818Z PASS  an unreadable file list fails the scan
+2026-12-17T22:55:15.9583784Z PASS  go.sum history with only checksum lines passes
+2026-12-17T22:55:17.2256727Z PASS  a key added to go.sum and later removed is still found in history
+2026-12-17T22:55:18.2652431Z PASS  (control) the same repository's current tree is clean, so only the history scan sees the removed key
+2026-12-17T22:55:19.3624052Z PASS  (control) a line starting with '+' holding a token is detected while it is in go.sum
+2026-12-17T22:55:20.4099691Z PASS  (control) after removal the current tree is clean for prefix '+'
+2026-12-17T22:55:21.1769233Z PASS  a removed secret on a line starting with '+' is found in go.sum history
+2026-12-17T22:55:22.2662250Z PASS  (control) a line starting with '++' holding a token is detected while it is in go.sum
+2026-12-17T22:55:23.3390308Z PASS  (control) after removal the current tree is clean for prefix '++'
+2026-12-17T22:55:24.1075833Z PASS  a removed secret on a line starting with '++' is found in go.sum history
+2026-12-17T22:55:25.2196847Z PASS  (control) a line starting with '+++' holding a token is detected while it is in go.sum
+2026-12-17T22:55:26.3008692Z PASS  (control) after removal the current tree is clean for prefix '+++'
+2026-12-17T22:55:27.0713604Z PASS  a removed secret on a line starting with '+++' is found in go.sum history
+2026-12-17T22:55:27.3937374Z PASS  a repository with no go.sum history passes the history scan
+2026-12-17T22:55:27.7150571Z PASS  the history scan outside a git repository fails
+2026-12-17T22:55:30.4219366Z PASS  every tracked path (spaces, tab, Unicode, newline, nested, ignored-but-tracked) reaches the detector once and the untracked file is excluded
+2026-12-17T22:55:32.6488446Z PASS  a secret in each of five oddly named files is reported (five failures) and the clean file beside them does not hide them
+2026-12-17T22:55:33.7206719Z PASS  an unstaged modification that adds a secret to a tracked file is detected
+2026-12-17T22:55:34.7802087Z PASS  (control) a secret only in committed bytes, absent from the working tree, is not a working-tree finding
+2026-12-17T22:55:36.0460361Z PASS  a secret in an ignored-but-tracked file is detected
+2026-12-17T22:55:37.3208740Z PASS  a detector error (exit 2) on one file fails the scan beside clean files
+2026-12-17T22:55:38.6148636Z PASS  two detector errors and a finding are all reported; the later clean file does not overwrite them
+2026-12-17T22:55:38.9279676Z PASS  a detector whose version is not the pinned one fails the scan
+2026-12-17T22:55:40.0026463Z PASS  a clean file whose name starts with a dash is scanned, not read as a flag
+2026-12-17T22:55:41.0651559Z PASS  a secret in a file whose name starts with a dash is detected
+2026-12-17T22:55:41.4327525Z PASS  an unreadable tracked file fails the scan instead of being skipped
+2026-12-17T22:55:42.4999372Z PASS  a tracked symlink is reported as not scanned (its target is not followed)
+2026-12-17T22:55:43.6007718Z PASS  a file name cannot forge the scan summary line
+2026-12-17T22:55:49.5340669Z PASS  the scanner helper's unit tests pass (Ran 58 tests in 5.791s)
+2026-12-17T22:55:49.5341401Z
+2026-12-17T22:55:49.5341560Z secrets self-test: all passed
+2026-12-17T22:55:49.6000653Z Post job cleanup.
+2026-12-17T22:55:49.6879785Z [command]/usr/bin/git version
+2026-12-17T22:55:49.6933252Z git version 2.56.1
+2026-12-17T22:55:49.7004941Z Temporarily overriding HOME='/home/runner/work/_temp/f367f0e2-bb1c-4f4a-8e8b-78bdfdd5d4ce' before making global git config changes
+2026-12-17T22:55:49.7006563Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T22:55:49.7010172Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/AgentPlane/AgentPlane
+2026-12-17T22:55:49.7052901Z Removing SSH command configuration
+2026-12-17T22:55:49.7064304Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T22:55:49.7109506Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T22:55:49.7445018Z Removing HTTP extra header
+2026-12-17T22:55:49.7446146Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T22:55:49.7491788Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T22:55:49.7842925Z Removing includeIf entries pointing to credentials config files
+2026-12-17T22:55:49.7846210Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T22:55:49.7885014Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T22:55:49.8334343Z Cleaning up orphan processes
