@@ -8,6 +8,7 @@ One test runs the real pinned gitleaks. Nothing here needs a cluster or the netw
 Run with: python3 -B -I -m unittest discover -s scripts/tests -p test_secret_scan.py
 """
 import base64
+import hashlib
 import importlib.util
 import io
 import json
@@ -1116,6 +1117,279 @@ class RealDetectorTests(ScanBase):
                          ["secrets: scanned 2 tracked files, exit 1"])
         self.assertNotIn(secret, out)
         self.assertIn("REDACTED", out)
+
+
+PAT = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"  # assembled at run time; a synthetic canary, never a real token
+
+
+def canary(tag=""):
+    return 'token = "%s"  # %s\n' % (PAT, tag) if tag else 'token = "%s"\n' % PAT
+
+
+def identities(output):
+    """Canonical finding identities (original path, rule, line) printed by the real detector."""
+    return sorted(set(re.findall(r"(?m)^Fingerprint:\s+(.+)$", output)))
+
+
+class RealContractBase(ScanBase):
+    """Contracts of the serial per-file scan, asserted with the real pinned detector.
+
+    They are written against the behaviour of the scanner BEFORE batching existed, and must keep
+    passing unchanged afterwards: batching may change how files are handed to the detector, never
+    what is found, what fails, or which original path a finding is reported under."""
+
+    def real_scan(self, env=None):
+        err = io.BytesIO()
+        with mock.patch.dict(os.environ, env or {}):
+            status = ss.run_scan(detector=("gitleaks",), err=err)
+        return status, err.getvalue().decode(errors="replace")
+
+    def failed_paths(self, out):
+        return sorted(l[len("SECRET SCAN FAILED: "):] for l in out.splitlines() if l.startswith("SECRET SCAN FAILED: "))
+
+
+class RealFindingContracts(RealContractBase):
+    def test_canaries_in_the_first_middle_and_last_of_many_files_are_each_reported_by_original_path(self):
+        names = ["f%03d.txt" % i for i in range(70)]
+        leaks = {names[0], names[31], names[32], names[33], names[69]}
+        for name in names:
+            self.write("src/" + name, canary(name) if name in leaks else "clean %s\n" % name)
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), sorted("src/" + n for n in leaks))
+        self.assertEqual(identities(out), sorted("src/%s:github-pat:1" % n for n in leaks))
+        self.assertIn("scanned 70 tracked files, exit 1", out)
+        self.assertNotIn(PAT, out)
+
+    def test_a_clean_tree_of_many_files_passes_and_counts_every_input(self):
+        for i in range(70):
+            self.write("d%d/f%d.txt" % (i % 5, i), "clean %d\n" % i)
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 0, out)
+        self.assertIn("scanned 70 tracked files, exit 0", out)
+        self.assertEqual(identities(out), [])
+
+    def test_a_text_file_under_a_directory_that_looks_like_an_excluded_file_is_still_scanned(self):
+        # gitleaks' allowlist matches the path of a DIRECTORY too (an ancestor named x.png would be pruned
+        # by a directory walk); a per-file scan only tests the full path, so these children ARE scanned.
+        for parent in ("pics.png", "go.sum", "doc.pdf", "notes.docx", "go.mod", "lib.min.js", "a.gem"):
+            self.write(parent + "/child.txt", canary(parent))
+        self.write("plain/child.txt", "clean\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), sorted(p + "/child.txt" for p in ("pics.png", "go.sum", "doc.pdf", "notes.docx", "go.mod", "lib.min.js", "a.gem")))
+
+    def test_directories_a_walk_prunes_but_a_per_file_scan_does_not_are_scanned(self):
+        for parent in ("gradlew", "mvnw", "env", "venv", "virtualenv", "vendor"):
+            self.write(parent + "/child.txt", canary(parent))
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), sorted(p + "/child.txt" for p in ("gradlew", "mvnw", "env", "venv", "virtualenv", "vendor")))
+
+    def test_paths_the_detector_allowlists_for_the_whole_path_are_not_findings(self):
+        for name in ("node_modules/pkg/child.txt", "bower_components/child.txt", "vendor/modules.txt", "vendor/github.com/x/child.txt",
+                     "Database_refactorlog/child.txt", "a/b/image.png", "x.pdf", "go.mod", "gradlew", "env/lib/child.txt"):
+            self.write(name, canary(name))
+        self.write("seen.txt", canary("seen"))
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["seen.txt"])
+        self.assertIn("scanned 11 tracked files, exit 1", out)
+
+    def test_gitleaks_allow_empty_and_binary_inputs_keep_their_inherited_behaviour(self):
+        self.write("allowed.txt", 'token = "%s" // gitleaks:allow\n' % PAT)
+        self.write("empty.txt", b"")
+        self.write("binary.dat", PAT.encode() + b"\0\0bin\n")
+        self.write("clean.txt", "ok\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["binary.dat"])
+        self.assertIn("scanned 4 tracked files, exit 1", out)
+
+    def test_archives_are_not_opened_under_the_inherited_defaults(self):
+        import zipfile
+        path = self.write("pack.zip", b"")
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("inner.txt", canary("inner"))
+        self.write("ok.txt", "ok\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 0, out)
+
+    def test_names_with_spaces_unicode_dashes_and_backslashes_are_reported_under_their_original_path(self):
+        names = ["with space.txt", "tab\there.txt", "unié.txt", "-dash.txt", "back\\slash.txt", "dir with space/-x.txt"]
+        for name in names:
+            self.write(name, canary("n"))
+        self.write("plain.txt", "clean\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(len(self.failed_paths(out)), len(names))
+        for shown in ("with space.txt", "tab\\there.txt", "unié.txt", "-dash.txt", "back\\\\slash.txt", "dir with space/-x.txt"):
+            self.assertIn("SECRET SCAN FAILED: " + shown, out)
+        self.assertNotIn("SECRET SCAN FAILED: plain.txt", out)
+
+    def test_the_working_tree_bytes_not_the_index_are_what_the_real_detector_sees(self):
+        self.write("staged_leak.txt", canary("staged"))
+        self.write("staged_clean.txt", "clean\n")
+        self.track()
+        self.write("staged_leak.txt", "clean now\n")      # the index still holds the secret
+        self.write("staged_clean.txt", canary("edited"))  # the index holds clean bytes
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["staged_clean.txt"])
+
+    def test_a_clean_sibling_beside_a_finding_does_not_clear_it_and_untracked_files_are_ignored(self):
+        self.write("a/leak.txt", canary("leak"))
+        for i in range(5):
+            self.write("a/clean%d.txt" % i, "clean\n")
+        self.track()
+        self.write("untracked.txt", canary("untracked"))
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["a/leak.txt"])
+        self.assertIn("scanned 6 tracked files, exit 1", out)
+
+    def test_findings_never_print_the_secret_and_are_redacted(self):
+        self.write("a.txt", canary("redact"))
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertNotIn(PAT, out)
+        self.assertIn("REDACTED", out)
+
+
+class RealConfigContextContracts(RealContractBase):
+    """Detector configuration that applies to a per-file scan must apply identically after batching."""
+
+    def test_a_root_gitleaksignore_suppresses_exactly_its_fingerprints(self):
+        self.write("leak.txt", canary("a"))
+        self.write("other.txt", canary("b"))
+        self.write(".gitleaksignore", "leak.txt:github-pat:1\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["other.txt"])
+
+    def test_a_root_gitleaks_toml_is_not_applied_to_per_file_scans(self):
+        self.write(".gitleaks.toml", 'title = "none"\n[allowlist]\npaths = [\'\'\'.*\'\'\']\n')
+        self.write("leak.txt", canary("a"))
+        self.write("sub/leak2.txt", canary("b"))
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["leak.txt", "sub/leak2.txt"])
+
+    def test_a_nested_config_looking_name_is_an_ordinary_input(self):
+        self.write("sub/.gitleaks.toml", 'title = "nested"\n')
+        self.write("sub/.gitleaksignore", "leak.txt:github-pat:1\n")
+        self.write("sub/leak.txt", canary("a"))
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["sub/leak.txt"])
+
+    def test_gitleaks_config_from_the_environment_governs_every_scan(self):
+        config = os.path.join(self.tmp, "custom.toml")
+        with open(config, "w") as handle:
+            handle.write('title = "custom"\n[[rules]]\nid = "custom-marker"\ndescription = "marker"\nregex = \'\'\'CANARY_MARKER_[0-9]+\'\'\'\n')
+        self.write("marker.txt", "CANARY_MARKER_12345\n")
+        self.write("pat.txt", canary("default rule"))
+        self.write("sub/marker2.txt", "CANARY_MARKER_67890\n")
+        self.track()
+        status, out = self.real_scan(env={"GITLEAKS_CONFIG": config})
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["marker.txt", "sub/marker2.txt"])
+        self.assertEqual(identities(out), ["marker.txt:custom-marker:1", "sub/marker2.txt:custom-marker:1"])
+
+    def test_gitleaks_config_toml_content_from_the_environment_governs_every_scan(self):
+        content = 'title = "inline"\n[[rules]]\nid = "inline-marker"\ndescription = "marker"\nregex = \'\'\'INLINE_MARKER_[0-9]+\'\'\'\n'
+        self.write("a.txt", "INLINE_MARKER_1\n")
+        self.write("b.txt", canary("default rule"))
+        self.track()
+        status, out = self.real_scan(env={"GITLEAKS_CONFIG_TOML": content})
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["a.txt"])
+        self.assertNotIn("INLINE_MARKER_1", out.replace("REDACTED", ""))
+
+
+class RealGoSumContracts(RealContractBase):
+    # a checksum-shaped line whose 43 base64 characters come from a hash, so the detector's entropy test applies
+    CHECKSUM = "github.com/example/apikey-client v1.2.3 h1:" + base64.b64encode(hashlib.sha256(b"go.sum fixture").digest()).decode()[:43] + "=\n"
+
+    def test_a_root_go_sum_of_only_checksum_entries_is_clean_and_counted(self):
+        self.write("go.sum", self.CHECKSUM * 3)
+        self.write("a.txt", "clean\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 0, out)
+        self.assertIn("scanned 2 tracked files, exit 0", out)
+
+    def test_a_secret_or_appended_line_in_the_root_go_sum_fails_by_path(self):
+        self.write("go.sum", self.CHECKSUM + canary("gosum"))
+        self.write("a.txt", "clean\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["go.sum"])
+
+    def test_a_nested_go_sum_is_scanned_in_full_and_the_checksum_line_is_not_exempt(self):
+        self.write("sub/go.sum", self.CHECKSUM)
+        self.write("go.sum", self.CHECKSUM)
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_paths(out), ["sub/go.sum"])
+
+
+class RealEntryPointContracts(unittest.TestCase):
+    """The production shell entry point on a disposable repository."""
+
+    def run_repo(self, files, extra_env=None):
+        tmp = tempfile.mkdtemp(prefix="t9f1-entry-")
+        self.addCleanup(ScanBase._rmtree, tmp)
+        repo = os.path.join(tmp, "repo")
+        os.makedirs(os.path.join(repo, "scripts"))
+        for name in ("scan-secrets.sh", "scan_secrets.py"):
+            with open(os.path.join(os.path.dirname(HERE), name), "rb") as src, open(os.path.join(repo, "scripts", name), "wb") as dst:
+                dst.write(src.read())
+        git(repo, "init", "-q")
+        git(repo, "config", "user.email", "t@example.invalid")
+        git(repo, "config", "user.name", "t")
+        for name, content in files.items():
+            path = os.path.join(repo, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as handle:
+                handle.write(content)
+        git(repo, "add", "-A")
+        env = dict(os.environ)
+        env.pop("GITLEAKS_VERSION", None)
+        env.update(extra_env or {})
+        proc = subprocess.run(["bash", "scripts/scan-secrets.sh"], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
+        return proc.returncode, proc.stdout.decode(errors="replace")
+
+    def test_the_shell_entry_point_reports_findings_by_original_path_and_fails(self):
+        files = {"src/f%02d.txt" % i: "clean\n" for i in range(40)}
+        files["src/f00.txt"] = canary("first")
+        files["src/f39.txt"] = canary("last")
+        files["gradlew/child.txt"] = canary("pruned by a walk")
+        status, out = self.run_repo(files)
+        self.assertEqual(status, 1, out)
+        for path in ("src/f00.txt", "src/f39.txt", "gradlew/child.txt"):
+            self.assertIn("SECRET SCAN FAILED: " + path, out)
+        self.assertIn("scanned 43 tracked files, exit 1", out)  # 42 fixtures plus the two copied scanner files
+        self.assertNotIn(PAT, out)
+
+    def test_the_shell_entry_point_passes_a_clean_tree(self):
+        status, out = self.run_repo({"src/f%02d.txt" % i: "clean\n" for i in range(40)})
+        self.assertEqual(status, 0, out)
+        self.assertIn("scanned 42 tracked files, exit 0", out)  # 40 fixtures plus the two copied scanner files
 
 
 if __name__ == "__main__":
