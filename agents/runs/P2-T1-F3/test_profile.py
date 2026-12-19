@@ -663,6 +663,19 @@ class FinalizationSignals(OwnershipBase):
         self.assertEqual(saved["signals_received"], [signal.SIGINT, signal.SIGTERM])
         self.assertEqual(saved["interrupted_stage"]["collection"]["outcome"], "collected")
 
+    def test_signal_during_finalization_does_not_replace_an_internal_error_in_flight(self):
+        def broken_stage(*a, **k):
+            raise RuntimeError("internal runner error")
+
+        with mock.patch.object(P, "run_stage", broken_stage), self._removal_signal([signal.SIGTERM]):
+            with self.assertRaises(RuntimeError):  # the original error stays the one raised
+                self.run_stages((("one", ("true",)),))
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertEqual(saved["signals_received"], [signal.SIGTERM], "the late signal is still counted")
+        self.assertTrue(any("RuntimeError" in f for f in saved["failures"]), saved["failures"])
+        self.assertFalse(any("during finalization" in f for f in saved["failures"]), "the error in flight owns the verdict")
+
     def test_cli_exit_and_saved_results_agree_for_a_signal_during_finalization(self):
         stages = (("one", ("true",)),)
         err = io.StringIO()
