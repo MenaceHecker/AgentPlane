@@ -1,0 +1,306 @@
+{
+ "environment": {
+  "cache_state": "not controlled: no cache purge and no cold-start claim; stage order is fixed, repeats are sequential on one machine",
+  "cpu_count": 11,
+  "cpu_model": "Apple M3 Pro",
+  "git_version": "git version 2.50.1 (Apple Git-155)",
+  "gitleaks_path": "/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/f3/bin/gitleaks",
+  "gitleaks_sha256": "ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f",
+  "gitleaks_version": "8.30.1",
+  "machine": "arm64",
+  "make_version": "GNU Make 3.81",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "python": "3.14.7",
+  "source_head": "c65f3523046af2936c620ff26f7cdc4277e3bada"
+ },
+ "failures": [],
+ "measurements": [
+  {
+   "added_files": 100,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-100-run1.log",
+   "problems": [],
+   "run": 1,
+   "scanner_reported": {
+    "scan_seconds": 6.378,
+    "scanned": 103
+   },
+   "size": 100,
+   "tracked_files": 103,
+   "wall_seconds": 6.8761927500599995
+  },
+  {
+   "added_files": 100,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-100-run2.log",
+   "problems": [],
+   "run": 2,
+   "scanner_reported": {
+    "scan_seconds": 6.393,
+    "scanned": 103
+   },
+   "size": 100,
+   "tracked_files": 103,
+   "wall_seconds": 6.8191554580116645
+  },
+  {
+   "added_files": 100,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-100-run3.log",
+   "problems": [],
+   "run": 3,
+   "scanner_reported": {
+    "scan_seconds": 6.478,
+    "scanned": 103
+   },
+   "size": 100,
+   "tracked_files": 103,
+   "wall_seconds": 6.911747374921106
+  },
+  {
+   "added_files": 500,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-500-run1.log",
+   "problems": [],
+   "run": 1,
+   "scanner_reported": {
+    "scan_seconds": 31.521,
+    "scanned": 503
+   },
+   "size": 500,
+   "tracked_files": 503,
+   "wall_seconds": 32.01314333395567
+  },
+  {
+   "added_files": 500,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-500-run2.log",
+   "problems": [],
+   "run": 2,
+   "scanner_reported": {
+    "scan_seconds": 31.001,
+    "scanned": 503
+   },
+   "size": 500,
+   "tracked_files": 503,
+   "wall_seconds": 31.41059562494047
+  },
+  {
+   "added_files": 500,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-500-run3.log",
+   "problems": [],
+   "run": 3,
+   "scanner_reported": {
+    "scan_seconds": 32.749,
+    "scanned": 503
+   },
+   "size": 500,
+   "tracked_files": 503,
+   "wall_seconds": 33.199803417082876
+  },
+  {
+   "added_files": 1000,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-1000-run1.log",
+   "problems": [],
+   "run": 1,
+   "scanner_reported": {
+    "scan_seconds": 63.938,
+    "scanned": 1003
+   },
+   "size": 1000,
+   "tracked_files": 1003,
+   "wall_seconds": 64.32795349997468
+  },
+  {
+   "added_files": 1000,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-1000-run2.log",
+   "problems": [],
+   "run": 2,
+   "scanner_reported": {
+    "scan_seconds": 63.273,
+    "scanned": 1003
+   },
+   "size": 1000,
+   "tracked_files": 1003,
+   "wall_seconds": 63.861506332992576
+  },
+  {
+   "added_files": 1000,
+   "corpus_template_bytes": 99,
+   "corpus_template_sha256": "cb2dac92c7f411aa175721f8fb18b26ed1d5cc64d5e29bcbed44f9edea7d114d",
+   "exit": 0,
+   "fixed_scanner_files": 3,
+   "fixed_scanner_sha256": [
+    {
+     "path": "Makefile",
+     "sha256": "358d3cd0bb4565b8331e90e2727bc0b449b5a4c8473e7f1d3c328584d350fc6e"
+    },
+    {
+     "path": "scripts/scan-secrets.sh",
+     "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    {
+     "path": "scripts/scan_secrets.py",
+     "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    }
+   ],
+   "output_file": "scale-1000-run3.log",
+   "problems": [],
+   "run": 3,
+   "scanner_reported": {
+    "scan_seconds": 60.601,
+    "scanned": 1003
+   },
+   "size": 1000,
+   "tracked_files": 1003,
+   "wall_seconds": 61.20935895794537
+  }
+ ],
+ "ok": true,
+ "repeats": 3,
+ "schema": 1,
+ "sizes": [
+  100,
+  500,
+  1000
+ ]
+}

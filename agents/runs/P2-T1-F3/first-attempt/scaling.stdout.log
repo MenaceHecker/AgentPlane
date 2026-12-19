@@ -1,0 +1,10 @@
+size=100 run=1 exit=0 wall=7.349 scanner_seconds=6.903 tracked=103
+size=100 run=2 exit=0 wall=7.322 scanner_seconds=6.935 tracked=103
+size=100 run=3 exit=0 wall=7.232 scanner_seconds=6.716 tracked=103
+size=500 run=1 exit=0 wall=32.647 scanner_seconds=32.158 tracked=503
+size=500 run=2 exit=0 wall=32.880 scanner_seconds=32.438 tracked=503
+size=500 run=3 exit=0 wall=32.945 scanner_seconds=32.485 tracked=503
+size=1000 run=1 exit=0 wall=64.342 scanner_seconds=63.881 tracked=1003
+size=1000 run=2 exit=0 wall=63.490 scanner_seconds=63.024 tracked=1003
+size=1000 run=3 exit=0 wall=62.803 scanner_seconds=62.33 tracked=1003
+exit 0

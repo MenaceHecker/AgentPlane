@@ -1,0 +1,6 @@
+$ git diff --name-status c65f352 HEAD -- . :!agents/runs/P2-T1-F3
+cwd=/private/tmp/agentplane-f3-measure/final-clone source=8ae157af58ad791bbfb3cc023f0073d7b119374b
+A	agents/plans/P2-T1-F3.md
+A	agents/runs/P2-T1-F3.md
+M	docs/PROGRESS.md
+exit=0

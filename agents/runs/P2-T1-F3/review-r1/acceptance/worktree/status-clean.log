@@ -1,0 +1,3 @@
+$ bash -c test -z "$(git status --short)"
+cwd=/private/tmp/agentplane-p2-t1-f3 source=8ebc87a9288f06ae3e9362c2a83793879f47860b
+exit=0

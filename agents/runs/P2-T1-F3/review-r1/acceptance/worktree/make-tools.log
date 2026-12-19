@@ -1,0 +1,4 @@
+$ make tools
+cwd=/private/tmp/agentplane-p2-t1-f3 source=8ebc87a9288f06ae3e9362c2a83793879f47860b
+tools: controller-gen v0.23.0 and setup-envtest v0.25.3 (commit 18149e6fafab1fe3966fd13a65c1d4273558afef) installed in ./bin
+exit=0

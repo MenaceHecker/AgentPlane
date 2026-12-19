@@ -1,0 +1,19 @@
+$ make test
+cwd=/private/tmp/agentplane-f3-measure/final-clone source=8ae157af58ad791bbfb3cc023f0073d7b119374b
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/webhook	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	(cached)
+exit=0

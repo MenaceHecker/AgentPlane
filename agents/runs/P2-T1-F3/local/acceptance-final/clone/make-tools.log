@@ -1,0 +1,4 @@
+$ make tools
+cwd=/private/tmp/agentplane-f3-measure/final-clone source=8ae157af58ad791bbfb3cc023f0073d7b119374b
+tools: controller-gen v0.23.0 and setup-envtest v0.25.3 (commit 18149e6fafab1fe3966fd13a65c1d4273558afef) installed in ./bin
+exit=0
