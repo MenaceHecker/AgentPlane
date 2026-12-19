@@ -135,13 +135,25 @@ class _SignalGate:
                 _raise_for(self.pending.pop(0))
         return False
 
-    def deferred(self):
-        return _Deferred(self)
+    def deferred(self, deliver=True):
+        """Defer signal delivery. With deliver=False the exit never raises: the caller decides what a
+        pending signal means (used by finalize_run so the saved verdict and the exception agree)."""
+        return _Deferred(self, deliver)
+
+    def claim_pending(self):
+        """Take the first undelivered signal (marking it delivered by the caller); None if none."""
+        if self.pending and not self.tripped:
+            self.tripped = True
+            first = self.pending[0]
+            self.pending = []  # the rest are only counted (they remain in `received`)
+            return first
+        return None
 
 
 class _Deferred:
-    def __init__(self, gate):
+    def __init__(self, gate, deliver=True):
         self.gate = gate
+        self.deliver = deliver
 
     def __enter__(self):
         self.gate.defer += 1
@@ -150,16 +162,18 @@ class _Deferred:
     def __exit__(self, exc_type, exc, tb):
         g = self.gate
         g.defer -= 1
-        if g.defer == 0 and exc_type is None and g.pending and not g.tripped:
+        if self.deliver and g.defer == 0 and exc_type is None and g.pending and not g.tripped:
             g.tripped = True
             _raise_for(g.pending.pop(0))
         return False
 
 
+def _make_exc(signum):
+    return KeyboardInterrupt() if signum == signal.SIGINT else Interrupted(signum)
+
+
 def _raise_for(signum):
-    if signum == signal.SIGINT:
-        raise KeyboardInterrupt()
-    raise Interrupted(signum)
+    raise _make_exc(signum)
 
 
 _GATE = _SignalGate()
@@ -510,6 +524,52 @@ def _remove_tree(path):
     return None
 
 
+def finalize_run(results, save, cleanup, in_flight):
+    """Final cleanup and result saves with signal delivery deferred AND decided here.
+
+    A first signal that arrives during cleanup or a save turns the saved verdict into the failed
+    terminal state (status interrupted, ok=false, failure recorded) and is re-raised by the caller
+    from the returned exception, so the saved results, the CLI exit and the cleanup claims agree.
+    Earlier failures, the first-signal rule and repeat counting are preserved. Before the final
+    save a provisional non-success record is written, so a failed final save can never leave a
+    success verdict on disk. Returns the exception to raise (or None); never raises itself.
+    """
+    late = None
+    save_error = None
+    with _GATE.deferred(deliver=False):
+        cleanup(results)
+        verdict = (results["status"], results["ok"])
+        if results["ok"]:
+            results["status"], results["ok"] = "finalizing", False
+            try:
+                save()
+            except OSError:
+                pass
+            results["status"], results["ok"] = verdict
+        for _ in range(5):  # bounded: a claim ends the loop, so five passes is already generous
+            sig = _GATE.claim_pending()
+            if sig is not None and not in_flight and late is None:
+                late = _make_exc(sig)
+                results["status"] = "interrupted-or-error: %s" % type(late).__name__
+                results["ok"] = False
+                results["failures"].append("%s (signal %d arrived during finalization; cleanup outcome is recorded in the failures above or absent because it succeeded)" % (results["status"], sig))
+            try:
+                save()
+                save_error = None
+            except OSError as e:
+                results["ok"] = False
+                save_error = e
+            if not _GATE.pending or _GATE.tripped:
+                break
+        _GATE.tripped = True  # nothing further is delivered: the verdict on disk is final
+    if late is not None:
+        late.results = results
+        return late
+    if save_error is not None and not in_flight:
+        return save_error
+    return None
+
+
 def run_profile(repo, output_dir, repeats, stages=STAGES, stage_timeout=STAGE_TIMEOUT_SECONDS):
     """Profile `stages` `repeats` times. Returns the results dict; results["ok"] is the verdict.
 
@@ -525,20 +585,27 @@ def run_profile(repo, output_dir, repeats, stages=STAGES, stage_timeout=STAGE_TI
             "schema": 2, "repo": "<REPO>", "repeats": repeats, "ok": False, "status": "initializing",
             "runs": [], "failures": [], "signals_received": [],
         }
-        os.makedirs(output_dir, mode=0o700, exist_ok=True)
-        os.chmod(output_dir, 0o700)
         stages_dir = os.path.join(output_dir, "stage-output")
-        os.mkdir(stages_dir, 0o700)
-        private_tmp = tempfile.mkdtemp(prefix="profile-tmp-", dir=output_dir)
         results_path = os.path.join(output_dir, "results.json")
+        private_tmp = None
 
         def save():
+            if not os.path.isdir(output_dir):
+                return  # nothing was allocated yet: there is nowhere to record anything
             results["signals_received"] = list(_GATE.received)
             write_text_atomic(results_path, json.dumps(results, indent=1, sort_keys=True) + "\n")
 
         aborted = False
         current = None
         try:
+            # Allocation is deferred so a signal cannot land between a resource existing and
+            # `private_tmp` owning it; a pending signal is raised at the end of this block, INSIDE
+            # the try, where the finalization below cleans up and records the failed state.
+            with _GATE.deferred():
+                os.makedirs(output_dir, mode=0o700, exist_ok=True)
+                os.chmod(output_dir, 0o700)
+                os.mkdir(stages_dir, 0o700)
+                private_tmp = tempfile.mkdtemp(prefix="profile-tmp-", dir=output_dir)
             env = {k: os.environ[k] for k in ("PATH", "HOME", "LANG", "LC_ALL", "USER") if k in os.environ}
             env["TMPDIR"] = private_tmp
             base_inv = inventory(repo)
@@ -641,17 +708,17 @@ def run_profile(repo, output_dir, repeats, stages=STAGES, stage_timeout=STAGE_TI
             raise
         finally:
             in_flight = sys.exc_info()[0] is not None  # captured BEFORE any except block below
-            with _GATE.deferred():
-                err = _remove_tree(private_tmp)
-                if err:
-                    results["failures"].append("private temp cleanup failed: %s" % err)
-                    results["ok"] = False
-                try:
-                    save()
-                except OSError as e:
-                    results["ok"] = False
-                    if not in_flight:
-                        raise
+
+            def cleanup(res):
+                if private_tmp is not None:
+                    err = _remove_tree(private_tmp)
+                    if err:
+                        res["failures"].append("private temp cleanup failed: %s" % err)
+                        res["ok"] = False
+
+            final_exc = finalize_run(results, save, cleanup, in_flight)
+            if final_exc is not None:
+                raise final_exc
         return results
 
 

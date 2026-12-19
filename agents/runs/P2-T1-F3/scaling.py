@@ -150,12 +150,17 @@ def measure_once(repo, workdir, size, run_index, timeout=STAGE_TIMEOUT_SECONDS):
     Removal of the case directory is verified, never suppressed. If the measurement is interrupted
     the exception propagates with `.cleanup_error` (None when removal was verified).
     """
-    case = tempfile.mkdtemp(prefix="scale-%d-%d-" % (size, run_index), dir=workdir)
+    case = None
     try:
+        # Allocation is deferred so a signal cannot land between the directory existing and `case`
+        # owning it; a pending signal is raised at the end of this block, inside the try.
+        with P._GATE.deferred():
+            case = tempfile.mkdtemp(prefix="scale-%d-%d-" % (size, run_index), dir=workdir)
         measurement = _measure(repo, case, size, run_index, timeout)
     except BaseException as exc:
-        with P._GATE.deferred():
-            exc.cleanup_error = _safe_remove(case, workdir)
+        if case is not None:
+            with P._GATE.deferred():
+                exc.cleanup_error = _safe_remove(case, workdir)
         raise
     with P._GATE.deferred():
         err = _safe_remove(case, workdir)
@@ -171,16 +176,23 @@ def run_scaling(repo, output_dir, sizes=SIZES, repeats=REPEATS):
     if os.path.exists(output_dir) and os.listdir(output_dir):
         raise ScalingError("output directory must be new or empty")
     with P._GATE:
-        os.makedirs(output_dir, mode=0o700, exist_ok=True)
-        workdir = tempfile.mkdtemp(prefix="scaling-work-", dir=output_dir)
         results_path = os.path.join(output_dir, "results.json")
-        results = {"schema": 2, "sizes": list(sizes), "repeats": repeats, "status": "running", "measurements": [], "failures": [], "ok": False}
+        workdir = None
+        results = {"schema": 3, "sizes": list(sizes), "repeats": repeats, "status": "initializing", "measurements": [], "failures": [], "ok": False}
 
         def save():
+            if not os.path.isdir(output_dir):
+                return  # nothing was allocated yet
             results["signals_received"] = list(P._GATE.received)
             P.write_text_atomic(results_path, json.dumps(results, indent=1, sort_keys=True) + "\n")
 
         try:
+            # Allocation is deferred and inside the try: a signal cannot land between a directory
+            # existing and `workdir` owning it, and failed initialization is recorded below.
+            with P._GATE.deferred():
+                os.makedirs(output_dir, mode=0o700, exist_ok=True)
+                workdir = tempfile.mkdtemp(prefix="scaling-work-", dir=output_dir)
+            results["status"] = "running"
             results["environment"] = P.environment_record(repo)
             for size in sizes:
                 for i in range(1, repeats + 1):
@@ -208,21 +220,22 @@ def run_scaling(repo, output_dir, sizes=SIZES, repeats=REPEATS):
             raise
         finally:
             in_flight = sys.exc_info()[0] is not None  # captured BEFORE any except block below
-            with P._GATE.deferred():
+
+            def cleanup(res):
+                if workdir is None:
+                    return
                 left = sorted(os.listdir(workdir)) if os.path.isdir(workdir) else []
                 if left:
-                    results["failures"].append("work directory not empty after run: %s" % left)
-                    results["ok"] = False
+                    res["failures"].append("work directory not empty after run: %s" % left)
+                    res["ok"] = False
                 err = P._remove_tree(workdir)
                 if err:
-                    results["failures"].append("work directory cleanup failed: %s" % err)
-                    results["ok"] = False
-                try:
-                    save()
-                except OSError:
-                    results["ok"] = False
-                    if not in_flight:
-                        raise
+                    res["failures"].append("work directory cleanup failed: %s" % err)
+                    res["ok"] = False
+
+            final_exc = P.finalize_run(results, save, cleanup, in_flight)
+            if final_exc is not None:
+                raise final_exc
         return results
 
 

@@ -7,6 +7,7 @@ scanner is involved. Each test names the way a broken runner would still look su
 """
 
 import contextlib
+import functools
 import importlib.util
 import io
 import json
@@ -496,17 +497,18 @@ class FinalWrite(Base):
         calls = {"n": 0}
 
         def flaky(path, text):
-            if os.path.basename(path) == "results.json":
+            if os.path.basename(path) == "results.json" and '"status": "complete"' in text:
                 calls["n"] += 1
-                if calls["n"] == 3:  # start, after the stage, then the final save
-                    raise OSError("disk full")
+                raise OSError("disk full")  # exactly the write that would carry the success verdict
             return real(path, text)
 
         with mock.patch.object(P, "write_text_atomic", flaky):
             with self.assertRaises(OSError):
                 self.run_stages((("one", ("true",)),))
-        self.assertEqual(calls["n"], 3)
-        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+        self.assertGreaterEqual(calls["n"], 1)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertEqual(saved["status"], "finalizing", "the provisional record must be what is left on disk")
 
     def test_private_temp_removal_failure_fails_the_run(self):
         real = P._remove_tree
@@ -527,6 +529,155 @@ class FinalWrite(Base):
             r = self.run_stages((("one", ("true",)),))
         self.assertFalse(r["ok"])
         self.assertTrue(any("still exists after removal" in f for f in r["failures"]), r["failures"])
+
+
+class AllocationBoundaries(OwnershipBase):
+    """A real signal delivered right after a private directory is created, before the runner owns it."""
+
+    def _signal_after(self, module, name, match, signum=signal.SIGTERM):
+        real = getattr(module, name)
+        fired = {"n": 0}
+
+        def wrapper(*a, **k):
+            r = real(*a, **k)
+            if match(a, k):
+                fired["n"] += 1
+                os.kill(os.getpid(), signum)  # the handler runs HERE: the resource exists, nothing owns it yet
+            return r
+
+        return mock.patch.object(module, name, wrapper), fired
+
+    def _assert_failed_initialization(self, exc, fired):
+        self.assertEqual(fired["n"], 1, "the boundary was not exercised")
+        self.assertIsInstance(exc, P.Interrupted)
+        self.assertFalse([d for d in os.listdir(self.out) if d.startswith("profile-tmp-")], "private temp must not outlive the failed run")
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertIn("interrupted", saved["status"])
+        self.assertEqual(saved["signals_received"], [signal.SIGTERM])
+        self.assertTrue(any("Interrupted" in f for f in saved["failures"]), saved["failures"])
+
+    def _run(self, patcher):
+        with patcher:
+            with self.assertRaises(P.Interrupted) as cm:
+                self.run_stages((("one", ("true",)),))
+        return cm.exception
+
+    def test_signal_after_private_temp_creation_is_cleaned_and_recorded(self):
+        patcher, fired = self._signal_after(P.tempfile, "mkdtemp", lambda a, k: k.get("prefix") == "profile-tmp-")
+        self._assert_failed_initialization(self._run(patcher), fired)
+
+    def test_signal_after_output_directory_creation_is_recorded(self):
+        patcher, fired = self._signal_after(P.os, "makedirs", lambda a, k: a and a[0] == self.out)
+        self._assert_failed_initialization(self._run(patcher), fired)
+
+    def test_signal_after_stage_directory_creation_is_cleaned_and_recorded(self):
+        patcher, fired = self._signal_after(P.os, "mkdir", lambda a, k: a and str(a[0]).endswith("stage-output"))
+        self._assert_failed_initialization(self._run(patcher), fired)
+
+    def test_allocation_error_is_recorded_as_failed_initialization(self):
+        def boom(*a, **k):
+            raise OSError("no space for a temporary directory")
+
+        with mock.patch.object(P.tempfile, "mkdtemp", boom):
+            with self.assertRaises(OSError):
+                self.run_stages((("one", ("true",)),))
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertTrue(any("OSError" in f for f in saved["failures"]), saved["failures"])
+
+
+class FinalizationSignals(OwnershipBase):
+    """The first signal arriving during final removal or the final save must produce a failed terminal state."""
+
+    def _removal_signal(self, signums):
+        real = P._remove_tree
+
+        def wrapper(path):
+            r = real(path)
+            if os.path.basename(path).startswith("profile-tmp-"):
+                for s in signums:
+                    os.kill(os.getpid(), s)
+            return r
+
+        return mock.patch.object(P, "_remove_tree", wrapper)
+
+    def _assert_terminal_failure(self, saved, signums):
+        self.assertFalse(saved["ok"], "a signal during finalization must not leave a success verdict")
+        self.assertIn("interrupted", saved["status"])
+        self.assertEqual(saved["signals_received"], list(signums))
+        self.assertTrue(any("during finalization" in f for f in saved["failures"]), saved["failures"])
+        self.assertFalse([d for d in os.listdir(self.out) if d.startswith("profile-tmp-")], "removal had succeeded and stays recorded as done")
+
+    def test_signal_during_final_removal_fails_the_saved_verdict_and_raises(self):
+        with self._removal_signal([signal.SIGTERM]):
+            with self.assertRaises(P.Interrupted) as cm:
+                self.run_stages((("one", ("true",)),))
+        self._assert_terminal_failure(load_json(os.path.join(self.out, "results.json")), [signal.SIGTERM])
+        self.assertFalse(cm.exception.results["ok"], "the exception carries the same failed verdict")
+
+    def test_signal_during_final_save_fails_the_saved_verdict_and_raises(self):
+        real = P.write_text_atomic
+        state = {"fired": 0, "complete_writes": 0}
+
+        def wrapper(path, text):
+            if os.path.basename(path) == "results.json" and '"status": "complete"' in text:
+                state["complete_writes"] += 1
+                if not state["fired"]:
+                    state["fired"] = 1
+                    os.kill(os.getpid(), signal.SIGTERM)  # during the save that would record success
+            return real(path, text)
+
+        with mock.patch.object(P, "write_text_atomic", wrapper):
+            with self.assertRaises(P.Interrupted):
+                self.run_stages((("one", ("true",)),))
+        self.assertEqual(state["complete_writes"], 1, "the stale success record was written once, then superseded")
+        self._assert_terminal_failure(load_json(os.path.join(self.out, "results.json")), [signal.SIGTERM])
+
+    def test_earlier_failures_and_first_signal_survive_repeated_signals(self):
+        with self._removal_signal([signal.SIGTERM, signal.SIGINT]):
+            with self.assertRaises(P.Interrupted):  # the FIRST signal (SIGTERM) is the one delivered
+                self.run_stages((("bad", ("sh", "-c", "exit 3")),))
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self._assert_terminal_failure(saved, [signal.SIGTERM, signal.SIGINT])
+        self.assertTrue(any("exited 3" in f for f in saved["failures"]), "the earlier stage failure must be kept")
+
+    def test_signal_during_finalization_after_an_interrupt_keeps_the_first_and_the_collection(self):
+        pidfile = os.path.join(self.root, "fin.pid")
+
+        def send():
+            wait_for(pidfile)
+            os.kill(os.getpid(), signal.SIGINT)
+
+        t = threading.Thread(target=send)
+        t.start()
+        try:
+            with self._removal_signal([signal.SIGTERM]):
+                with self.assertRaises(KeyboardInterrupt):  # the first interrupt stays the one delivered
+                    self.run_stages((("hang", ("sh", "-c", "echo $$ > %s; sleep 60" % pidfile)),))
+        finally:
+            t.join()
+        self.test_pgids.append(int(read_text(pidfile)))
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertEqual(saved["signals_received"], [signal.SIGINT, signal.SIGTERM])
+        self.assertEqual(saved["interrupted_stage"]["collection"]["outcome"], "collected")
+
+    def test_cli_exit_and_saved_results_agree_for_a_signal_during_finalization(self):
+        stages = (("one", ("true",)),)
+        err = io.StringIO()
+        with mock.patch.object(P, "run_profile", functools.partial(P.run_profile, stages=stages, stage_timeout=30)):
+            with self._removal_signal([signal.SIGTERM]), contextlib.redirect_stderr(err):
+                rc = P.main(["--repo", self.repo, "--output-dir", self.out, "--repeats", "1"])
+        self.assertEqual(rc, 128 + signal.SIGTERM)
+        self.assertIn("interrupted", err.getvalue())
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
+
+    def test_clean_run_still_ends_complete_and_ok(self):
+        r = self.run_stages((("one", ("true",)),))
+        self.assertTrue(r["ok"])
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertEqual((saved["ok"], saved["status"], saved["signals_received"]), (True, "complete", []))
 
 
 class Prechecks(Base):
@@ -862,8 +1013,9 @@ class ScalingIntegration(unittest.TestCase):
         self.work_root = os.path.join(self.root, "work")
         os.makedirs(self.work_root)
         self.stage_calls = []
-        previous = signal.signal(signal.SIGINT, signal.default_int_handler)
-        self.addCleanup(signal.signal, signal.SIGINT, previous)
+        for sig in (signal.SIGINT, signal.SIGTERM):  # no-op baselines: a stray signal must fail a test, not kill the runner
+            previous = signal.signal(sig, lambda *a: None)
+            self.addCleanup(signal.signal, sig, previous)
 
     def fake_stage(self, **overrides):
         base = {"exit": 0, "error": None, "timed_out": False, "leaked_descendants": False, "group_after_exit": "absent", "collection": None, "seconds": 1.5}
@@ -953,17 +1105,18 @@ class ScalingIntegration(unittest.TestCase):
         calls = {"n": 0}
 
         def flaky(path, text):
-            if os.path.basename(path) == "results.json":
+            if os.path.basename(path) == "results.json" and '"status": "complete"' in text:
                 calls["n"] += 1
-                if calls["n"] == 3:  # two progress saves, then the final one
-                    raise OSError("disk full")
+                raise OSError("disk full")  # exactly the write that would carry the success verdict
             return real(path, text)
 
         with mock.patch.object(S.P, "write_text_atomic", flaky):
             with self.assertRaises(OSError):
                 self.run_all()
-        self.assertEqual(calls["n"], 3)
-        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"], "the last file on disk must not claim success")
+        self.assertGreaterEqual(calls["n"], 1)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"], "the last file on disk must not claim success")
+        self.assertEqual(saved["status"], "finalizing")
 
     def test_failed_measurement_log_write_raises(self):
         real = S.P.write_text_atomic
@@ -1037,6 +1190,122 @@ class ScalingIntegration(unittest.TestCase):
         self.assertFalse(saved["ok"])
         self.assertTrue(any("OWNERSHIP NOT CONFIRMED" in f for f in saved["failures"]), saved["failures"])
         self.assertEqual(rc, 3)
+
+    # ---- review r2: allocation boundaries and finalization signals ----
+
+    def _signal_after(self, module, name, match, signum=signal.SIGTERM):
+        real = getattr(module, name)
+        fired = {"n": 0}
+
+        def wrapper(*a, **k):
+            r = real(*a, **k)
+            if match(a, k):
+                fired["n"] += 1
+                os.kill(os.getpid(), signum)  # the handler runs HERE: the resource exists, nothing owns it yet
+            return r
+
+        return mock.patch.object(module, name, wrapper), fired
+
+    def _assert_failed_scaling_state(self, saved, fired, signums=(signal.SIGTERM,)):
+        self.assertEqual(fired["n"], 1, "the boundary was not exercised")
+        self.assertFalse(saved["ok"])
+        self.assertIn("interrupted", saved["status"])
+        self.assertEqual(saved["signals_received"], list(signums))
+        left = [d for d in os.listdir(self.out) if d.startswith("scaling-work-")]
+        self.assertFalse(left, "work directory must not outlive the failed run: %s" % left)
+
+    def test_signal_after_work_directory_creation_is_cleaned_and_recorded(self):
+        patcher, fired = self._signal_after(S.tempfile, "mkdtemp", lambda a, k: k.get("prefix") == "scaling-work-")
+        with self.fake_stage(), patcher:
+            with self.assertRaises(S.P.Interrupted):
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+        self._assert_failed_scaling_state(load_json(os.path.join(self.out, "results.json")), fired)
+
+    def test_signal_after_output_directory_creation_is_recorded(self):
+        patcher, fired = self._signal_after(S.os, "makedirs", lambda a, k: a and a[0] == self.out)
+        with self.fake_stage(), patcher:
+            with self.assertRaises(S.P.Interrupted):
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+        self._assert_failed_scaling_state(load_json(os.path.join(self.out, "results.json")), fired)
+
+    def test_signal_after_case_directory_creation_removes_the_case_and_records_it(self):
+        patcher, fired = self._signal_after(S.tempfile, "mkdtemp", lambda a, k: str(k.get("prefix", "")).startswith("scale-"))
+        with self.fake_stage(), patcher:
+            with self.assertRaises(S.P.Interrupted) as cm:
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+        self.assertEqual(self.stage_calls, [], "the signal fired before any stage could start")
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self._assert_failed_scaling_state(saved, fired)
+        self.assertIsNone(getattr(cm.exception, "cleanup_error", "unset") or None, "case removal was verified")
+
+    def test_allocation_error_is_recorded_as_failed_initialization(self):
+        def boom(*a, **k):
+            raise OSError("no space")
+
+        with self.fake_stage(), mock.patch.object(S.tempfile, "mkdtemp", boom):
+            with self.assertRaises(OSError):
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self.assertFalse(saved["ok"])
+        self.assertTrue(any("OSError" in f for f in saved["failures"]), saved["failures"])
+
+    def _removal_signal(self, prefix, signums):
+        real = S.P._remove_tree
+
+        def wrapper(path):
+            r = real(path)
+            if os.path.basename(path).startswith(prefix):
+                for s in signums:
+                    os.kill(os.getpid(), s)
+            return r
+
+        return mock.patch.object(S.P, "_remove_tree", wrapper)
+
+    def test_signal_during_final_work_directory_removal_fails_the_saved_verdict(self):
+        with self.fake_stage(), self._removal_signal("scaling-work-", [signal.SIGTERM]):
+            with self.assertRaises(S.P.Interrupted) as cm:
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=2)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self._assert_failed_scaling_state(saved, {"n": 1})
+        self.assertEqual(len(saved["measurements"]), 2, "completed measurements are kept")
+        self.assertTrue(any("during finalization" in f for f in saved["failures"]), saved["failures"])
+        self.assertFalse(cm.exception.results["ok"])
+
+    def test_signal_during_final_save_fails_the_saved_verdict(self):
+        real = S.P.write_text_atomic
+        state = {"fired": 0, "complete_writes": 0}
+
+        def wrapper(path, text):
+            if os.path.basename(path) == "results.json" and '"status": "complete"' in text:
+                state["complete_writes"] += 1
+                if not state["fired"]:
+                    state["fired"] = 1
+                    os.kill(os.getpid(), signal.SIGTERM)
+            return real(path, text)
+
+        with self.fake_stage(), mock.patch.object(S.P, "write_text_atomic", wrapper):
+            with self.assertRaises(S.P.Interrupted):
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+        self.assertEqual(state["complete_writes"], 1)
+        self._assert_failed_scaling_state(load_json(os.path.join(self.out, "results.json")), {"n": 1})
+
+    def test_earlier_failures_and_first_signal_survive_repeated_signals(self):
+        with self.fake_stage(leaked_descendants=True, group_after_exit="alive", collection={"outcome": "collected"}), self._removal_signal("scaling-work-", [signal.SIGTERM, signal.SIGINT]):
+            with self.assertRaises(S.P.Interrupted):
+                S.run_scaling(self.repo, self.out, sizes=(3,), repeats=1)
+        saved = load_json(os.path.join(self.out, "results.json"))
+        self._assert_failed_scaling_state(saved, {"n": 1}, (signal.SIGTERM, signal.SIGINT))
+        self.assertTrue(any("left descendant processes" in f for f in saved["failures"]), "the earlier failure must be kept")
+
+    def test_cli_exit_and_saved_results_agree_for_a_signal_during_finalization(self):
+        err = io.StringIO()
+        real = S.run_scaling
+        with self.fake_stage(), self._removal_signal("scaling-work-", [signal.SIGTERM]), mock.patch.object(S, "run_scaling", functools.partial(real, sizes=(3,), repeats=1)):
+            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                rc = S.main(["--repo", self.repo, "--output-dir", self.out])
+        self.assertEqual(rc, 128 + signal.SIGTERM)
+        self.assertIn("interrupted", err.getvalue())
+        self.assertFalse(load_json(os.path.join(self.out, "results.json"))["ok"])
 
     def test_refuses_to_remove_a_path_outside_the_work_directory(self):
         outside = os.path.join(self.root, "precious")
