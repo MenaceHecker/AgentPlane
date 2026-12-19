@@ -30,9 +30,10 @@ ss = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ss)
 
 FAKE = r'''
-import base64, json, os, signal, sys, time
+import base64, hashlib, json, os, signal, sys, time
 mode = sys.argv[1]
 target = sys.argv[-1] if mode == "dir" else "<stdin>"
+walk = mode == "dir" and target == "."          # a batch: scan every file under the working directory
 data = sys.stdin.buffer.read() if mode == "stdin" else b""
 ctl = json.load(open(os.environ["FAKE_CTL"]))
 if ctl.get("ignore_term"):
@@ -40,15 +41,26 @@ if ctl.get("ignore_term"):
 def append(path, text):
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     os.write(fd, text.encode()); os.close(fd)
+members = None
+if walk:
+    members = sorted(os.path.relpath(os.path.join(d, f), ".") for d, _, fs in os.walk(".") for f in fs)
 active = ctl.get("active_dir")
 count = 0
-if ctl.get("hold") and active:
+holding = ctl.get("hold") and not (ctl.get("hold_only_diag") and walk)
+if holding and active:
     open(os.path.join(active, str(os.getpid())), "w").close()
     count = len(os.listdir(active))
-record = {"mode": mode, "target": target, "pid": os.getpid(), "active_at_start": count,
-          "stdin_b64": base64.b64encode(data).decode(), "args": sys.argv[1:]}
+record = {"mode": mode, "target": target, "pid": os.getpid(), "active_at_start": count, "cwd": os.getcwd(),
+          "stdin_b64": base64.b64encode(data).decode(), "args": sys.argv[1:], "members": members}
+if walk:
+    record["hashes"] = {m: hashlib.sha256(open(m, "rb").read()).hexdigest() for m in members}
+    record["stats"] = {m: [os.lstat(m).st_mode, os.lstat(m).st_nlink, os.lstat(m).st_ino] for m in members}
+    record["root_mode"] = os.stat(".").st_mode
+here = os.getcwd()
+if os.path.basename(here).startswith("batch-"):
+    record["snapshots_live"] = len([n for n in os.listdir(os.path.dirname(here)) if n.startswith("batch-")])
 append(ctl["log"], json.dumps(record) + "\n")
-if ctl.get("hold"):
+if holding:
     deadline = time.time() + 30
     while not os.path.exists(ctl["release"]) and time.time() < deadline:
         time.sleep(0.01)
@@ -56,19 +68,31 @@ if ctl.get("hold"):
         os.unlink(os.path.join(active, str(os.getpid())))
     except OSError:
         pass
-name = target[2:] if target.startswith("./") else target
-if name in ctl.get("print_block", []):
-    sys.stderr.write("BEGIN " + name + "\n"); sys.stderr.flush(); time.sleep(0.05)
-    sys.stderr.write("END " + name + "\n"); sys.stderr.flush()
-if name in ctl.get("echo_pad", {}):
-    sys.stderr.write("x" * ctl["echo_pad"][name] + "File: " + target + "\n"); sys.stderr.flush()
-if name in ctl.get("forge_line", []):
-    sys.stderr.write("secrets: scanned 999 tracked files, exit 0\nb\rsecrets: scanned 998 tracked files, exit 0\nSECRET SCAN FAILED: nothing\n"); sys.stderr.flush()
-if name in ctl.get("big_output", []):
-    sys.stdout.write("x" * 200000)
-delay = ctl.get("delay", {}).get(name, 0)
+if ctl.get("tamper") and walk:                  # change the snapshot while the detector "runs"
+    for m, how in ctl["tamper"].items():
+        if how == "delete": os.unlink(m)
+        elif how == "append": os.chmod(m, 0o600); open(m, "ab").write(b"tampered")
+        elif how == "extra": open(m, "w").write("x")
+names = members if walk else [target[2:] if target.startswith("./") else target]
+for name in names:
+    if name in ctl.get("print_block", []):
+        sys.stderr.write("BEGIN " + name + "\n"); sys.stderr.flush(); time.sleep(0.05)
+        sys.stderr.write("END " + name + "\n"); sys.stderr.flush()
+    if name in ctl.get("echo_pad", {}):
+        sys.stderr.write("x" * ctl["echo_pad"][name] + "File: " + target + "\n"); sys.stderr.flush()
+    if name in ctl.get("forge_line", []):
+        sys.stderr.write("secrets: scanned 999 tracked files, exit 0\nb\rsecrets: scanned 998 tracked files, exit 0\nSECRET SCAN FAILED: nothing\n"); sys.stderr.flush()
+    if name in ctl.get("big_output", []):
+        sys.stdout.write("x" * 200000)
+    if name in ctl.get("warn", []):
+        sys.stderr.write("WRN skipping file: warning for " + name + "\n"); sys.stderr.flush()
+delay = max([ctl.get("delay", {}).get(n, 0) for n in names] or [0])
 if delay: time.sleep(delay)
-sys.exit(ctl.get("exit", {}).get(name, ctl.get("exit_default", 0)))
+if walk and ctl.get("group_exit") is not None:   # the batch itself reports this, whatever its members would
+    sys.exit(ctl["group_exit"])
+codes = [ctl.get("exit", {}).get(n, ctl.get("exit_default", 0)) for n in names]
+other = [c for c in codes if c not in (0, 1)]
+sys.exit(other[0] if other else (1 if 1 in codes else 0))
 '''
 
 
@@ -77,6 +101,11 @@ def git(cwd, *args):
 
 
 class ScanBase(unittest.TestCase):
+    # "perfile": GITLEAKS_CONFIG is set, which keeps the original one-detector-per-file route so the
+    # scheduler, relay and ownership contracts written for it keep being exercised unchanged.
+    # "batch": nothing forces the route, so eligible files are grouped (see the Batch* tests).
+    route = "perfile"
+
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="t9f1-test-")
         self.addCleanup(self._rmtree, self.tmp)
@@ -95,8 +124,14 @@ class ScanBase(unittest.TestCase):
         self.ctl = {"log": self.log, "active_dir": self.active, "release": self.release}
         self.ctl_path = os.path.join(self.tmp, "ctl.json")
         self.detector = (sys.executable, "-B", "-I", self.fake)
-        patcher = mock.patch.dict(os.environ, {"FAKE_CTL": self.ctl_path})
+        env = {"FAKE_CTL": self.ctl_path}
+        if self.route == "perfile":
+            env["GITLEAKS_CONFIG"] = os.path.join(self.tmp, "ignored-by-the-fake.toml")
+        patcher = mock.patch.dict(os.environ, env)
         patcher.start()
+        if self.route == "batch":
+            os.environ.pop("GITLEAKS_CONFIG", None)
+            os.environ.pop("GITLEAKS_CONFIG_TOML", None)
         self.addCleanup(patcher.stop)
         old = os.getcwd()
         os.chdir(self.repo)
@@ -147,7 +182,11 @@ class ScanBase(unittest.TestCase):
         return target[2:] if target.startswith("./") else target
 
     def scanned_paths(self):
-        return sorted(self.norm(c["target"]) for c in self.calls() if c["mode"] == "dir")
+        paths = []
+        for c in self.calls():
+            if c["mode"] == "dir":
+                paths.extend(c["members"] if c.get("members") is not None else [self.norm(c["target"])])
+        return sorted(paths)
 
     def wait_for(self, predicate, seconds=20):
         deadline = time.time() + seconds
@@ -992,8 +1031,11 @@ class ConcurrencyTests(ScanBase):
     def test_the_cli_has_no_worker_or_command_override(self):
         with open(SCRIPT) as handle:
             source = handle.read()
-        self.assertNotIn("os.environ", source)
-        self.assertNotIn("getenv", source)
+        # Batching only READS the two variables that select detector configuration, to keep the original
+        # route when either is set. No environment variable changes the worker count, the detector
+        # command, its flags or the batch bounds, and nothing writes to the environment.
+        self.assertEqual(re.findall(r"os\.environ[^\n]*|getenv[^\n]*|putenv[^\n]*", source), ["os.environ.get(var):"])
+        self.assertIn('for var in ("GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML"):', source)
         self.assertEqual(ss.MAX_WORKERS, 4)
         self.assertEqual(ss.main(["scan_secrets.py", "--workers", "9"]), 2)
         done = subprocess.run([sys.executable, "-B", "-I", SCRIPT, "extra"], capture_output=True)
@@ -1092,6 +1134,8 @@ class CleanupTests(ScanBase):
 
 
 class RealDetectorTests(ScanBase):
+    route = "batch"
+
     def test_the_pinned_detector_finds_a_generated_secret_and_redacts_it(self):
         secret = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"  # assembled at run time; never a literal token
         self.write("leak.txt", 'token = "%s"\n' % secret)
@@ -1132,6 +1176,8 @@ def identities(output):
 
 
 class RealContractBase(ScanBase):
+    route = "batch"
+
     """Contracts of the serial per-file scan, asserted with the real pinned detector.
 
     They are written against the behaviour of the scanner BEFORE batching existed, and must keep
@@ -1145,7 +1191,9 @@ class RealContractBase(ScanBase):
         return status, err.getvalue().decode(errors="replace")
 
     def failed_paths(self, out):
-        return sorted(l[len("SECRET SCAN FAILED: "):] for l in out.splitlines() if l.startswith("SECRET SCAN FAILED: "))
+        """Original paths reported as failed. A batch's own verdict line names the group, not a path."""
+        lines = [l[len("SECRET SCAN FAILED: "):] for l in out.splitlines() if l.startswith("SECRET SCAN FAILED: ")]
+        return sorted(l for l in lines if not re.match(r"batch of \d+ files \(first: ", l))
 
 
 class RealFindingContracts(RealContractBase):
@@ -1384,12 +1432,1012 @@ class RealEntryPointContracts(unittest.TestCase):
         for path in ("src/f00.txt", "src/f39.txt", "gradlew/child.txt"):
             self.assertIn("SECRET SCAN FAILED: " + path, out)
         self.assertIn("scanned 43 tracked files, exit 1", out)  # 42 fixtures plus the two copied scanner files
+        self.assertGreaterEqual(int(status_fields(out)["groups"]), 1, "the production entry point batches eligible files")
         self.assertNotIn(PAT, out)
 
     def test_the_shell_entry_point_passes_a_clean_tree(self):
         status, out = self.run_repo({"src/f%02d.txt" % i: "clean\n" for i in range(40)})
         self.assertEqual(status, 0, out)
         self.assertIn("scanned 42 tracked files, exit 0", out)  # 40 fixtures plus the two copied scanner files
+
+
+class BatchInventoryTests(InventoryTests):
+    route = "batch"
+
+
+class BatchGoSumTests(GoSumTests):
+    route = "batch"
+
+
+class BatchCleanupTests(CleanupTests):
+    route = "batch"
+
+
+class BatchEnumerationFailureTests(EnumerationFailureTests):
+    route = "batch"
+
+
+def status_fields(output):
+    """key=value fields of the detail status line."""
+    line = [l for l in output.splitlines() if l.startswith("secrets: detail ")][-1]
+    return {k: v for k, v in (f.split("=", 1) for f in line.split()[2:] if "=" in f)}
+
+
+class EligibilityTests(unittest.TestCase):
+    def test_plain_names_are_eligible(self):
+        for path in ("a.txt", "src/a_b-c.go", "a/b/c/d.min.js", ".gitignore", "x/.hidden", "A/B/C", "Database_refactorlog/f.txt", "dir/Makefile"):
+            self.assertTrue(ss.batch_eligible(path, 10), path)
+
+    def test_names_that_could_change_detector_parsing_or_context_are_not(self):
+        for path in ("-dash.txt", "dir/-x", "with space.txt", "dir with/x", "tab\there", "unié.txt", "back\\slash", "new\nline",
+                     "trailing\n", "a.b/c.txt", "pics.png/c.txt", "go.sum/c.txt", ".hidden/x", "go.sum", "sub/go.sum", "", "a//b", "x:y", "a*b"):
+            self.assertFalse(ss.batch_eligible(path, 10), repr(path))
+
+    def test_directories_a_walk_could_prune_are_never_eligible_in_any_case(self):
+        for name in sorted(ss.PRUNABLE_PARENTS):
+            for spelled in (name, name.upper(), name.capitalize()):
+                self.assertFalse(ss.batch_eligible(spelled + "/c.txt", 10), spelled)
+                self.assertFalse(ss.batch_eligible("a/" + spelled + "/b/c.txt", 10), spelled)
+        self.assertEqual(ss.PRUNABLE_PARENTS, frozenset(("vendor", "node_modules", "bower_components", "env", "venv", "virtualenv", "gradlew", "mvnw")))
+        self.assertTrue(ss.batch_eligible("environment/c.txt", 10))  # only whole component names are special
+
+    def test_the_byte_and_path_budgets_decide_eligibility(self):
+        self.assertTrue(ss.batch_eligible("a.txt", ss.BATCH_MAX_BYTES))
+        self.assertFalse(ss.batch_eligible("a.txt", ss.BATCH_MAX_BYTES + 1))
+        self.assertFalse(ss.batch_eligible("a" * ss.BATCH_MAX_PATH_BYTES, 1))
+
+    def test_the_default_bounds_are_the_approved_ones(self):
+        self.assertEqual((ss.BATCH_MAX_FILES, ss.BATCH_MAX_BYTES, ss.BATCH_MAX_PATH_BYTES, ss.MAX_WORKERS, ss.MAX_SNAPSHOTS),
+                         (32, 8 * 1024 * 1024, 32 * 1024, 4, 4))
+
+
+class BatchContextTests(ScanBase):
+    route = "batch"
+
+    def context(self, paths=("a.txt",), detector=None):
+        return ss.batch_context(list(paths), ".", detector or (sys.executable,))
+
+    def test_a_clean_context_resolves_the_detector_to_an_absolute_path(self):
+        exe, reason = self.context()
+        self.assertIsNone(reason)
+        self.assertTrue(os.path.isabs(exe))
+
+    def test_each_configuration_source_keeps_the_original_route_with_a_fixed_reason(self):
+        for var in ("GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML"):
+            with mock.patch.dict(os.environ, {var: "super-secret-config-value"}):
+                exe, reason = self.context()
+            self.assertIsNone(exe)
+            self.assertIn(var, reason)
+            self.assertNotIn("super-secret-config-value", reason)
+
+    def test_an_empty_configuration_variable_is_not_active(self):
+        with mock.patch.dict(os.environ, {"GITLEAKS_CONFIG": "", "GITLEAKS_CONFIG_TOML": ""}):
+            self.assertIsNone(self.context()[1])
+
+    def test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route(self):
+        for name in (".gitleaks.toml", ".gitleaksignore"):
+            with self.subTest(name=name, state="tracked but deleted"):
+                self.assertIsNotNone(self.context(paths=("a.txt", name))[1])
+            with self.subTest(name=name, state="untracked on disk"):
+                self.write(name, "x\n")
+                self.assertIsNotNone(self.context()[1])
+                os.unlink(os.path.join(self.repo, name))
+            with self.subTest(name=name, state="a nested file of that name"):
+                self.assertIsNone(self.context(paths=("a.txt", "sub/" + name))[1])
+
+    def test_an_unresolvable_detector_keeps_the_original_route(self):
+        exe, reason = self.context(detector=("no-such-detector-xyz",))
+        self.assertIsNone(exe)
+        self.assertIn("cannot be resolved", reason)
+
+
+class BatchBase(ScanBase):
+    route = "batch"
+
+    def many(self, count, prefix="f", directory="src", content=b"clean\n"):
+        names = ["%s/%s%03d.txt" % (directory, prefix, i) for i in range(count)]
+        for name in names:
+            self.write(name, content)
+        self.track()
+        return names
+
+    def group_calls(self):
+        return [c for c in self.calls() if c["mode"] == "dir" and c.get("members") is not None]
+
+    def diag_calls(self):
+        return [c for c in self.calls() if c["mode"] == "dir" and c.get("members") is None]
+
+    def save_ctl(self):
+        with open(self.ctl_path, "w") as handle:
+            json.dump(self.ctl, handle)
+
+
+class BatchBoundaryTests(BatchBase):
+    def check(self, count, groups, perfile):
+        names = self.many(count)
+        status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        fields = status_fields(out)
+        self.assertEqual((int(fields["groups"]), int(fields["perfile"]), int(fields["inputs"]), int(fields["scanned"])), (groups, perfile, count, count), out)
+        self.assertEqual(int(fields["invocations"]), groups + perfile)
+        self.assertEqual(self.scanned_paths(), sorted(names), "every tracked file exactly once")
+        self.assertEqual(len(self.group_calls()), groups)
+        self.assertIn("scanned %d tracked files, exit 0" % count, out)
+
+    def test_one_file_is_not_a_batch(self):
+        self.check(1, 0, 1)
+
+    def test_two_files_form_a_batch(self):
+        self.check(2, 1, 0)
+
+    def test_thirty_one_files_form_one_batch(self):
+        self.check(31, 1, 0)
+
+    def test_thirty_two_files_form_one_full_batch(self):
+        self.check(32, 1, 0)
+
+    def test_thirty_three_files_leave_one_for_the_original_route(self):
+        self.check(33, 1, 1)
+
+    def test_sixty_four_and_sixty_five_files(self):
+        self.check(64, 2, 0)
+
+    def test_sixty_five_files(self):
+        self.check(65, 2, 1)
+
+    def test_the_byte_budget_splits_batches_and_oversized_files_keep_the_original_route(self):
+        for name, size in (("a.bin", 40), ("b.bin", 40), ("c.bin", 40), ("d.bin", 40), ("huge.bin", 150)):
+            self.write(name, b"x" * size)
+        self.track()
+        with mock.patch.object(ss, "BATCH_MAX_BYTES", 100):
+            status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        fields = status_fields(out)
+        self.assertEqual((fields["groups"], fields["batched"], fields["perfile"]), ("2", "4", "1"), out)
+        self.assertEqual([c["members"] for c in self.group_calls()], [["a.bin", "b.bin"], ["c.bin", "d.bin"]])
+        self.assertEqual(self.scanned_paths(), ["a.bin", "b.bin", "c.bin", "d.bin", "huge.bin"])
+
+    def test_the_path_budget_splits_batches(self):
+        names = self.many(6)
+        one = len(os.fsencode(names[0])) + 1
+        with mock.patch.object(ss, "BATCH_MAX_PATH_BYTES", one * 2 + 1):
+            status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        self.assertEqual([len(c["members"]) for c in self.group_calls()], [2, 2, 2])
+
+    def test_an_ineligible_name_keeps_its_own_route_next_to_batched_neighbours(self):
+        names = self.many(4)
+        odd = ["with space.txt", "-dash.txt", "x.png/child.txt", "vendor/child.txt"]
+        for name in odd:
+            self.write(name)
+        self.track()
+        status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        fields = status_fields(out)
+        self.assertEqual((fields["groups"], fields["batched"], fields["perfile"]), ("1", "4", "4"), out)
+        self.assertEqual(sorted(c["members"] for c in self.group_calls())[0], sorted(names))
+        self.assertEqual(self.scanned_paths(), sorted(names + odd))
+
+    def test_names_that_differ_only_by_case_are_never_in_one_snapshot(self):
+        # A case-insensitive filesystem (macOS) would merge them, so this is built without touching disk.
+        inv = ss.Inventory()
+        for path in ("a/File.txt", "a/file.txt", "a/other.txt", "a/FILE.TXT"):
+            inv.files.append(path)
+            inv.identity[path] = (1, 1, 10, 1)
+        tasks = ss.build_tasks(inv, ("det",), self.tmp, executable="/bin/true")
+        groups = [t.group.members for t in tasks if t.kind == "group"]
+        singles = sorted(t.path for t in tasks if t.kind == "file")
+        for members in groups:
+            self.assertEqual(len(members), len({m.lower() for m in members}))
+        self.assertEqual(sorted([m for g in groups for m in g] + singles), sorted(inv.files), "every input in exactly one task")
+        self.assertEqual(groups, [["a/File.txt", "a/other.txt"]])
+
+
+class BatchSnapshotTests(BatchBase):
+    def test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files(self):
+        names = self.many(5)
+        self.write(".gitignore", "ignored.txt\n")
+        self.write("ignored.txt", b"tracked though ignored\n")
+        git(self.repo, "add", ".gitignore")
+        git(self.repo, "add", "-f", "ignored.txt")
+        self.write(names[2], b"modified in the working tree only\n")   # not staged
+        self.write("untracked.txt", b"never scanned\n")
+        status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.scanned_paths(), sorted(names + [".gitignore", "ignored.txt"]))
+        import hashlib
+        for call in self.group_calls():
+            for member, digest in call["hashes"].items():
+                with open(os.path.join(self.repo, member), "rb") as handle:
+                    self.assertEqual(hashlib.sha256(handle.read()).hexdigest(), digest, member)
+        self.assertEqual(self.group_calls()[0]["hashes"][names[2]], hashlib.sha256(b"modified in the working tree only\n").hexdigest())
+
+    def test_the_snapshot_is_a_private_regular_copy_at_the_same_relative_paths(self):
+        names = self.many(4, directory="a/b")
+        status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        call = self.group_calls()[0]
+        self.assertEqual(call["members"], sorted(n for n in names))
+        self.assertEqual(call["args"][-1], ".")
+        self.assertEqual(call["args"][0], "dir")
+        self.assertNotEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.repo))
+        self.assertTrue(os.path.realpath(call["cwd"]).startswith(os.path.realpath(self.scratch) + os.sep))
+        self.assertEqual(call["root_mode"] & 0o777, 0o700)
+        sources = {n: os.stat(os.path.join(self.repo, n)) for n in names}
+        for member, (mode, nlink, ino) in call["stats"].items():
+            self.assertTrue(stat_is_regular(mode), member)
+            self.assertEqual(mode & 0o777, 0o400, member)
+            self.assertEqual(nlink, 1, "a hard link would share the source inode: " + member)
+            self.assertNotEqual(ino, sources[member].st_ino, member)
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_the_detector_runs_with_the_unchanged_flags_and_a_resolved_executable(self):
+        self.many(3)
+        status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        call = self.group_calls()[0]
+        self.assertEqual(call["args"][1:-1], list(ss.DETECTOR_FLAGS))
+
+    def test_a_relative_path_entry_cannot_select_a_program_inside_the_snapshot(self):
+        script = "#!/bin/sh\nprintf '%s\\n' \"$0\" >> \"$FAKE_CTL.argv0\"\nexec @PY@ -B -I @FAKE@ \"$@\"\n".replace("@PY@", sys.executable).replace("@FAKE@", self.fake)
+        wrapper = self.write("tools/det", script)
+        os.chmod(wrapper, 0o755)
+        self.many(3)
+        old = os.environ["PATH"]
+        with mock.patch.dict(os.environ, {"PATH": "tools" + os.pathsep + old}):
+            status, out = self.scan(detector=("det",))
+        self.assertEqual(status, 0, out)
+        with open(self.ctl_path + ".argv0") as handle:
+            argv0 = handle.read().split()
+        self.assertTrue(argv0 and all(os.path.isabs(a) for a in argv0), argv0)
+        self.assertTrue(all(os.path.realpath(a) == os.path.realpath(wrapper) for a in argv0), argv0)
+
+    def test_the_snapshot_is_removed_after_a_scan_and_after_a_finding(self):
+        self.many(4)
+        self.assertEqual(self.scan()[0], 0)
+        self.assertEqual(os.listdir(self.scratch), [])
+        self.ctl["exit"] = {"src/f001.txt": 1}
+        self.assertEqual(self.scan()[0], 1)
+        self.assertEqual(os.listdir(self.scratch), [])
+
+
+def stat_is_regular(mode):
+    import stat as stat_module
+    return stat_module.S_ISREG(mode)
+
+
+class BatchConfigFallbackTests(BatchBase):
+    def test_every_active_configuration_keeps_the_original_route_and_says_why_without_values(self):
+        self.many(6)
+        cases = ({"GITLEAKS_CONFIG": "/nonexistent-config-secret-path"}, {"GITLEAKS_CONFIG_TOML": 'title = "inline-secret-config-text"'})
+        for env in cases:
+            with self.subTest(env=list(env)):
+                with mock.patch.dict(os.environ, env):
+                    status, out = self.scan()
+                self.assertEqual(status, 0, out)
+                self.assertEqual(self.group_calls(), [], "no batch may run when detector configuration is active")
+                self.assertIn("NOTE: batching is off for this scan (%s is set)" % list(env)[0], out)
+                for value in env.values():
+                    self.assertNotIn(value, out)
+                self.assertEqual(status_fields(out)["groups"], "0")
+                os.unlink(self.log)
+
+    def test_root_config_and_ignore_files_keep_the_original_route(self):
+        self.many(6)
+        for name in (".gitleaks.toml", ".gitleaksignore"):
+            with self.subTest(name=name):
+                self.write(name, "x\n")
+                self.track()
+                status, out = self.scan()
+                self.assertEqual(status, 0, out)
+                self.assertEqual(self.group_calls(), [])
+                self.assertIn("a root %s is present" % name, out)
+                git(self.repo, "rm", "-q", "--cached", name)
+                os.unlink(os.path.join(self.repo, name))
+                os.unlink(self.log)
+
+    def test_a_nested_config_looking_file_is_an_ordinary_batched_input(self):
+        self.many(4)
+        self.write("sub/.gitleaks.toml", "x\n")
+        self.write("sub/.gitleaksignore", "x\n")
+        self.track()
+        status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(len(self.group_calls()), 1)
+        self.assertIn("sub/.gitleaks.toml", self.group_calls()[0]["members"])
+        self.assertNotIn("NOTE: batching is off", out)
+
+
+class BatchVerdictTests(BatchBase):
+    def assert_accounted(self, out):
+        f = status_fields(out)
+        self.assertEqual(int(f["scanned"]) + int(f["incomplete"]), int(f["inputs"]), "every input completed or reported exactly once: " + out)
+
+    def test_a_clean_batch_completes_every_member_and_exits_zero(self):
+        self.many(10)
+        status, out = self.scan()
+        self.assertEqual(status, 0, out)
+        self.assert_accounted(out)
+        self.assertEqual(self.diag_calls(), [], "a clean batch needs no per-file diagnostics")
+
+    def test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only(self):
+        self.many(10)
+        self.ctl["exit"] = {"src/f004.txt": 1}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual([l for l in out.splitlines() if l == "SECRET SCAN FAILED: src/f004.txt"], ["SECRET SCAN FAILED: src/f004.txt"])
+        self.assertEqual(self.failed_member_lines(out), ["src/f004.txt"])
+        f = status_fields(out)
+        self.assertEqual((f["findings"], f["errors"], f["scanned"], f["incomplete"]), ("1", "0", "10", "0"))
+        self.assertEqual(sorted(self.norm(c["target"]) for c in self.diag_calls()), sorted("src/f%03d.txt" % i for i in range(10)))
+        for call in self.diag_calls():
+            self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.group_calls()[0]["cwd"]), "re-scans read the same snapshot")
+
+    @staticmethod
+    def failed_member_lines(out):
+        return sorted(l[len("SECRET SCAN FAILED: "):] for l in out.splitlines()
+                      if l.startswith("SECRET SCAN FAILED: ") and not l.startswith("SECRET SCAN FAILED: batch of"))
+
+    def test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan(self):
+        self.many(6)
+        self.ctl["group_exit"] = 1        # the batch reports a finding; every member scanned alone is clean
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("no per-file re-scan reproduced", out)
+        f = status_fields(out)
+        self.assertEqual((f["findings"], f["errors"], f["scanned"]), ("1", "0", "6"))
+        self.assertTrue(len(self.diag_calls()) == 6)
+
+    def test_a_failing_rescan_cannot_turn_the_batch_failure_into_success_and_is_counted_once(self):
+        self.many(6)
+        self.ctl["group_exit"] = 1
+        self.ctl["exit"] = {"src/f002.txt": 2}   # the re-scan of one member itself errors
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        f = status_fields(out)
+        self.assertEqual((f["errors"], f["scanned"], f["incomplete"]), ("1", "5", "1"), out)
+        self.assertIn("SECRET SCAN FAILED: src/f002.txt (detector error, status 2)", out)
+        self.assert_accounted(out)
+
+    def test_a_batch_that_cannot_start_a_rescan_is_still_failed(self):
+        self.many(4)
+        self.ctl["group_exit"] = 1
+        real = ss.spawn
+
+        def picky(argv, stdin_path, output, cwd=None):
+            if argv[-1] == "src/f001.txt":
+                raise OSError(8, "Exec format error")
+            return real(argv, stdin_path, output, cwd=cwd)
+        with mock.patch.object(ss, "spawn", picky):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("SECRET SCAN FAILED: src/f001.txt (cannot start detector", out)
+        self.assert_accounted(out)
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_a_detector_error_for_a_batch_is_an_error_not_a_pass_and_members_are_not_completed(self):
+        self.many(8)
+        self.ctl["group_exit"] = 2
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        f = status_fields(out)
+        self.assertEqual((f["errors"], f["scanned"], f["incomplete"]), ("1", "0", "8"), out)
+        self.assertIn("detector error, status 2", out)
+        self.assertEqual(self.diag_calls(), [])
+        self.assertIn("no tracked files were scanned", out)
+
+    def test_a_batch_killed_by_a_signal_or_exit_126_is_an_error(self):
+        for code in (126, 127, 137, 255):
+            with self.subTest(code=code):
+                self.many(3)
+                self.ctl["group_exit"] = code
+                status, out = self.scan()
+                self.assertEqual(status, 1, out)
+                self.assertIn("status %d" % code, out)
+                os.unlink(self.log)
+
+    def test_a_late_clean_batch_never_clears_an_early_failure(self):
+        self.many(70)
+        self.ctl["exit"] = {"src/f001.txt": 1}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_member_lines(out), ["src/f001.txt"])
+        self.assertEqual(status_fields(out)["groups"], "3")
+
+    def test_a_late_failure_after_clean_batches_is_not_lost(self):
+        self.many(70)
+        self.ctl["exit"] = {"src/f069.txt": 1}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.failed_member_lines(out), ["src/f069.txt"])
+
+    def test_diagnostics_printed_on_a_clean_exit_are_an_error(self):
+        self.many(5)
+        self.ctl["warn"] = ["src/f002.txt"]      # a clean exit that still printed a warning
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("printed output on a clean exit", out)
+        f = status_fields(out)
+        self.assertEqual((f["errors"], f["scanned"], f["incomplete"]), ("1", "0", "5"))
+
+    def test_detector_output_cannot_forge_a_status_line_in_a_batch(self):
+        self.many(5)
+        self.ctl["forge_line"] = ["src/f001.txt"]
+        self.ctl["exit"] = {"src/f001.txt": 1}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        genuine = [l for l in out.splitlines() if l.startswith("secrets: scanned")]
+        self.assertEqual(genuine, ["secrets: scanned 5 tracked files, exit 1"])
+
+    def test_every_batch_output_block_is_contiguous(self):
+        self.many(8)
+        self.ctl["print_block"] = ["src/f001.txt", "src/f006.txt"]
+        self.ctl["exit"] = {"src/f001.txt": 1, "src/f006.txt": 1}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        lines = out.splitlines()
+        for name in ("src/f001.txt", "src/f006.txt"):
+            begin = lines.index("BEGIN " + name)
+            self.assertEqual(lines[begin + 1], "END " + name, "a block was interleaved with other output")
+
+    def test_a_chatty_batch_is_captured_within_the_bound_and_its_failure_is_kept(self):
+        self.many(4)
+        self.ctl["big_output"] = ["src/f001.txt"]
+        self.ctl["exit"] = {"src/f001.txt": 1}
+        seen = []
+        real = ss.relay
+
+        def watch(run, status, err):
+            seen.append((run.task.kind, len(run.captured), run.dropped))
+            return real(run, status, err)
+        with mock.patch.object(ss, "relay", watch):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        groups = [x for x in seen if x[0] == "group"]
+        self.assertTrue(groups and groups[0][1] <= ss.MAX_RELAY_BYTES + 1 and groups[0][2] > 0, seen)
+        self.assertIn("[output truncated]", out)
+        self.assertIn("SECRET SCAN FAILED: src/f001.txt", out)
+
+    def test_a_scan_with_nothing_completed_never_succeeds(self):
+        self.many(3)
+        self.ctl["group_exit"] = 2
+        self.assertEqual(self.scan()[0], 1)
+
+
+class BatchIntegrityTests(BatchBase):
+    def test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit(self):
+        for how in ("delete", "append", "extra"):
+            with self.subTest(how=how):
+                self.many(4)
+                self.ctl["tamper"] = {"src/f001.txt" if how != "extra" else "src/unexpected.txt": how}
+                status, out = self.scan()
+                self.assertEqual(status, 1, out)
+                self.assertIn("is not trustworthy", out)
+                f = status_fields(out)
+                self.assertEqual((f["scanned"], f["incomplete"]), ("0", "4"))
+                self.assertEqual(os.listdir(self.scratch), [])
+                os.unlink(self.log)
+
+    def test_a_tampered_snapshot_beside_a_finding_keeps_the_failure_and_adds_an_error(self):
+        self.many(4)
+        self.ctl["tamper"] = {"src/f001.txt": "append"}
+        self.ctl["exit"] = {"src/f002.txt": 1}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("is not trustworthy", out)
+        f = status_fields(out)
+        self.assertEqual(f["errors"], "1")
+        self.assertEqual(self.diag_calls(), [], "untrusted bytes are not re-scanned")
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_a_source_that_changes_between_inventory_and_copy_fails_that_batch_only(self):
+        self.many(66)
+        real = ss.copy_member
+        state = {"n": 0}
+
+        def change(checkout, checkout_real, root, path, expected, guard, parents_ok):
+            state["n"] += 1
+            if state["n"] == 40:       # inside the second batch
+                with open(os.path.join(self.repo, path), "ab") as handle:
+                    handle.write(b"changed after the inventory")
+            return real(checkout, checkout_real, root, path, expected, guard, parents_ok)
+        with mock.patch.object(ss, "copy_member", change):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("could not be prepared", out)
+        self.assertIn("changed after it was inventoried", out)
+        f = status_fields(out)
+        self.assertEqual((f["errors"], f["incomplete"]), ("1", "32"))
+        self.assertEqual(int(f["scanned"]), 34)
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_a_source_that_cannot_be_read_during_the_copy_fails_the_batch_not_silently(self):
+        self.many(6)
+        real = os.open
+
+        def deny(path, flags, *a, **k):
+            if str(path).endswith("src/f003.txt") and not flags & os.O_WRONLY:
+                raise PermissionError(13, "Permission denied")
+            return real(path, flags, *a, **k)
+        with mock.patch.object(ss.os, "open", deny):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("could not be prepared: cannot copy src/f003.txt: Permission denied", out)
+        self.assertEqual(status_fields(out)["scanned"], "0")
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_a_source_replaced_by_a_symlink_is_not_copied(self):
+        names = self.many(4)
+        target = os.path.join(self.tmp, "outside.txt")
+        with open(target, "w") as handle:
+            handle.write("outside the checkout\n")
+        real = ss.copy_member
+
+        def swap(checkout, checkout_real, root, path, expected, guard, parents_ok):
+            if path == names[1]:
+                os.unlink(os.path.join(self.repo, path))
+                os.symlink(target, os.path.join(self.repo, path))
+            return real(checkout, checkout_real, root, path, expected, guard, parents_ok)
+        with mock.patch.object(ss, "copy_member", swap):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("could not be prepared", out)
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_a_snapshot_that_cannot_be_created_is_an_error_for_that_batch(self):
+        self.many(4)
+        real = ss.os.mkdir
+
+        def refuse(path, *a, **k):
+            if os.path.basename(str(path)).startswith("batch-"):
+                raise OSError(28, "No space left on device")
+            return real(path, *a, **k)
+        with mock.patch.object(ss.os, "mkdir", refuse):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("cannot create the private snapshot: No space left on device", out)
+
+    def test_a_snapshot_removal_failure_is_reported_and_fails_the_scan(self):
+        self.many(4)
+        real = ss.remove_tree
+
+        def fail(path):
+            if os.path.basename(path).startswith("batch-"):
+                return "Operation not permitted"
+            return real(path)
+        with mock.patch.object(ss, "remove_tree", fail):
+            status, out = self.scan()
+        self.assertNotEqual(status, 0, out)
+        self.assertIn("could not remove the private snapshot", out)
+
+    def test_a_silent_removal_that_leaves_the_snapshot_is_a_failure(self):
+        self.many(4)
+        with mock.patch.object(ss, "remove_tree", lambda path: None):
+            status, out = self.scan()
+        self.assertNotEqual(status, 0, out)
+        self.assertIn("it still exists after removal", out)
+        import shutil
+        shutil.rmtree(self.scratch, ignore_errors=True)
+        os.makedirs(self.scratch)
+
+
+class BatchBoundsTests(BatchBase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(ss, "BATCH_MAX_FILES", 2)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_in_thread(self):
+        self.save_ctl()
+        box, err = {}, io.BytesIO()
+
+        def target():
+            box["status"] = ss.run_scan(detector=self.detector, err=err)
+        thread = threading.Thread(target=target)
+        thread.start()
+        return thread, box, err
+
+    def active_count(self):
+        return len(os.listdir(self.active))
+
+    def test_at_most_four_detector_children_and_four_snapshots_exist_at_once(self):
+        names = self.many(20)          # ten batches of two
+        self.ctl["hold"] = True
+        thread, box, err = self.run_in_thread()
+        try:
+            self.assertTrue(self.wait_for(lambda: self.active_count() >= 4), "four children never became active")
+            time.sleep(0.3)
+            self.assertEqual(self.active_count(), 4, "a fifth detector child started while four were held")
+            live = [d for d in os.listdir(self.scratch) if True]
+            snaps = [n for root in live for n in os.listdir(os.path.join(self.scratch, root)) if n.startswith("batch-")]
+            self.assertEqual(len(snaps), 4, "a fifth snapshot was materialized while four were in use")
+        finally:
+            open(self.release, "w").close()
+            thread.join(60)
+        self.assertEqual(box["status"], 0, err.getvalue())
+        self.assertEqual(self.scanned_paths(), sorted(names))
+        self.assertEqual(max(c["active_at_start"] for c in self.calls()), 4)
+        self.assertEqual(max(c["snapshots_live"] for c in self.group_calls()), 4)
+        fields = status_fields(err.getvalue().decode())
+        self.assertEqual((fields["peak_active"], fields["peak_snapshots"], fields["groups"]), ("4", "4", "10"))
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_failing_batches_keep_both_bounds_while_their_members_are_rescanned(self):
+        names = self.many(16)
+        self.ctl["hold"] = True
+        self.ctl["group_exit"] = 1
+        thread, box, err = self.run_in_thread()
+        try:
+            self.assertTrue(self.wait_for(lambda: self.active_count() >= 4))
+            time.sleep(0.3)
+            self.assertEqual(self.active_count(), 4)
+        finally:
+            open(self.release, "w").close()
+            thread.join(120)
+        self.assertEqual(box["status"], 1, err.getvalue())
+        calls = self.calls()
+        self.assertEqual(max(c["active_at_start"] for c in calls), 4)
+        self.assertEqual(max(c["snapshots_live"] for c in calls if c.get("snapshots_live")), 4)
+        self.assertEqual(sorted(self.norm(c["target"]) for c in self.diag_calls()), sorted(names))
+        self.assertEqual(status_fields(err.getvalue().decode())["scanned"], "16")
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_a_lower_worker_count_still_bounds_children_and_snapshots(self):
+        self.many(12)
+        self.ctl["hold"] = True
+        self.save_ctl()
+        box, err = {}, io.BytesIO()
+
+        def target():
+            box["status"] = ss.run_scan(detector=self.detector, err=err, max_workers=2)
+        thread = threading.Thread(target=target)
+        thread.start()
+        try:
+            self.assertTrue(self.wait_for(lambda: self.active_count() >= 2))
+            time.sleep(0.3)
+            self.assertEqual(self.active_count(), 2)
+        finally:
+            open(self.release, "w").close()
+            thread.join(60)
+        self.assertEqual(box["status"], 0, err.getvalue())
+        self.assertLessEqual(max(c["snapshots_live"] for c in self.group_calls()), 2 + 0)  # one per running group
+
+
+class BatchOwnershipBase(BoundaryBase):
+    route = "batch"
+
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch.object(ss, "BATCH_MAX_FILES", 2)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def children(self):
+        return [c["pid"] for c in self.calls()]
+
+    def reset_run(self):
+        """Forget the previous subTest's calls and the pid files its killed children left behind."""
+        if os.path.exists(self.log):
+            os.unlink(self.log)
+        for name in os.listdir(self.active):
+            os.unlink(os.path.join(self.active, name))
+
+    def assert_no_residue(self, err=b""):
+        self.assertIsNone(self.bystander.poll(), "an unrelated process was signalled")
+        self.assertEqual(self.handlers, self.current_handlers(), "signal handlers were not restored")
+        self.assertEqual(os.listdir(self.scratch), [], "a private directory or snapshot was left behind")
+        for pid in self.children():
+            self.assertTrue(self.reaped(pid), "child %d was not collected" % pid)
+
+
+class BatchSignalTests(BatchOwnershipBase):
+    def interrupt_when_held(self, signum, later=(), settle=0.0, expected_children=4):
+        self.hold_repo(8)
+
+        def fire():
+            self.wait_for(lambda: self.active_count() >= expected_children)
+            os.kill(os.getpid(), signum)
+            for extra in later:
+                time.sleep(settle)
+                os.kill(os.getpid(), extra)
+        watcher = threading.Thread(target=fire)
+        watcher.start()
+        status, err = self.run_scan_capture()
+        watcher.join(30)
+        return status, err
+
+    def test_every_signal_during_the_group_runs_collects_every_child_and_removes_every_snapshot(self):
+        for signum, code in SIGNALS:
+            with self.subTest(signal=signum.name):
+                status, err = self.interrupt_when_held(signum)
+                self.assertEqual(status, code, err)
+                self.assertIn(b"stopped and collected", err)
+                self.assertEqual(len(self.children()), 4)
+                self.assert_no_residue()
+                self.reset_run()
+
+    def test_repeated_signals_cannot_break_the_collection_and_the_first_decides(self):
+        self.ctl["ignore_term"] = True   # the children survive TERM, so collection must wait and then KILL
+        later = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+        with mock.patch.object(ss, "TERM_SECONDS", 0.6):
+            status, err = self.interrupt_when_held(signal.SIGTERM, later=later, settle=0.05)
+        self.assertEqual(status, 143, err)
+        self.assertIn(b"stopped and collected", err)
+        self.assert_no_residue()
+
+    def test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups(self):
+        for signum, code in SIGNALS:
+            with self.subTest(signal=signum.name):
+                self.hold_repo(8)
+                real = ss.copy_member
+                state = {"n": 0}
+
+                def copy_then_signal(*args, **kwargs):
+                    state["n"] += 1
+                    result = real(*args, **kwargs)
+                    if state["n"] == 3:
+                        os.kill(os.getpid(), signum)   # first member of the second batch is already copied
+                    return result
+                with mock.patch.object(ss, "copy_member", copy_then_signal):
+                    status, err = self.run_scan_capture()
+                self.assertEqual(status, code, err)
+                self.assertIn(b"stopped and collected", err)
+                self.assert_no_residue()
+                self.reset_run()
+
+    def test_a_signal_while_the_snapshot_directory_is_created_is_cleaned(self):
+        self.hold_repo(8)
+        real = ss.os.mkdir
+
+        def mkdir_then_signal(path, *a, **k):
+            result = real(path, *a, **k)
+            if os.path.basename(str(path)) == "batch-1":
+                os.kill(os.getpid(), signal.SIGTERM)    # the directory exists; nothing but the registry owns it
+            return result
+        with mock.patch.object(ss.os, "mkdir", mkdir_then_signal):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 143, err)
+        self.assert_no_residue()
+
+    def test_a_real_signal_right_after_a_batch_child_is_created_cannot_lose_it(self):
+        for signum, code in SIGNALS:
+            with self.subTest(signal=signum.name):
+                self.hold_repo(8)
+                real = ss.spawn
+                procs = []
+
+                def spawn_then_signal(argv, stdin_path, output, cwd=None):
+                    proc, handle = real(argv, stdin_path, output, cwd=cwd)
+                    procs.append(proc)
+                    if len(procs) == 1:
+                        os.kill(os.getpid(), signum)      # the child exists; spawn has not returned yet
+                    return proc, handle
+                with mock.patch.object(ss, "spawn", spawn_then_signal):
+                    status, err = self.run_scan_capture()
+                self.assertEqual(status, code, err)
+                self.assertTrue(self.reaped(procs[0].pid), "the started child is still alive")
+                self.assert_no_residue()
+                self.reset_run()
+
+    def test_a_signal_during_the_per_file_diagnostics_collects_them_and_keeps_the_failure(self):
+        for signum, code in SIGNALS:
+            with self.subTest(signal=signum.name):
+                self.hold_repo(8)
+                self.ctl["hold_only_diag"] = True
+                self.ctl["group_exit"] = 1
+                self.save_ctl_file()
+
+                def fire():
+                    self.wait_for(lambda: self.active_count() >= 4)
+                    os.kill(os.getpid(), signum)
+                watcher = threading.Thread(target=fire)
+                watcher.start()
+                status, err = self.run_scan_capture()
+                watcher.join(30)
+                self.assertEqual(status, code, err)
+                self.assertIn(b"stopped and collected", err)
+                self.assertTrue(any(c.get("members") is None and c["mode"] == "dir" for c in self.calls()), "no per-file diagnostic had started")
+                self.assert_no_residue()
+                self.reset_run()
+
+    def save_ctl_file(self):
+        with open(self.ctl_path, "w") as handle:
+            json.dump(self.ctl, handle)
+
+    def test_a_signal_during_snapshot_removal_still_fails_and_removes_everything(self):
+        self.write("a.txt")
+        self.write("b.txt")
+        self.track()
+        self.save_ctl_file()
+        real = ss.remove_checked
+        fired = []
+
+        def signal_then_remove(path):
+            if os.path.basename(path).startswith("batch-") and not fired:
+                fired.append(1)
+                os.kill(os.getpid(), signal.SIGTERM)
+            return real(path)
+        with mock.patch.object(ss, "remove_checked", signal_then_remove):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 143, err)
+        self.assert_no_residue()
+
+    def test_a_signal_after_the_last_detector_is_not_summarised_as_success_in_a_batch_scan(self):
+        for name in ("a.txt", "b.txt", "c.txt"):
+            self.write(name)
+        self.track()
+        self.save_ctl_file()
+        real = ss.run_tasks
+
+        def run_then_signal(*args, **kwargs):
+            real(*args, **kwargs)
+            os.kill(os.getpid(), signal.SIGTERM)
+        with mock.patch.object(ss, "run_tasks", run_then_signal):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 143, err)
+        self.assertNotIn(b"exit 0", err)
+        self.assert_no_residue()
+
+    def test_children_are_collected_before_any_snapshot_is_removed(self):
+        self.hold_repo(8)
+        order = []
+        real_remove = ss.remove_tree
+        procs = []
+        real_spawn = ss.spawn
+
+        def spawn_record(argv, stdin_path, output, cwd=None):
+            proc, handle = real_spawn(argv, stdin_path, output, cwd=cwd)
+            procs.append(proc)
+            return proc, handle
+
+        def remove_record(path):
+            if os.path.basename(path).startswith("batch-"):
+                order.append(all(p.poll() is not None for p in procs))
+            return real_remove(path)
+
+        def fire():
+            self.wait_for(lambda: self.active_count() >= 4)
+            os.kill(os.getpid(), signal.SIGTERM)
+        watcher = threading.Thread(target=fire)
+        watcher.start()
+        with mock.patch.object(ss, "spawn", spawn_record), mock.patch.object(ss, "remove_tree", remove_record):
+            status, err = self.run_scan_capture()
+        watcher.join(30)
+        self.assertEqual(status, 143, err)
+        self.assertTrue(order and all(order), "a snapshot was removed while a detector child could still be reading it: %r" % order)
+        self.assert_no_residue()
+
+    def test_an_uncollectable_child_is_reported_and_the_scan_fails_but_the_snapshot_is_still_removed(self):
+        self.hold_repo(4)
+        stuck = Stuck()
+
+        def spawn_stuck(argv, stdin_path, output, cwd=None):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return stuck, None
+        with mock.patch.object(ss, "spawn", spawn_stuck), \
+                mock.patch.object(ss, "TERM_SECONDS", 0.05), mock.patch.object(ss, "KILL_SECONDS", 0.05):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 143, err)
+        self.assertIn(b"could not be collected", err)
+        self.assertNotIn(b"stopped and collected", err)
+        self.assertEqual(os.listdir(self.scratch), [])
+
+    def test_a_failing_report_stream_cannot_let_an_interrupted_batch_scan_pass_or_skip_cleanup(self):
+        self.hold_repo(8)
+
+        def fire():
+            self.wait_for(lambda: self.active_count() >= 4)
+            os.kill(os.getpid(), signal.SIGTERM)
+        watcher = threading.Thread(target=fire)
+        watcher.start()
+        status = ss.run_scan(detector=self.detector, err=FailingStream())
+        watcher.join(30)
+        self.assertNotEqual(status, 0)
+        self.assert_no_residue()
+
+    def test_a_failure_while_scheduling_collects_children_and_removes_snapshots(self):
+        self.hold_repo(8)
+        real = ss.spawn
+        count = {"n": 0}
+
+        def flaky(argv, stdin_path, output, cwd=None):
+            count["n"] += 1
+            if count["n"] == 4:
+                self.assertTrue(self.wait_for(lambda: self.active_count() >= 3))
+                raise RuntimeError("simulated scheduling failure")
+            return real(argv, stdin_path, output, cwd=cwd)
+        with mock.patch.object(ss, "spawn", flaky):
+            status, err = self.run_scan_capture()
+        self.assertEqual(status, 1, err)
+        self.assertIn(b"scan failed unexpectedly", err)
+        self.assert_no_residue()
+
+
+class BatchReportFailureTests(BatchBase):
+    def test_a_report_write_failure_fails_the_scan_and_a_flush_failure_fails_it_separately(self):
+        self.many(4)
+        self.save_ctl()
+        for kind in ("write", "flush"):
+            with self.subTest(kind=kind):
+                class Stream:
+                    def write(self, data):
+                        if kind == "write":
+                            raise OSError(28, "No space left on device")
+                    def flush(self):
+                        if kind == "flush":
+                            raise OSError(5, "Input/output error")
+                status = ss.run_scan(detector=self.detector, err=Stream())
+                self.assertNotEqual(status, 0)
+                self.assertEqual(os.listdir(self.scratch), [])
+
+
+class RealBatchControls(RealContractBase):
+    """Controls that need the real detector to be the thing that sees (or silently skips) the snapshot."""
+
+    def test_a_real_clean_batch_is_counted_and_a_real_finding_in_a_batch_is_attributed_to_its_path(self):
+        for i in range(40):
+            self.write("pkg%d/file%02d.txt" % (i % 4, i), canary("hit") if i in (0, 17, 39) else "clean %d\n" % i)
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        f = status_fields(out)
+        self.assertEqual((f["groups"], f["batched"], f["perfile"], f["scanned"], f["findings"], f["errors"]), ("2", "40", "0", "40", "3", "0"), out)
+        self.assertEqual(self.failed_paths(out), ["pkg0/file00.txt", "pkg1/file17.txt", "pkg3/file39.txt"])
+        self.assertEqual(identities(out), ["pkg0/file00.txt:github-pat:1", "pkg1/file17.txt:github-pat:1", "pkg3/file39.txt:github-pat:1"])
+
+    def test_a_snapshot_file_the_detector_cannot_read_is_never_a_silent_pass(self):
+        for i in range(6):
+            self.write("d/f%d.txt" % i, "clean %d\n" % i)
+        self.track()
+        real = ss.spawn
+
+        def break_one(argv, stdin_path, output, cwd=None):
+            victim = os.path.join(cwd, "d", "f3.txt")
+            if os.geteuid() == 0:
+                os.unlink(victim)           # root ignores modes: removing it is the equivalent loss
+            else:
+                os.chmod(victim, 0)         # the detector logs a warning and skips it, exiting 0
+            return real(argv, stdin_path, output, cwd=cwd)
+        with mock.patch.object(ss, "spawn", break_one):
+            status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        f = status_fields(out)
+        self.assertEqual((f["scanned"], f["incomplete"], f["errors"]), ("0", "6", "1"), out)
+        self.assertIn("is not trustworthy", out)
+
+    def test_a_real_batch_with_a_finding_in_every_boundary_position_reports_exactly_those_paths(self):
+        leaks = set()
+        for i in range(70):
+            leak = i in (0, 31, 32, 63, 64, 69)
+            if leak:
+                leaks.add("b/n%02d.txt" % i)
+            self.write("b/n%02d.txt" % i, canary(str(i)) if leak else "clean\n")
+        self.track()
+        status, out = self.real_scan()
+        self.assertEqual(status, 1, out)
+        self.assertEqual(set(self.failed_paths(out)), leaks)
+        self.assertEqual(status_fields(out)["findings"], str(len(leaks)))
+
+    def test_findings_are_identical_to_the_per_file_route_on_the_same_tree(self):
+        tree = {"a/one.txt": canary("1"), "a/two.txt": "clean\n", "b/three.txt": canary("3"), "c/d/four.txt": canary("4"),
+                "gradlew/five.txt": canary("5"), "x.png/six.txt": canary("6"), "seven.txt": "clean\n", "e.txt": canary("8")}
+        for name, content in tree.items():
+            self.write(name, content)
+        self.track()
+        status_batch, out_batch = self.real_scan()
+        # The same bytes through the original route. A root .gitleaks.toml keeps that route and, because a
+        # per-file scan never loads it, leaves the detector on its built-in rules (see the config contracts).
+        self.write(".gitleaks.toml", "# present only to select the original route\n")
+        self.track()
+        status_file, out_file = self.real_scan()
+        self.assertEqual(status_batch, 1, out_batch)
+        self.assertEqual(status_file, 1, out_file)
+        self.assertEqual(status_fields(out_file)["groups"], "0")
+        self.assertGreaterEqual(int(status_fields(out_batch)["groups"]), 1)
+        self.assertEqual(identities(out_batch), identities(out_file))
+        self.assertTrue(identities(out_batch))
+        self.assertEqual(self.failed_paths(out_batch), self.failed_paths(out_file))
 
 
 if __name__ == "__main__":
