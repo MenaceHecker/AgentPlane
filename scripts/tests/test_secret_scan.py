@@ -90,6 +90,8 @@ delay = max([ctl.get("delay", {}).get(n, 0) for n in names] or [0])
 if delay: time.sleep(delay)
 if walk and ctl.get("group_exit") is not None:   # the batch itself reports this, whatever its members would
     sys.exit(ctl["group_exit"])
+if walk and members and ctl.get("group_exit_for", {}).get(members[0]) is not None:   # only the batch that starts with this file
+    sys.exit(ctl["group_exit_for"][members[0]])
 codes = [ctl.get("exit", {}).get(n, ctl.get("exit_default", 0)) for n in names]
 other = [c for c in codes if c not in (0, 1)]
 sys.exit(other[0] if other else (1 if 1 in codes else 0))
@@ -142,6 +144,21 @@ class ScanBase(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.scratch = scratch
+        # What the final sweep of the private directory still finds: snapshots must already have been
+        # removed by their owners, so a leak cannot be hidden by that sweep.
+        self.swept = []
+        real_sweep = ss.remove_private_dir
+
+        def record_sweep(tmpdir, err):
+            self.swept.append(sorted(n for n in os.listdir(tmpdir) if n.startswith("batch-")) if os.path.isdir(tmpdir) else [])
+            return real_sweep(tmpdir, err)
+        patcher = mock.patch.object(ss, "remove_private_dir", record_sweep)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def assert_owners_cleaned(self):
+        self.assertTrue(self.swept, "the final sweep never ran")
+        self.assertEqual(self.swept[-1], [], "a snapshot was left for the final sweep instead of being removed by its owner")
 
     @staticmethod
     def _rmtree(path):
@@ -1562,6 +1579,7 @@ class BatchBoundaryTests(BatchBase):
         self.assertEqual(int(fields["invocations"]), groups + perfile)
         self.assertEqual(self.scanned_paths(), sorted(names), "every tracked file exactly once")
         self.assertEqual(len(self.group_calls()), groups)
+        self.assert_owners_cleaned()
         self.assertIn("scanned %d tracked files, exit 0" % count, out)
 
     def test_one_file_is_not_a_batch(self):
@@ -1696,9 +1714,11 @@ class BatchSnapshotTests(BatchBase):
         self.many(4)
         self.assertEqual(self.scan()[0], 0)
         self.assertEqual(os.listdir(self.scratch), [])
+        self.assert_owners_cleaned()
         self.ctl["exit"] = {"src/f001.txt": 1}
         self.assertEqual(self.scan()[0], 1)
         self.assertEqual(os.listdir(self.scratch), [])
+        self.assert_owners_cleaned()
 
 
 def stat_is_regular(mode):
@@ -1844,6 +1864,23 @@ class BatchVerdictTests(BatchBase):
         self.assertEqual(self.failed_member_lines(out), ["src/f001.txt"])
         self.assertEqual(status_fields(out)["groups"], "3")
 
+    def test_a_batch_finding_no_rescan_reproduces_is_not_cleared_by_later_clean_batches(self):
+        self.many(70)
+        self.ctl["group_exit_for"] = {"src/f000.txt": 1}     # only the first batch reports; its members re-scan clean
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("no per-file re-scan reproduced", out)
+        f = status_fields(out)
+        self.assertEqual((f["findings"], f["errors"], f["scanned"], f["groups"]), ("1", "0", "70", "3"), out)
+
+    def test_a_batch_error_is_not_cleared_by_later_clean_batches(self):
+        self.many(70)
+        self.ctl["group_exit_for"] = {"src/f000.txt": 2}
+        status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        f = status_fields(out)
+        self.assertEqual((f["errors"], f["incomplete"], f["scanned"]), ("1", "32", "38"), out)
+
     def test_a_late_failure_after_clean_batches_is_not_lost(self):
         self.many(70)
         self.ctl["exit"] = {"src/f069.txt": 1}
@@ -1902,6 +1939,25 @@ class BatchVerdictTests(BatchBase):
         self.many(3)
         self.ctl["group_exit"] = 2
         self.assertEqual(self.scan()[0], 1)
+
+
+class BatchLifetimeTests(BatchBase):
+    def test_a_snapshot_is_removed_as_soon_as_its_last_reader_finishes(self):
+        self.many(12)
+        with mock.patch.object(ss, "BATCH_MAX_FILES", 4):
+            status, out = self.scan(max_workers=1)
+        self.assertEqual(status, 0, out)
+        self.assertEqual([c["snapshots_live"] for c in self.group_calls()], [1, 1, 1], "an earlier snapshot was still present when a later batch started")
+        self.assert_owners_cleaned()
+
+    def test_a_failing_batchs_snapshot_lives_through_its_rescans_and_no_longer(self):
+        self.many(8)
+        self.ctl["group_exit"] = 1
+        with mock.patch.object(ss, "BATCH_MAX_FILES", 4):
+            status, out = self.scan(max_workers=1)
+        self.assertEqual(status, 1, out)
+        self.assertEqual([c.get("snapshots_live") for c in self.calls() if c["mode"] == "dir"], [1] * 10, "one snapshot at a time")
+        self.assert_owners_cleaned()
 
 
 class BatchIntegrityTests(BatchBase):
@@ -2127,6 +2183,8 @@ class BatchOwnershipBase(BoundaryBase):
         self.assertIsNone(self.bystander.poll(), "an unrelated process was signalled")
         self.assertEqual(self.handlers, self.current_handlers(), "signal handlers were not restored")
         self.assertEqual(os.listdir(self.scratch), [], "a private directory or snapshot was left behind")
+        self.assert_owners_cleaned()
+        self.swept.clear()
         for pid in self.children():
             self.assertTrue(self.reaped(pid), "child %d was not collected" % pid)
 
@@ -2355,21 +2413,45 @@ class BatchSignalTests(BatchOwnershipBase):
 
 
 class BatchReportFailureTests(BatchBase):
-    def test_a_report_write_failure_fails_the_scan_and_a_flush_failure_fails_it_separately(self):
+    def failing_stream(self, kind):
+        class Stream:
+            def write(self, data):
+                if kind == "write":
+                    raise OSError(28, "No space left on device")
+
+            def flush(self):
+                if kind == "flush":
+                    raise OSError(5, "Input/output error")
+        return Stream()
+
+    def scan_with(self, kind):
         self.many(4)
         self.save_ctl()
-        for kind in ("write", "flush"):
-            with self.subTest(kind=kind):
-                class Stream:
-                    def write(self, data):
-                        if kind == "write":
-                            raise OSError(28, "No space left on device")
-                    def flush(self):
-                        if kind == "flush":
-                            raise OSError(5, "Input/output error")
-                status = ss.run_scan(detector=self.detector, err=Stream())
-                self.assertNotEqual(status, 0)
-                self.assertEqual(os.listdir(self.scratch), [])
+        status = ss.run_scan(detector=self.detector, err=self.failing_stream(kind))
+        self.assertEqual(os.listdir(self.scratch), [], "a failed report must still release the snapshot")
+        return status
+
+    def test_a_report_write_failure_fails_the_scan(self):
+        self.assertNotEqual(self.scan_with("write"), 0)
+
+    def test_a_report_flush_failure_fails_the_scan(self):
+        self.assertNotEqual(self.scan_with("flush"), 0)
+
+
+class BatchAccountingTests(BatchBase):
+    def test_an_input_missing_from_every_task_fails_the_scan(self):
+        self.many(6)
+        real = ss.build_tasks
+
+        def lose_one(inv, detector, tmpdir, grep="grep", guard=None, executable=None):
+            tasks = real(inv, detector, tmpdir, grep, guard, executable)
+            tasks[-1].group.members.pop()      # a member silently dropped from its group
+            return tasks
+        with mock.patch.object(ss, "build_tasks", lose_one):
+            status, out = self.scan()
+        self.assertEqual(status, 1, out)
+        self.assertIn("input accounting mismatch", out)
+        self.assertEqual(os.listdir(self.scratch), [])
 
 
 class RealBatchControls(RealContractBase):
