@@ -1,0 +1,292 @@
+=== BEGIN merge-base.log (verbatim) ===
+$ git merge-base --is-ancestor c65f3523046af2936c620ff26f7cdc4277e3bada HEAD
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+exit=0
+=== END merge-base.log ===
+=== BEGIN source-boundary.log (verbatim) ===
+$ git diff --exit-code c65f352 -- api internal cmd scripts Makefile .github .pre-commit-config.yaml .gitleaks.toml .gitignore go.mod go.sum mockmodel config deploy docs/gateway docs/audit docs/controller-development.md docs/local-development.md
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+exit=0
+=== END source-boundary.log ===
+=== BEGIN changed-files.log (verbatim) ===
+$ git diff --name-status c65f352 HEAD -- . :!agents/runs/P2-T1-F3
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+A	agents/plans/P2-T1-F3.md
+A	agents/reviews/P2-T1-F3-r1.md
+A	agents/reviews/P2-T1-F3-r2.md
+A	agents/runs/P2-T1-F3.md
+M	docs/PROGRESS.md
+exit=0
+=== END changed-files.log ===
+=== BEGIN unittest.log (verbatim) ===
+$ python3 -B -I -m unittest discover -s agents/runs/P2-T1-F3 -p test_profile.py -v
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+test_allocation_error_is_recorded_as_failed_initialization (test_profile.AllocationBoundaries.test_allocation_error_is_recorded_as_failed_initialization) ... ok
+test_signal_after_output_directory_creation_is_recorded (test_profile.AllocationBoundaries.test_signal_after_output_directory_creation_is_recorded) ... ok
+test_signal_after_private_temp_creation_is_cleaned_and_recorded (test_profile.AllocationBoundaries.test_signal_after_private_temp_creation_is_cleaned_and_recorded) ... ok
+test_signal_after_stage_directory_creation_is_cleaned_and_recorded (test_profile.AllocationBoundaries.test_signal_after_stage_directory_creation_is_cleaned_and_recorded) ... ok
+test_collect_confirms_a_real_group (test_profile.CollectionVerdicts.test_collect_confirms_a_real_group) ... ok
+test_collect_reports_indeterminate_when_the_group_cannot_be_inspected (test_profile.CollectionVerdicts.test_collect_reports_indeterminate_when_the_group_cannot_be_inspected) ... ok
+test_collect_reports_survivors_when_the_group_cannot_be_killed (test_profile.CollectionVerdicts.test_collect_reports_survivors_when_the_group_cannot_be_killed) ... ok
+test_group_members_parses_ps_and_refuses_garbage (test_profile.CollectionVerdicts.test_group_members_parses_ps_and_refuses_garbage) ... ok
+test_group_state_distinguishes_absence_from_permission_failure (test_profile.CollectionVerdicts.test_group_state_distinguishes_absence_from_permission_failure) ... ok
+test_interrupt_message_is_conditional_on_verified_collection (test_profile.CollectionVerdicts.test_interrupt_message_is_conditional_on_verified_collection) ... ok
+test_interrupt_with_failed_collection_keeps_evidence_and_says_so (test_profile.CollectionVerdicts.test_interrupt_with_failed_collection_keeps_evidence_and_says_so) ... /opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1139: ResourceWarning: subprocess 89339 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_leaked_group_that_cannot_be_collected_fails_the_run_and_names_it (test_profile.CollectionVerdicts.test_leaked_group_that_cannot_be_collected_fails_the_run_and_names_it) ... ok
+test_failed_final_results_write_raises_and_leaves_no_ok_true_file (test_profile.FinalWrite.test_failed_final_results_write_raises_and_leaves_no_ok_true_file) ... ok
+test_private_temp_removal_failure_fails_the_run (test_profile.FinalWrite.test_private_temp_removal_failure_fails_the_run) ... ok
+test_silent_private_temp_removal_that_leaves_it_is_a_failure (test_profile.FinalWrite.test_silent_private_temp_removal_that_leaves_it_is_a_failure) ... ok
+test_clean_run_still_ends_complete_and_ok (test_profile.FinalizationSignals.test_clean_run_still_ends_complete_and_ok) ... ok
+test_cli_exit_and_saved_results_agree_for_a_signal_during_finalization (test_profile.FinalizationSignals.test_cli_exit_and_saved_results_agree_for_a_signal_during_finalization) ... ok
+test_earlier_failures_and_first_signal_survive_repeated_signals (test_profile.FinalizationSignals.test_earlier_failures_and_first_signal_survive_repeated_signals) ... ok
+test_signal_during_final_removal_fails_the_saved_verdict_and_raises (test_profile.FinalizationSignals.test_signal_during_final_removal_fails_the_saved_verdict_and_raises) ... ok
+test_signal_during_final_save_fails_the_saved_verdict_and_raises (test_profile.FinalizationSignals.test_signal_during_final_save_fails_the_saved_verdict_and_raises) ... ok
+test_signal_during_finalization_after_an_interrupt_keeps_the_first_and_the_collection (test_profile.FinalizationSignals.test_signal_during_finalization_after_an_interrupt_keeps_the_first_and_the_collection) ... ok
+test_signal_during_finalization_does_not_replace_an_internal_error_in_flight (test_profile.FinalizationSignals.test_signal_during_finalization_does_not_replace_an_internal_error_in_flight) ... ok
+test_compare_inventories_reports_every_kind_of_difference (test_profile.Integrity.test_compare_inventories_reports_every_kind_of_difference) ... ok
+test_default_stages_are_exactly_the_four_ci_commands (test_profile.Integrity.test_default_stages_are_exactly_the_four_ci_commands) ... ok
+test_dirty_checkout_is_refused_before_any_stage (test_profile.Integrity.test_dirty_checkout_is_refused_before_any_stage) ... ok
+test_failed_output_write_cannot_yield_success (test_profile.Integrity.test_failed_output_write_cannot_yield_success) ... ok
+test_failed_write_of_stage_output_fails_via_cli_with_nonzero_exit (test_profile.Integrity.test_failed_write_of_stage_output_fails_via_cli_with_nonzero_exit) ... profile: FAILED: disk full
+ok
+test_incomplete_inventory_missing_tracked_file_is_refused (test_profile.Integrity.test_incomplete_inventory_missing_tracked_file_is_refused) ... ok
+test_inventory_count_mismatch_is_refused (test_profile.Integrity.test_inventory_count_mismatch_is_refused) ... ok
+test_inventory_records_counts_bytes_and_escapes_odd_names (test_profile.Integrity.test_inventory_records_counts_bytes_and_escapes_odd_names) ... ok
+test_modified_tracked_content_changes_inventory_hash (test_profile.Integrity.test_modified_tracked_content_changes_inventory_hash) ... ok
+test_new_untracked_file_in_checkout_counts_as_mutation (test_profile.Integrity.test_new_untracked_file_in_checkout_counts_as_mutation) ... ok
+test_nonempty_output_dir_and_relative_paths_are_refused (test_profile.Integrity.test_nonempty_output_dir_and_relative_paths_are_refused) ... ok
+test_output_dir_is_private (test_profile.Integrity.test_output_dir_is_private) ... ok
+test_output_inside_the_checkout_is_refused (test_profile.Integrity.test_output_inside_the_checkout_is_refused) ... ok
+test_output_redacts_checkout_path (test_profile.Integrity.test_output_redacts_checkout_path) ... ok
+test_refs_inventory_counts_reachable_commits (test_profile.Integrity.test_refs_inventory_counts_reachable_commits) ... ok
+test_results_do_not_use_scanner_file_names_as_json_keys (test_profile.Integrity.test_results_do_not_use_scanner_file_names_as_json_keys) ... /private/tmp/agentplane-f3-measure/final-clone-r2/agents/runs/P2-T1-F3/test_profile.py:887: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp2ve4i2w2/evidence/results.json' mode='r' encoding='UTF-8'>
+  text = open(os.path.join(self.out, "results.json")).read()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_symlink_is_hashed_by_target_not_followed (test_profile.Integrity.test_symlink_is_hashed_by_target_not_followed) ... ok
+test_unexpected_source_mutation_fails_and_stops_further_stages (test_profile.Integrity.test_unexpected_source_mutation_fails_and_stops_further_stages) ... ok
+test_interrupt_collects_the_child_and_its_descendant (test_profile.Interrupts.test_interrupt_collects_the_child_and_its_descendant) ... /private/tmp/agentplane-f3-measure/final-clone-r2/agents/runs/P2-T1-F3/test_profile.py:193: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpkbx7h_1i/child.pids' mode='r' encoding='UTF-8'>
+  if os.path.exists(pidfile) and open(pidfile).read().strip().count(" ") == 1:
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/agentplane-f3-measure/final-clone-r2/agents/runs/P2-T1-F3/test_profile.py:205: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpkbx7h_1i/child.pids' mode='r' encoding='UTF-8'>
+  shell_pid, sleep_pid = (int(x) for x in open(pidfile).read().split())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_interrupt_in_run_profile_writes_partial_failed_results_and_cleans_temp (test_profile.Interrupts.test_interrupt_in_run_profile_writes_partial_failed_results_and_cleans_temp) ... /private/tmp/agentplane-f3-measure/final-clone-r2/agents/runs/P2-T1-F3/test_profile.py:215: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpkvcfbf4v/c.pid' mode='r' encoding='UTF-8'>
+  if os.path.exists(pidfile) and open(pidfile).read().strip():
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/private/tmp/agentplane-f3-measure/final-clone-r2/agents/runs/P2-T1-F3/test_profile.py:232: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpkvcfbf4v/c.pid' mode='r' encoding='UTF-8'>
+  os.kill(int(open(pidfile).read()), 0)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_compare_checks_exact_membership_against_the_checkouts (test_profile.InventoryValidation.test_compare_checks_exact_membership_against_the_checkouts) ... ok
+test_compare_cli_fails_closed_on_a_malformed_manifest (test_profile.InventoryValidation.test_compare_cli_fails_closed_on_a_malformed_manifest) ... ok
+test_compare_rejects_count_mismatch_with_the_runs_own_summary (test_profile.InventoryValidation.test_compare_rejects_count_mismatch_with_the_runs_own_summary) ... ok
+test_compare_rejects_duplicate_entry_even_when_both_inventories_have_equal_length (test_profile.InventoryValidation.test_compare_rejects_duplicate_entry_even_when_both_inventories_have_equal_length) ... ok
+test_compare_rejects_substituted_entry_via_run_digest_and_via_membership (test_profile.InventoryValidation.test_compare_rejects_substituted_entry_via_run_digest_and_via_membership) ... ok
+test_inventory_rejects_equal_length_duplicate_and_substituted_paths (test_profile.InventoryValidation.test_inventory_rejects_equal_length_duplicate_and_substituted_paths) ... ok
+test_malformed_inventory_documents_are_rejected (test_profile.InventoryValidation.test_malformed_inventory_documents_are_rejected) ... ok
+test_checkout_drift_between_stages_skips_the_next_stage (test_profile.Prechecks.test_checkout_drift_between_stages_skips_the_next_stage) ... ok
+test_every_stage_records_a_passing_precheck (test_profile.Prechecks.test_every_stage_records_a_passing_precheck) ... ok
+test_real_sigint_to_the_profiler_process_collects_the_stage_group (test_profile.RepeatedAndRealSignals.test_real_sigint_to_the_profiler_process_collects_the_stage_group) ... ok
+test_real_sigterm_to_the_profiler_process_collects_the_stage_group (test_profile.RepeatedAndRealSignals.test_real_sigterm_to_the_profiler_process_collects_the_stage_group) ... ok
+test_repeated_interrupts_during_collection_do_not_abandon_it (test_profile.RepeatedAndRealSignals.test_repeated_interrupts_during_collection_do_not_abandon_it) ... ok
+test_corpus_is_deterministic_and_counts_are_exact (test_profile.ScalingCorpus.test_corpus_is_deterministic_and_counts_are_exact) ... ok
+test_refuses_to_reuse_a_nonempty_directory (test_profile.ScalingCorpus.test_refuses_to_reuse_a_nonempty_directory) ... ok
+test_scanner_copy_is_byte_identical_or_refused (test_profile.ScalingCorpus.test_scanner_copy_is_byte_identical_or_refused) ... ok
+test_sizes_are_the_planned_three_and_template_is_harmless (test_profile.ScalingCorpus.test_sizes_are_the_planned_three_and_template_is_harmless) ... ok
+test_allocation_error_is_recorded_as_failed_initialization (test_profile.ScalingIntegration.test_allocation_error_is_recorded_as_failed_initialization) ... ok
+test_case_directory_removal_failure_is_reported_not_suppressed (test_profile.ScalingIntegration.test_case_directory_removal_failure_is_reported_not_suppressed) ... ok
+test_clean_run_is_ok_and_leaves_nothing_behind (test_profile.ScalingIntegration.test_clean_run_is_ok_and_leaves_nothing_behind) ... ok
+test_cli_exit_and_saved_results_agree_for_a_signal_during_finalization (test_profile.ScalingIntegration.test_cli_exit_and_saved_results_agree_for_a_signal_during_finalization) ... ok
+test_cli_exits_nonzero_for_each_failure (test_profile.ScalingIntegration.test_cli_exits_nonzero_for_each_failure) ... ok
+test_earlier_failures_and_first_signal_survive_repeated_signals (test_profile.ScalingIntegration.test_earlier_failures_and_first_signal_survive_repeated_signals) ... ok
+test_failed_final_write_raises_and_leaves_no_ok_true_file (test_profile.ScalingIntegration.test_failed_final_write_raises_and_leaves_no_ok_true_file) ... ok
+test_failed_measurement_log_write_raises (test_profile.ScalingIntegration.test_failed_measurement_log_write_raises) ... ok
+test_final_work_directory_removal_failure_never_yields_ok (test_profile.ScalingIntegration.test_final_work_directory_removal_failure_never_yields_ok) ... ok
+test_interrupt_mid_run_keeps_partial_evidence_and_cleans_up (test_profile.ScalingIntegration.test_interrupt_mid_run_keeps_partial_evidence_and_cleans_up) ... ok
+test_interrupt_with_failed_case_removal_is_recorded (test_profile.ScalingIntegration.test_interrupt_with_failed_case_removal_is_recorded) ... ok
+test_interrupt_with_unverified_collection_is_recorded_and_exits_3 (test_profile.ScalingIntegration.test_interrupt_with_unverified_collection_is_recorded_and_exits_3) ... ok
+test_leaked_descendants_make_the_run_fail (test_profile.ScalingIntegration.test_leaked_descendants_make_the_run_fail) ... ok
+test_nonzero_exit_makes_the_run_fail (test_profile.ScalingIntegration.test_nonzero_exit_makes_the_run_fail) ... ok
+test_refuses_to_remove_a_path_outside_the_work_directory (test_profile.ScalingIntegration.test_refuses_to_remove_a_path_outside_the_work_directory) ... ok
+test_signal_after_case_directory_creation_removes_the_case_and_records_it (test_profile.ScalingIntegration.test_signal_after_case_directory_creation_removes_the_case_and_records_it) ... ok
+test_signal_after_output_directory_creation_is_recorded (test_profile.ScalingIntegration.test_signal_after_output_directory_creation_is_recorded) ... ok
+test_signal_after_work_directory_creation_is_cleaned_and_recorded (test_profile.ScalingIntegration.test_signal_after_work_directory_creation_is_cleaned_and_recorded) ... ok
+test_signal_during_final_save_fails_the_saved_verdict (test_profile.ScalingIntegration.test_signal_during_final_save_fails_the_saved_verdict) ... ok
+test_signal_during_final_work_directory_removal_fails_the_saved_verdict (test_profile.ScalingIntegration.test_signal_during_final_work_directory_removal_fails_the_saved_verdict) ... ok
+test_silent_removal_that_leaves_the_directory_is_still_a_failure (test_profile.ScalingIntegration.test_silent_removal_that_leaves_the_directory_is_still_a_failure) ... ok
+test_timeout_and_error_outcomes_make_the_run_fail (test_profile.ScalingIntegration.test_timeout_and_error_outcomes_make_the_run_fail) ... ok
+test_uncollected_group_makes_the_run_fail_even_without_a_leak_flag (test_profile.ScalingIntegration.test_uncollected_group_makes_the_run_fail_even_without_a_leak_flag) ... ok
+test_sigint_at_spawn_boundary_still_collects_the_child (test_profile.SpawnBoundary.test_sigint_at_spawn_boundary_still_collects_the_child) ... ok
+test_signal_during_private_state_setup_cleans_private_directories (test_profile.SpawnBoundary.test_signal_during_private_state_setup_cleans_private_directories) ... ok
+test_sigterm_at_spawn_boundary_still_collects_the_child (test_profile.SpawnBoundary.test_sigterm_at_spawn_boundary_still_collects_the_child) ... ok
+test_all_success_is_ok_and_retains_every_stage (test_profile.StageVerdicts.test_all_success_is_ok_and_retains_every_stage) ... ok
+test_missing_executable_is_a_failed_stage_not_a_success (test_profile.StageVerdicts.test_missing_executable_is_a_failed_stage_not_a_success) ... ok
+test_nonzero_stage_amid_successes_fails_run_but_is_retained_and_later_stages_run (test_profile.StageVerdicts.test_nonzero_stage_amid_successes_fails_run_but_is_retained_and_later_stages_run) ... ok
+test_private_temp_residue_fails_the_run_and_is_removed (test_profile.StageVerdicts.test_private_temp_residue_fails_the_run_and_is_removed) ... ok
+test_stage_left_descendant_is_flagged_failed_and_collected (test_profile.StageVerdicts.test_stage_left_descendant_is_flagged_failed_and_collected) ... /private/tmp/agentplane-f3-measure/final-clone-r2/agents/runs/P2-T1-F3/test_profile.py:153: ResourceWarning: unclosed file <_io.TextIOWrapper name='/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpnvvc2qm6/grandchild.pid' mode='r' encoding='UTF-8'>
+  pid = int(open(pidfile).read())
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_timeout_stops_the_stage_and_fails (test_profile.StageVerdicts.test_timeout_stops_the_stage_and_fails) ... ok
+
+----------------------------------------------------------------------
+Ran 90 tests in 96.341s
+
+OK
+exit=0
+=== END unittest.log ===
+=== BEGIN make-tools.log (verbatim) ===
+$ make tools
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+tools: controller-gen v0.23.0 and setup-envtest v0.25.3 (commit 18149e6fafab1fe3966fd13a65c1d4273558afef) installed in ./bin
+exit=0
+=== END make-tools.log ===
+=== BEGIN fmt-check.log (verbatim) ===
+$ make fmt-check
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+fmt-check: OK
+exit=0
+=== END fmt-check.log ===
+=== BEGIN lint.log (verbatim) ===
+$ make lin
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+0 issues.
+exit=0
+=== END lint.log ===
+=== BEGIN test.log (verbatim) ===
+$ make tes
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	1.609s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	1.617s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	5.059s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	2.516s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	2.088s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	7.953s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	2.670s
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	2.836s
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	2.998s
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	4.601s
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	2.820s
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	7.079s
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	2.244s
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	4.680s
+ok  	github.com/MenaceHecker/AgentPlane/internal/webhook	3.396s
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	7.063s
+exit=0
+=== END test.log ===
+=== BEGIN contracts-check.log (verbatim) ===
+$ make contracts-check
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+== 1/3 go mod verify
+all modules verified
+== 2/3 Go contract tests (OpenAPI, JSON Schema, vectors, verification rules)
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	0.317s
+== 3/3 independent Python reference: regenerate audit fixtures and compare
+reference check: 88 files, 0 problems
+contracts-check: OK
+exit=0
+=== END contracts-check.log ===
+=== BEGIN build.log (verbatim) ===
+$ make build
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+exit=0
+=== END build.log ===
+=== BEGIN secrets.log (verbatim) ===
+$ make secrets
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+secrets: detail listed=3658 scanned=3658 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.107 scan_seconds=456.919
+secrets: scanned 3658 tracked files, exit 0
+exit=0
+=== END secrets.log ===
+=== BEGIN secrets-history.log (verbatim) ===
+$ make secrets-history
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+go.sum history: scanned 188 distinct historical lines, exit 0
+exit=0
+=== END secrets-history.log ===
+=== BEGIN secrets-selftest.log (verbatim) ===
+$ make secrets-selftes
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+PASS  the oracle gives up after 25 undetected candidates
+PASS  the oracle skips three undetected candidates and returns the fourth (deterministic)
+PASS  the oracle returns the first candidate when it is detected
+PASS  a detector error is a setup error, never a detection
+PASS  a detector that cannot run (exit 126) is a setup error, never a detection
+PASS  the real detector returns 0 for text without a secre
+PASS  the real detector returns exactly 1 for a GitHub-token-shaped secre
+PASS  the repository's real go.sum passes
+PASS  synthetic checksum-shaped lines in go.sum pass
+PASS  a generic api_key on its own line in go.sum is detected
+PASS  findings are printed and the secret in go.sum is redacted
+PASS  a key appended to a checksum line in go.sum is detected
+PASS  a key used as the module field in go.sum is detected
+PASS  a GitHub-token-shaped value in go.sum is detected (other rules intact)
+PASS  a generic api_key in another file is detected
+PASS  findings are printed and the secret in an ordinary file is redacted
+PASS  a checksum-shaped line in another file is not excepted
+PASS  a checksum-shaped line in a nested go.sum is not excepted (exact root path only)
+PASS  a missing gitleaks fails the scan instead of passing
+PASS  a scan of zero tracked files fails instead of passing
+PASS  an unreadable file list fails the scan
+PASS  go.sum history with only checksum lines passes
+PASS  a key added to go.sum and later removed is still found in history
+PASS  (control) the same repository's current tree is clean, so only the history scan sees the removed key
+PASS  (control) a line starting with '+' holding a token is detected while it is in go.sum
+PASS  (control) after removal the current tree is clean for prefix '+'
+PASS  a removed secret on a line starting with '+' is found in go.sum history
+PASS  (control) a line starting with '++' holding a token is detected while it is in go.sum
+PASS  (control) after removal the current tree is clean for prefix '++'
+PASS  a removed secret on a line starting with '++' is found in go.sum history
+PASS  (control) a line starting with '+++' holding a token is detected while it is in go.sum
+PASS  (control) after removal the current tree is clean for prefix '+++'
+PASS  a removed secret on a line starting with '+++' is found in go.sum history
+PASS  a repository with no go.sum history passes the history scan
+PASS  the history scan outside a git repository fails
+PASS  every tracked path (spaces, tab, Unicode, newline, nested, ignored-but-tracked) reaches the detector once and the untracked file is excluded
+PASS  a secret in each of five oddly named files is reported (five failures) and the clean file beside them does not hide them
+PASS  an unstaged modification that adds a secret to a tracked file is detected
+PASS  (control) a secret only in committed bytes, absent from the working tree, is not a working-tree finding
+PASS  a secret in an ignored-but-tracked file is detected
+PASS  a detector error (exit 2) on one file fails the scan beside clean files
+PASS  two detector errors and a finding are all reported; the later clean file does not overwrite them
+PASS  a detector whose version is not the pinned one fails the scan
+PASS  a clean file whose name starts with a dash is scanned, not read as a flag
+PASS  a secret in a file whose name starts with a dash is detected
+PASS  an unreadable tracked file fails the scan instead of being skipped
+PASS  a tracked symlink is reported as not scanned (its target is not followed)
+PASS  a file name cannot forge the scan summary line
+PASS  the scanner helper's unit tests pass (Ran 58 tests in 9.078s)
+
+secrets self-test: all passed
+exit=0
+=== END secrets-selftest.log ===
+=== BEGIN gitleaks-history.log (verbatim) ===
+$ gitleaks git --redact --no-banner --log-opts=--all .
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+[90m11:38PM[0m [32mINF[0m [1m614 commits scanned.[0m
+[90m11:38PM[0m [32mINF[0m [1mscanned ~32773311 bytes (32.77 MB) in 1.52s[0m
+[90m11:38PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0
+=== END gitleaks-history.log ===
+=== BEGIN gitleaks-evidence.log (verbatim) ===
+$ gitleaks dir --redact --no-banner agents/runs/P2-T1-F3
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+[90m11:38PM[0m [32mINF[0m [1mscanned ~3871658 bytes (3.87 MB) in 88.4ms[0m
+[90m11:38PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0
+=== END gitleaks-evidence.log ===
+=== BEGIN git-diff-check.log (verbatim) ===
+$ git diff --check c65f352 HEAD
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+exit=0
+=== END git-diff-check.log ===
+=== BEGIN status-clean.log (verbatim) ===
+$ bash -c test -z "$(git status --short)"
+cwd=/private/tmp/agentplane-f3-measure/final-clone-r2 source=8f8f5f58dc1dcc9e5e8155f7ba7de24e706b19e2
+exit=0
+=== END status-clean.log ===
