@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -57,7 +56,7 @@ func runMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	// Identity mode is decided before anything is bound or announced: a missing or unusable in-cluster
 	// configuration is a runtime failure with a fixed message, never a fallback to another mode.
-	var handler http.Handler = gateway.NewHandler()
+	handler := gateway.NewHandler()
 	if cfg.IdentityMode == gateway.IdentityInCluster {
 		h, closer, err := newInClusterHandler()
 		if err != nil {

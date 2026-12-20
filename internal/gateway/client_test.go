@@ -590,12 +590,11 @@ func TestInClusterConfigurationRequirements(t *testing.T) {
 		{"userinfo in host", func(t *testing.T, c *rest.Config) { c.Host = strings.Replace(c.Host, "https://", "https://u:p@", 1) }},
 		{"empty host", func(t *testing.T, c *rest.Config) { c.Host = "" }},
 		{"insecure", func(t *testing.T, c *rest.Config) { c.Insecure = true }},
-		{"tls insecure", func(t *testing.T, c *rest.Config) { c.TLSClientConfig.Insecure = true }},
-		{"no CA file", func(t *testing.T, c *rest.Config) { c.TLSClientConfig.CAFile = "" }},
-		{"missing CA file", func(t *testing.T, c *rest.Config) { c.TLSClientConfig.CAFile = filepath.Join(t.TempDir(), "absent") }},
-		{"empty CA file", func(t *testing.T, c *rest.Config) { write(t, c.TLSClientConfig.CAFile, "") }},
-		{"garbage CA file", func(t *testing.T, c *rest.Config) { write(t, c.TLSClientConfig.CAFile, "not a certificate") }},
-		{"CA data instead of file", func(t *testing.T, c *rest.Config) { c.TLSClientConfig.CAData = []byte("x") }},
+		{"no CA file", func(t *testing.T, c *rest.Config) { c.CAFile = "" }},
+		{"missing CA file", func(t *testing.T, c *rest.Config) { c.CAFile = filepath.Join(t.TempDir(), "absent") }},
+		{"empty CA file", func(t *testing.T, c *rest.Config) { write(t, c.CAFile, "") }},
+		{"garbage CA file", func(t *testing.T, c *rest.Config) { write(t, c.CAFile, "not a certificate") }},
+		{"CA data instead of file", func(t *testing.T, c *rest.Config) { c.CAData = []byte("x") }},
 		{"no token file", func(t *testing.T, c *rest.Config) { c.BearerTokenFile = "" }},
 		{"missing token file", func(t *testing.T, c *rest.Config) { c.BearerTokenFile = filepath.Join(t.TempDir(), "absent") }},
 		{"empty token file", func(t *testing.T, c *rest.Config) { write(t, c.BearerTokenFile, "") }},
@@ -607,7 +606,7 @@ func TestInClusterConfigurationRequirements(t *testing.T) {
 		{"auth provider", func(t *testing.T, c *rest.Config) { c.AuthProvider = &clientcmdapi.AuthProviderConfig{Name: "x"} }},
 		{"basic auth", func(t *testing.T, c *rest.Config) { c.Username, c.Password = "u", "p" }},
 		{"impersonation", func(t *testing.T, c *rest.Config) { c.Impersonate.UserName = "x" }},
-		{"client cert", func(t *testing.T, c *rest.Config) { c.TLSClientConfig.CertFile = "x" }},
+		{"client cert", func(t *testing.T, c *rest.Config) { c.CertFile = "x" }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
