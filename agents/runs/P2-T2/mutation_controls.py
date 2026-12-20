@@ -86,6 +86,7 @@ mutant("announce the listener before identity construction", [(MN, "\tvar handle
 
 # A survivor is accepted only with a verified reason that it changes no observable behavior.
 REDUNDANT = {
+    "do not require a nonempty token file": "client-go reads the token file eagerly while building the transport and rejects an empty or whitespace-only token itself ('read empty token from file'), so the explicit check is defense in depth: with it removed the empty-file and whitespace-file controls still observe ErrClientConfig from NewAPIFromConfig.",
     "allow insecure TLS": "client-go's own HTTPClientFor rejects Insecure together with a root CA file, and the CA-file requirement is checked separately, so removing the Insecure term in validateConfig is defense in depth only (the 'insecure' and 'tls insecure' controls still pass because client-go refuses them).",
 }
 
