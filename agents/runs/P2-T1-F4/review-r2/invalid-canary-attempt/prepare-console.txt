@@ -1,0 +1,40 @@
+Traceback (most recent call last):
+  File "/private/tmp/agentplane-p2-t1-f4/agents/runs/P2-T1-F4/review-r1/compare_runner_r1.py", line 92, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/private/tmp/agentplane-p2-t1-f4/agents/runs/P2-T1-F4/review-r1/compare_runner_r1.py", line 88, in main
+    return base.main()
+           ~~~~~~~~~^^
+  File "/private/tmp/agentplane-p2-t1-f4/agents/runs/P2-T1-F4/review-r1/../compare_runner.py", line 278, in main
+    return {"prepare": cmd_prepare, "measure": cmd_measure, "probe": cmd_probe, "canary": cmd_canary}[a.mode](a) or 0
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "/private/tmp/agentplane-p2-t1-f4/agents/runs/P2-T1-F4/review-r1/../compare_runner.py", line 139, in cmd_prepare
+    sh(["git", "checkout", "-q", "--detach", a.corpus_ref], cwd=corpus)
+    ~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/agentplane-p2-t1-f4/agents/runs/P2-T1-F4/review-r1/../compare_runner.py", line 33, in sh
+    p = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 555, in run
+    with Popen(*popenargs, **kwargs) as process:
+         ~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1039, in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                        pass_fds, cwd, env,
+                        ^^^^^^^^^^^^^^^^^^^
+    ...<5 lines>...
+                        gid, gids, uid, umask,
+                        ^^^^^^^^^^^^^^^^^^^^^^
+                        start_new_session, process_group)
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1920, in _execute_child
+    self.pid = _fork_exec(
+               ~~~~~~~~~~^
+            args, executable_list,
+            ^^^^^^^^^^^^^^^^^^^^^^
+    ...<6 lines>...
+            process_group, gid, gids, uid, umask,
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+            preexec_fn)
+            ^^^^^^^^^^^
+TypeError: expected str, bytes or os.PathLike object, not NoneType
+prep=1
