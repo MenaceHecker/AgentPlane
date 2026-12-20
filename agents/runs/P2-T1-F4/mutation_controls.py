@@ -234,7 +234,8 @@ def main(argv):
     files = [SCANNER, "scripts/tests/test_secret_scan.py", "scripts/scan-secrets.sh"]
     before = {f: sha(os.path.join(REPO, f)) for f in files}
     env = dict(os.environ)
-    summary = {"before": before, "mutants": [], "baseline": {}}
+    records = lambda d: [{"path": f, "sha256": h} for f, h in sorted(d.items())]   # {path, sha256} records, not hash-valued keys
+    summary = {"before": records(before), "mutants": [], "baseline": {}}
 
     def full_suite(label):
         with tempfile.TemporaryDirectory(prefix="f4-mutation-") as tmp:
@@ -288,7 +289,7 @@ def main(argv):
     if baseline:
         ok = full_suite("after") and ok
     after = {f: sha(os.path.join(REPO, f)) for f in files}
-    summary["after"] = after
+    summary["after"] = records(after)
     summary["source_hashes_unchanged"] = before == after
     summary["totals"] = {"mutants": len(chosen), "detected": detected}
     with open(os.path.join(out, "summary.json"), "w") as handle:
