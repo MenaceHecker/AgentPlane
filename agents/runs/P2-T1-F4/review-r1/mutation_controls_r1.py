@@ -25,5 +25,14 @@ mc.mutant("no second attempt to collect a surviving child",
           "    if lost:\n        lost = collect_procs([p for p in procs if _poll(p) is None])\n", "    if False:\n        lost = 0\n",
           ["test_a_later_verified_collection_lets_everything_be_removed"])
 
+
+# The original "remove snapshots before collecting children" mutant targets code that this review replaced;
+# the same fault against the current code (snapshots released before any collection attempt):
+mc.M[:] = [m for m in mc.M if m[0] != "remove snapshots before collecting children"]
+mc.mutant("remove snapshots before collecting children",
+          "        guard.uncollected += stop_and_collect(active)\n        held = uncollected_groups(active)\n",
+          "        for group in list(live):\n            release_group(group)\n        guard.uncollected += stop_and_collect(active)\n        held = uncollected_groups(active)\n",
+          ["test_children_are_collected_before_any_snapshot_is_removed"])
+
 if __name__ == "__main__":
     sys.exit(mc.main(sys.argv))
