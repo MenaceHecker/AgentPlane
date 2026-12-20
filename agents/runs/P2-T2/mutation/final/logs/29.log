@@ -1,0 +1,5 @@
+--- FAIL: TestInClusterWireSerializationCredentialSeparationAndTrace (0.03s)
+    client_test.go:195: TokenReview payload = {"kind":"TokenReview","apiVersion":"authentication.k8s.io/v1","metadata":{},"spec":{"token":"synthetic-token-AAAA"},"status":{"user":{}}}
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.506s
+FAIL

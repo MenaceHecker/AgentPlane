@@ -1,0 +1,10 @@
+--- FAIL: TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse (0.00s)
+    identity_handler_test.go:276: mode "" was accepted
+    identity_handler_test.go:276: mode "In-Cluster" was accepted
+    identity_handler_test.go:276: mode "kubeconfig" was accepted
+    identity_handler_test.go:276: mode "fake" was accepted
+    identity_handler_test.go:276: mode "unavailable " was accepted
+    identity_handler_test.go:276: mode "in-cluster,unavailable" was accepted
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.524s
+FAIL

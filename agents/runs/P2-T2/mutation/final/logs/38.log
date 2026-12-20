@@ -1,0 +1,5 @@
+--- FAIL: TestInClusterWarningHeadersAndErrorTextAreNeverLogged (0.04s)
+    client_test.go:379: untrusted or secret text was logged: "I1220 14:00:23.360219   13475 warnings.go:107] \"Warning: WARNING-SENTINEL-7d1f\"\nI1220 14:00:23.361539   13475 warnings.go:107] \"Warning: WARNING-SENTINEL-7d1f\"\nI1220 14:00:23.362430   13475 warnings.go:107] \"Warning: WARNING-SENTINEL-7d1f\"\nI1220 14:00:23.363879   13475 warnings.go:107] \"Warning: WARNING-SENTINEL-7d1f\"\nI1220 14:00:23.364724   13475 warnings.go:107] \"Warning: WARNING-SENTINEL-7d1f\"\nI1220 14:00:23.374149   13475 warnings.go:107] \"Warning: WARNING-SENTINEL-7d1f\"\n"
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.527s
+FAIL

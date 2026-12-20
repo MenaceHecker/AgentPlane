@@ -1,0 +1,15 @@
+--- FAIL: TestInClusterRealClientDeniesWhatTheWorldDenies (0.07s)
+    --- FAIL: TestInClusterRealClientDeniesWhatTheWorldDenies/agent_missing_from_the_wire_(404) (0.01s)
+        client_test.go:238: err = identity verification unavailable, want identity is not mapped
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_not_found (0.00s)
+        identity_test.go:316: err = identity verification unavailable, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_not_found (0.00s)
+        identity_test.go:316: err = identity verification unavailable, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_not_found (0.00s)
+        identity_test.go:316: err = identity verification unavailable, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_not_found (0.00s)
+        identity_test.go:316: err = identity verification unavailable, want identity is not mapped
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.577s
+FAIL

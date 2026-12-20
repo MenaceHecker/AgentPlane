@@ -1,0 +1,25 @@
+01-merge-base exit=0 bytes=0
+02-gateway-race exit=0 bytes=33701
+03-no-skips-in-gateway-race exit=0 bytes=0
+04-selected-race-x3 exit=0 bytes=81161
+05-selected-ran-and-no-skips exit=0 bytes=0
+06-coverage exit=0 bytes=184
+07-cover-func exit=0 bytes=3513
+08-cover-threshold exit=0 bytes=0
+09-make-tools exit=0 bytes=125
+10-fmt-check exit=0 bytes=14
+11-lint exit=2 bytes=1113
+12-make-test exit=0 bytes=1011
+13-contracts-check exit=0 bytes=322
+14-build exit=0 bytes=0
+15-secrets exit=0 bytes=304
+16-secrets-history exit=0 bytes=62
+17-secrets-selftest exit=0 bytes=3896
+18-gitleaks-history exit=0 bytes=191
+19-source-boundary exit=0 bytes=0
+20-changed-files exit=0 bytes=580
+21-openapi-equal-apart-from-description exit=0 bytes=42
+22-git-diff-check exit=0 bytes=0
+23-status-clean exit=0 bytes=0
+TALLY commands=23 failing=1
+ACCEPTDONE

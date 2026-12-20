@@ -1,0 +1,10 @@
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_missing (0.00s)
+        identity_test.go:322: last operation = "tenant/team-a", want "namespace/team-a" (nothing after a failed check may run); trace [review namespace/team-a tenant/team-a]
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_empty (0.00s)
+        identity_test.go:322: last operation = "tenant/team-a", want "namespace/team-a" (nothing after a failed check may run); trace [review namespace/team-a tenant/team-a]
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_no_uid (0.00s)
+        identity_test.go:322: last operation = "tenant/team-a", want "namespace/team-a" (nothing after a failed check may run); trace [review namespace/team-a tenant/team-a]
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.471s
+FAIL

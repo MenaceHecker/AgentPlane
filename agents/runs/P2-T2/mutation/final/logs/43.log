@@ -1,0 +1,5 @@
+--- FAIL: TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt (0.04s)
+    identity_test.go:258: the owned client was not closed exactly once
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/cmd/gateway	0.480s
+FAIL

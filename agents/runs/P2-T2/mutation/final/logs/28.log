@@ -1,0 +1,5 @@
+--- FAIL: TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier (0.00s)
+    identity_handler_test.go:123: status = 503, want 401 ({"error":{"code":"audit_unavailable","message":"request admission is not available","request_id":"9af52f2a7aac13e3e134e1cf8e783893"}})
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.563s
+FAIL

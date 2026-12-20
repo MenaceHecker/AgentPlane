@@ -1,0 +1,12 @@
+--- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract (0.02s)
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable (0.00s)
+        identity_handler_test.go:81: error = {Code:audit_unavailable Message:request admission is not available RequestID:032eca613a1244d28a40a981fd6ccba1}, want code "identity_unavailable" and a message
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed (0.00s)
+        identity_handler_test.go:81: error = {Code:audit_unavailable Message:request admission is not available RequestID:653590865e7388dfc58e52f8380a3213}, want code "identity_unavailable" and a message
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable (0.00s)
+        identity_handler_test.go:81: error = {Code:audit_unavailable Message:request admission is not available RequestID:78d6fb45d6df3ca9202b69f19993d5e9}, want code "identity_unavailable" and a message
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed (0.00s)
+        identity_handler_test.go:81: error = {Code:audit_unavailable Message:request admission is not available RequestID:ac669ae3bacca6245865b1153b909ae4}, want code "identity_unavailable" and a message
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.588s
+FAIL

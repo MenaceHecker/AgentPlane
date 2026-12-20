@@ -1,0 +1,6 @@
+--- FAIL: TestIdentityPrincipalMustBeCanonical (0.00s)
+    --- FAIL: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner:extra" (0.00s)
+        identity_test.go:217: err = <nil>, want forbidden
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.484s
+FAIL

@@ -1,0 +1,5 @@
+--- FAIL: TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement (0.00s)
+    identity_test.go:49: a startup announcement was printed: "gateway listening on 127.0.0.1:60248\n"
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/cmd/gateway	0.442s
+FAIL

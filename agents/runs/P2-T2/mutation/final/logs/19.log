@@ -1,0 +1,7 @@
+--- FAIL: TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching (0.00s)
+    identity_handler_test.go:233: status = 503, want 403 ({"error":{"code":"audit_unavailable","message":"request admission is not available","request_id":"355bcdb31d665a68040a556fdeddf397"}})
+--- FAIL: TestIdentityNoCacheAcrossObjectChanges (0.00s)
+    identity_test.go:360: UID replacement: <nil>
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.498s
+FAIL

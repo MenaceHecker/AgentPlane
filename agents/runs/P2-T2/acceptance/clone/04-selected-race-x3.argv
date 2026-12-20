@@ -1,0 +1,9 @@
+go
+test
+-count=3
+-race
+-v
+./internal/gateway
+./cmd/gateway
+-run
+TestIdentity|TestTokenReview|TestMapping|TestInCluster

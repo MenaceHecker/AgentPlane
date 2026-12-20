@@ -1,0 +1,22 @@
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_no_owner (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_not_controller (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_controller_false (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_uid (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_name (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_kind (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_apiVersion (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_two_controller_owners (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_duplicate_identical_controller_owners (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.493s
+FAIL

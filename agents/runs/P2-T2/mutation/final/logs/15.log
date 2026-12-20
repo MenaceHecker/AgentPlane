@@ -1,0 +1,6 @@
+--- FAIL: TestTokenReviewClassification (0.00s)
+    --- FAIL: TestTokenReviewClassification/empty_uid (0.00s)
+        identity_test.go:187: authentication failure must not read any object: [review namespace/team-a tenant/team-a agent/team-a/planner serviceaccount/team-a/planner]
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.487s
+FAIL
