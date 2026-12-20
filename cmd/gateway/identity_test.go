@@ -59,7 +59,9 @@ func TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode(t *testing.T) {
 	defer func() { newInClusterHandler = saved }()
 	newInClusterHandler = func() (http.Handler, io.Closer, error) { return nil, nil, gateway.ErrClientConfig }
 	var out, errs syncBuffer
-	code := runMain(context.Background(), []string{"--listen", "127.0.0.1:0", "--identity-mode=in-cluster"}, &out, &errs)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second) // bounded: a wrongly serving process ends instead of hanging
+	defer cancel()
+	code := runMain(ctx, []string{"--listen", "127.0.0.1:0", "--identity-mode=in-cluster"}, &out, &errs)
 	if code != 1 || out.String() != "" {
 		t.Fatalf("exit %d stdout %q", code, out.String())
 	}

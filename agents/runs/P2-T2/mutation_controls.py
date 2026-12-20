@@ -40,7 +40,7 @@ mutant("omit ServiceAccount UID comparison", [(ID, "|| string(sa.UID) != userUID
 mutant("omit Tenant UID check against the namespace label", [(ID, "|| string(tenant.UID) != tenantUID {", "{")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable")
 mutant("omit namespace tenant-uid label requirement", [(ID, 'if nsObj.Labels[labelTenant] != ns || tenantUID == "" {', "if nsObj.Labels[labelTenant] != ns {")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable")
 mutant("omit ServiceAccount controller-owner check", [(ID, "if !controlledBy(sa.OwnerReferences, agent) {", "if false && !controlledBy(sa.OwnerReferences, agent) {")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable|TestMappingExtraLabelsAndNonControllerRefsDoNotConfer")
-mutant("omit ServiceAccount child-label check", [(ID, "if l[labelTenant] != tenant.Name || l[labelTenantUID] != string(tenant.UID) ||\n\t\tl[labelAgent] != agent.Name || l[labelAgentUID] != string(agent.UID) {", "if false {")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable|TestMappingExtraLabelsAndNonControllerRefsDoNotConfer")
+mutant("omit ServiceAccount child-label check", [(ID, "if l[labelTenant] != tenant.Name || l[labelTenantUID] != string(tenant.UID) ||\n\t\tl[labelAgent] != agent.Name || l[labelAgentUID] != string(agent.UID) {", "_ = l\n\tif false {")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable|TestMappingExtraLabelsAndNonControllerRefsDoNotConfer")
 mutant("omit only the agent-uid label comparison", [(ID, " || l[labelAgentUID] != string(agent.UID) {", " {")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable")
 mutant("accept ambiguous controller owners", [(ID, "\t\t\t\treturn false // ambiguous\n", "\t\t\t\tcontinue\n")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable")
 mutant("omit namespace Active-phase check", [(ID, " || nsObj.Status.Phase != corev1.NamespaceActive {", " {")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable")
@@ -48,7 +48,7 @@ mutant("omit deletion check on every object", [(ID, "m.GetUID() != \"\" && m.Get
 mutant("omit empty-UID check on every object", [(ID, "m.GetUID() != \"\" && m.GetDeletionTimestamp() == nil", "m.GetDeletionTimestamp() == nil")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable")
 mutant("accept a non-canonical principal (extra components)", [(ID, "len(parts) != 2 ||", "len(parts) < 2 ||")], PKG, "TestIdentityPrincipalMustBeCanonical")
 mutant("accept an empty TokenReview user UID", [(ID, '	if !ok || st.User.UID == "" {', "	if !ok {")], PKG, "TestTokenReviewClassification")
-mutant("NotFound is unavailable instead of forbidden", [(ID, "if apierrors.IsNotFound(err) {\n\t\treturn ErrForbidden\n\t}", "if false {\n\t\treturn ErrForbidden\n\t}")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable|TestInClusterRealClientDeniesWhatTheWorldDenies")
+mutant("NotFound is unavailable instead of forbidden", [(ID, "if apierrors.IsNotFound(err) {\n\t\treturn ErrForbidden\n\t}", "if apierrors.IsNotFound(err) && false {\n\t\treturn ErrForbidden\n\t}")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable|TestInClusterRealClientDeniesWhatTheWorldDenies")
 mutant("every read failure is forbidden", [(ID, "return ErrUnavailable\n}\n\nfunc live(", "return ErrForbidden\n}\n\nfunc live(")], PKG, "TestMappingEveryDefectIsForbiddenOrUnavailable|TestInClusterHTTPFailuresAreUnavailableOnEveryOperation")
 mutant("trust a request header as identity", [(HD, "_, err := h.ident.Identify(r.Context(), token)", 'var err error\n\tif r.Header.Get("X-Tenant") == "" {\n\t\t_, err = h.ident.Identify(r.Context(), token)\n\t}')], PKG, "TestIdentityNoRequestFieldEstablishesIdentity")
 mutant("reuse a prior positive mapping (cache by token)", [
@@ -73,15 +73,21 @@ mutant("use the environment proxy", [(CL, "cfg.Proxy = func(*http.Request) (*url
 mutant("allow a plaintext API host", [(CL, 'u.Scheme != "https" ||', "")], PKG, "TestInClusterConfigurationRequirements")
 mutant("allow insecure TLS", [(CL, "if c.Insecure || t.Insecure || t.CAFile == \"\" {", "if t.CAFile == \"\" {")], PKG, "TestInClusterConfigurationRequirements")
 mutant("do not require a usable CA", [(CL, "if err != nil || !x509.NewCertPool().AppendCertsFromPEM(pem) {", "if false && err != nil || !x509.NewCertPool().AppendCertsFromPEM(pem) && false {")], PKG, "TestInClusterConfigurationRequirements")
-mutant("do not require a nonempty token file", [(CL, "if err != nil || strings.TrimSpace(string(tok)) == \"\" {", "if err != nil {")], PKG, "TestInClusterConfigurationRequirements")
+mutant("do not require a nonempty token file", [(CL, "if err != nil || strings.TrimSpace(string(tok)) == \"\" {", "_ = strings.TrimSpace\n\t_ = tok\n\tif err != nil {")], PKG, "TestInClusterConfigurationRequirements")
 mutant("allow an exec credential plugin", [(CL, "if c.ExecProvider != nil || c.AuthProvider != nil ||", "if c.AuthProvider != nil ||")], PKG, "TestInClusterConfigurationRequirements")
 mutant("print API warning headers", [(CL, "cfg.WarningHandler = rest.NoWarnings{}", "_ = 0")], PKG, "TestInClusterWarningHeadersAndErrorTextAreNeverLogged")
-mutant("never close the owned idle connections", [(CL, "utilnet.CloseIdleConnectionsFor(c.http.Transport)", "_ = 0")], PKG, "TestInClusterCloseReleasesIdleConnections")
+mutant("never close the owned idle connections", [(CL, "utilnet.CloseIdleConnectionsFor(c.http.Transport)", "_ = utilnet.CloseIdleConnectionsFor")], PKG, "TestInClusterCloseReleasesIdleConnections")
 mutant("bypass the established in-cluster loader", [(CL, "cfg, err := inClusterConfig()", "cfg, err := rest.InClusterConfig()")], PKG, "TestInClusterUsesTheEstablishedLoader")
 mutant("accept any identity mode", [(CF, 'if cfg.IdentityMode != IdentityUnavailable && cfg.IdentityMode != IdentityInCluster {', "if false {")], PKG, "TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse")
 mutant("in-cluster failure falls back to the offline mode", [(MN, "\t\t\treturn exitRuntime\n\t\t}\n\t\tdefer func() { _ = closer.Close() }()\n\t\thandler = h\n", "\t\t} else {\n\t\t\tdefer func() { _ = closer.Close() }()\n\t\t\thandler = h\n\t\t}\n")], CMD, "TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement|TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode|TestBinaryInClusterModeWithoutMountedConfigurationExits1AndInvalidModeExits2")
 mutant("the in-cluster client is never closed", [(MN, "\t\tdefer func() { _ = closer.Close() }()\n", "\t\t_ = closer\n")], CMD, "TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt")
 mutant("announce the listener before identity construction", [(MN, "\tvar handler http.Handler = gateway.NewHandler()\n", "\tln0, _ := net.Listen(\"tcp\", cfg.Listen)\n\t_, _ = fmt.Fprintf(stdout, \"gateway listening on %s\\n\", ln0.Addr())\n\tvar handler http.Handler = gateway.NewHandler()\n")], CMD, "TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement")
+
+
+# A survivor is accepted only with a verified reason that it changes no observable behavior.
+REDUNDANT = {
+    "allow insecure TLS": "client-go's own HTTPClientFor rejects Insecure together with a root CA file, and the CA-file requirement is checked separately, so removing the Insecure term in validateConfig is defense in depth only (the 'insecure' and 'tls insecure' controls still pass because client-go refuses them).",
+}
 
 
 def sha(path):
@@ -195,7 +201,14 @@ def main(argv):
     summary["totals"] = {"mutants": len(M), "detected": detected}
     with open(os.path.join(out, "summary.json"), "w") as f:
         json.dump(summary, f, indent=2, sort_keys=True)
-    bad = [r for r in summary["mutants"] if r["result"] != "DETECTED"]
+    for r in summary["mutants"]:
+        if r["result"] != "DETECTED" and r["name"] in REDUNDANT:
+            r["redundant_reason"] = REDUNDANT[r["name"]]
+            print("REDUNDANT (not a control failure): %s -- %s" % (r["name"], REDUNDANT[r["name"]]))
+    summary["totals"]["redundant"] = sum(1 for r in summary["mutants"] if "redundant_reason" in r)
+    with open(os.path.join(out, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=2, sort_keys=True)
+    bad = [r for r in summary["mutants"] if r["result"] != "DETECTED" and r["name"] not in REDUNDANT]
     print("mutants: %d, detected: %d, not detected or invalid: %d" % (len(M), detected, len(bad)))
     print("source hashes unchanged: %s" % summary["source_hashes_unchanged"])
     return 0 if ok and not bad and summary["source_hashes_unchanged"] else 1

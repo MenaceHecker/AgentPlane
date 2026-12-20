@@ -601,7 +601,9 @@ func TestInClusterConfigurationRequirements(t *testing.T) {
 		{"empty token file", func(t *testing.T, c *rest.Config) { write(t, c.BearerTokenFile, "") }},
 		{"whitespace token file", func(t *testing.T, c *rest.Config) { write(t, c.BearerTokenFile, " \n\t") }},
 		{"static token only", func(t *testing.T, c *rest.Config) { c.BearerToken, c.BearerTokenFile = "static", "" }},
-		{"exec plugin", func(t *testing.T, c *rest.Config) { c.ExecProvider = &clientcmdapi.ExecConfig{} }},
+		{"exec plugin", func(t *testing.T, c *rest.Config) {
+			c.ExecProvider = &clientcmdapi.ExecConfig{APIVersion: "client.authentication.k8s.io/v1", Command: "true", InteractiveMode: clientcmdapi.NeverExecInteractiveMode}
+		}},
 		{"auth provider", func(t *testing.T, c *rest.Config) { c.AuthProvider = &clientcmdapi.AuthProviderConfig{Name: "x"} }},
 		{"basic auth", func(t *testing.T, c *rest.Config) { c.Username, c.Password = "u", "p" }},
 		{"impersonation", func(t *testing.T, c *rest.Config) { c.Impersonate.UserName = "x" }},
