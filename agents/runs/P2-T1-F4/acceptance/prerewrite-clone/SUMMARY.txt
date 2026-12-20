@@ -1,0 +1,20 @@
+merge-base exit=0 wall_seconds=0.042
+source-boundary exit=0 wall_seconds=0.044
+changed-files exit=0 wall_seconds=0.043
+bash-n exit=0 wall_seconds=0.032
+unittest exit=0 wall_seconds=60.908
+make-tools exit=0 wall_seconds=3.146
+fmt-check exit=0 wall_seconds=0.306
+lint exit=0 wall_seconds=2.771
+test exit=0 wall_seconds=14.802
+contracts-check exit=0 wall_seconds=2.345
+build exit=0 wall_seconds=4.937
+secrets exit=0 wall_seconds=15.517
+secrets-history exit=0 wall_seconds=0.625
+secrets-selftest exit=0 wall_seconds=96.594
+gitleaks-history exit=1 wall_seconds=1.781
+gitleaks-evidence exit=0 wall_seconds=0.388
+git-diff-check exit=2 wall_seconds=0.057
+status-clean exit=0 wall_seconds=0.094
+TALLY failing_commands=2
+ACCEPTDONE

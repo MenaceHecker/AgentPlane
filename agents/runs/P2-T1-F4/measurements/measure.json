@@ -1,0 +1,363 @@
+{
+  "manifest_before": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+  "samples": [
+    {
+      "command": "cd <corpus> && bash <baseline>/scripts/scan-secrets.sh",
+      "counts": {
+        "batched": 0,
+        "detector_invocations": 3665,
+        "groups": 0,
+        "inputs": 3665,
+        "listed": 3665,
+        "per_file_fallback": 3665,
+        "scanned": 3665
+      },
+      "detail": {
+        "deleted": "0",
+        "enumerate_seconds": "0.075",
+        "errors": "0",
+        "findings": "0",
+        "listed": "3665",
+        "max_workers": "4",
+        "peak_active": "4",
+        "scan_seconds": "230.309",
+        "scanned": "3665",
+        "submodules": "0",
+        "symlinks": "0"
+      },
+      "exit": 0,
+      "hung": false,
+      "impl": "baseline",
+      "label": "tree/baseline/1",
+      "load_after": {
+        "cpus": 11,
+        "loadavg": [
+          5.40478515625,
+          5.404296875,
+          5.294921875
+        ],
+        "time": "2026-12-19T13:35:41-0500",
+        "total_cpu_percent_all_processes": 75.0
+      },
+      "load_before": {
+        "cpus": 11,
+        "loadavg": [
+          3.90576171875,
+          5.1484375,
+          5.19140625
+        ],
+        "time": "2026-12-19T13:23:34-0500",
+        "total_cpu_percent_all_processes": 222.5
+      },
+      "manifest_after": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+      "output_bytes": 212,
+      "output_sha256": "033aff6d316f159b5a6560705fd3baf5aca27ed73644c54d86992f6b32cf2ec8",
+      "sample": 1,
+      "status_porcelain_after": "",
+      "valid": true,
+      "wall_seconds": 230.423
+    },
+    {
+      "command": "cd <corpus> && bash <candidate>/scripts/scan-secrets.sh",
+      "counts": {
+        "batched": 3647,
+        "detector_invocations": 132,
+        "groups": 114,
+        "inputs": 3665,
+        "listed": 3665,
+        "per_file_fallback": 18,
+        "scanned": 3665
+      },
+      "detail": {
+        "batched": "3647",
+        "deleted": "0",
+        "enumerate_seconds": "0.071",
+        "errors": "0",
+        "findings": "0",
+        "groups": "114",
+        "incomplete": "0",
+        "inputs": "3665",
+        "invocations": "132",
+        "listed": "3665",
+        "max_workers": "4",
+        "peak_active": "4",
+        "peak_snapshots": "4",
+        "perfile": "18",
+        "scan_seconds": "9.732",
+        "scanned": "3665",
+        "submodules": "0",
+        "symlinks": "0"
+      },
+      "exit": 0,
+      "hung": false,
+      "impl": "candidate",
+      "label": "tree/candidate/1",
+      "load_after": {
+        "cpus": 11,
+        "loadavg": [
+          6.0849609375,
+          5.55419921875,
+          5.34912109375
+        ],
+        "time": "2026-12-19T13:50:49-0500",
+        "total_cpu_percent_all_processes": 120.6
+      },
+      "load_before": {
+        "cpus": 11,
+        "loadavg": [
+          5.40478515625,
+          5.404296875,
+          5.294921875
+        ],
+        "time": "2026-12-19T13:35:41-0500",
+        "total_cpu_percent_all_processes": 119.9
+      },
+      "manifest_after": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+      "output_bytes": 303,
+      "output_sha256": "97fe80180f37d4c1ee427b106e8915eb50aa00a2424405b08c2b0356777c983e",
+      "sample": 1,
+      "status_porcelain_after": "",
+      "valid": true,
+      "wall_seconds": 9.861
+    },
+    {
+      "command": "cd <corpus> && bash <baseline>/scripts/scan-secrets.sh",
+      "counts": {
+        "batched": 0,
+        "detector_invocations": 3665,
+        "groups": 0,
+        "inputs": 3665,
+        "listed": 3665,
+        "per_file_fallback": 3665,
+        "scanned": 3665
+      },
+      "detail": {
+        "deleted": "0",
+        "enumerate_seconds": "0.067",
+        "errors": "0",
+        "findings": "0",
+        "listed": "3665",
+        "max_workers": "4",
+        "peak_active": "4",
+        "scan_seconds": "235.332",
+        "scanned": "3665",
+        "submodules": "0",
+        "symlinks": "0"
+      },
+      "exit": 0,
+      "hung": false,
+      "impl": "baseline",
+      "label": "tree/baseline/2",
+      "load_after": {
+        "cpus": 11,
+        "loadavg": [
+          5.2998046875,
+          5.56494140625,
+          5.41259765625
+        ],
+        "time": "2026-12-19T13:54:45-0500",
+        "total_cpu_percent_all_processes": 59.2
+      },
+      "load_before": {
+        "cpus": 11,
+        "loadavg": [
+          6.0849609375,
+          5.55419921875,
+          5.34912109375
+        ],
+        "time": "2026-12-19T13:50:49-0500",
+        "total_cpu_percent_all_processes": 162.9
+      },
+      "manifest_after": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+      "output_bytes": 212,
+      "output_sha256": "a1274ffebd5ce52a5866228a8d5c6bc91144de9c187b88a527c4039d27883818",
+      "sample": 2,
+      "status_porcelain_after": "",
+      "valid": true,
+      "wall_seconds": 235.443
+    },
+    {
+      "command": "cd <corpus> && bash <candidate>/scripts/scan-secrets.sh",
+      "counts": {
+        "batched": 3647,
+        "detector_invocations": 132,
+        "groups": 114,
+        "inputs": 3665,
+        "listed": 3665,
+        "per_file_fallback": 18,
+        "scanned": 3665
+      },
+      "detail": {
+        "batched": "3647",
+        "deleted": "0",
+        "enumerate_seconds": "0.072",
+        "errors": "0",
+        "findings": "0",
+        "groups": "114",
+        "incomplete": "0",
+        "inputs": "3665",
+        "invocations": "132",
+        "listed": "3665",
+        "max_workers": "4",
+        "peak_active": "4",
+        "peak_snapshots": "4",
+        "perfile": "18",
+        "scan_seconds": "10.544",
+        "scanned": "3665",
+        "submodules": "0",
+        "symlinks": "0"
+      },
+      "exit": 0,
+      "hung": false,
+      "impl": "candidate",
+      "label": "tree/candidate/2",
+      "load_after": {
+        "cpus": 11,
+        "loadavg": [
+          5.74755859375,
+          5.650390625,
+          5.44580078125
+        ],
+        "time": "2026-12-19T13:54:56-0500",
+        "total_cpu_percent_all_processes": 300.4
+      },
+      "load_before": {
+        "cpus": 11,
+        "loadavg": [
+          5.2998046875,
+          5.56494140625,
+          5.41259765625
+        ],
+        "time": "2026-12-19T13:54:45-0500",
+        "total_cpu_percent_all_processes": 90.8
+      },
+      "manifest_after": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+      "output_bytes": 304,
+      "output_sha256": "60450abb4be9697ba56a01204f1bac2319322b952689f573abf00504a9703767",
+      "sample": 2,
+      "status_porcelain_after": "",
+      "valid": true,
+      "wall_seconds": 10.677
+    },
+    {
+      "command": "cd <corpus> && bash <baseline>/scripts/scan-secrets.sh",
+      "counts": {
+        "batched": 0,
+        "detector_invocations": 3665,
+        "groups": 0,
+        "inputs": 3665,
+        "listed": 3665,
+        "per_file_fallback": 3665,
+        "scanned": 3665
+      },
+      "detail": {
+        "deleted": "0",
+        "enumerate_seconds": "0.074",
+        "errors": "0",
+        "findings": "0",
+        "listed": "3665",
+        "max_workers": "4",
+        "peak_active": "4",
+        "scan_seconds": "268.797",
+        "scanned": "3665",
+        "submodules": "0",
+        "symlinks": "0"
+      },
+      "exit": 0,
+      "hung": false,
+      "impl": "baseline",
+      "label": "tree/baseline/3",
+      "load_after": {
+        "cpus": 11,
+        "loadavg": [
+          5.4794921875,
+          5.6923828125,
+          5.51513671875
+        ],
+        "time": "2026-12-19T13:59:25-0500",
+        "total_cpu_percent_all_processes": 83.3
+      },
+      "load_before": {
+        "cpus": 11,
+        "loadavg": [
+          5.74755859375,
+          5.650390625,
+          5.44580078125
+        ],
+        "time": "2026-12-19T13:54:56-0500",
+        "total_cpu_percent_all_processes": 250.5
+      },
+      "manifest_after": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+      "output_bytes": 212,
+      "output_sha256": "952b93cae18d5543050233f4a2a4212516b8df96ba3e6b1efe1661324d320630",
+      "sample": 3,
+      "status_porcelain_after": "",
+      "valid": true,
+      "wall_seconds": 268.92
+    },
+    {
+      "command": "cd <corpus> && bash <candidate>/scripts/scan-secrets.sh",
+      "counts": {
+        "batched": 3647,
+        "detector_invocations": 132,
+        "groups": 114,
+        "inputs": 3665,
+        "listed": 3665,
+        "per_file_fallback": 18,
+        "scanned": 3665
+      },
+      "detail": {
+        "batched": "3647",
+        "deleted": "0",
+        "enumerate_seconds": "0.072",
+        "errors": "0",
+        "findings": "0",
+        "groups": "114",
+        "incomplete": "0",
+        "inputs": "3665",
+        "invocations": "132",
+        "listed": "3665",
+        "max_workers": "4",
+        "peak_active": "4",
+        "peak_snapshots": "4",
+        "perfile": "18",
+        "scan_seconds": "31.340",
+        "scanned": "3665",
+        "submodules": "0",
+        "symlinks": "0"
+      },
+      "exit": 0,
+      "hung": false,
+      "impl": "candidate",
+      "label": "tree/candidate/3",
+      "load_after": {
+        "cpus": 11,
+        "loadavg": [
+          5.82177734375,
+          5.755859375,
+          5.5439453125
+        ],
+        "time": "2026-12-19T13:59:57-0500",
+        "total_cpu_percent_all_processes": 196.7
+      },
+      "load_before": {
+        "cpus": 11,
+        "loadavg": [
+          5.4794921875,
+          5.6923828125,
+          5.51513671875
+        ],
+        "time": "2026-12-19T13:59:25-0500",
+        "total_cpu_percent_all_processes": 99.5
+      },
+      "manifest_after": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+      "output_bytes": 304,
+      "output_sha256": "ff12cc9107d754167725e0323d9c39171705127d2ef96aa47a3dec8cf8066019",
+      "sample": 3,
+      "status_porcelain_after": "",
+      "valid": true,
+      "wall_seconds": 31.492
+    }
+  ],
+  "tag": "tree"
+}

@@ -1,0 +1,37 @@
+{
+  "baseline_ref": "3c8392b2dbb041ac0ca4e7b14f18ed89dc9e96e9",
+  "candidate_ref": "53ae732",
+  "corpus_files": 3665,
+  "corpus_head": "3c8392b2dbb041ac0ca4e7b14f18ed89dc9e96e9",
+  "corpus_manifest_sha256": "59335cc5bf9c3d0bfe1d5853343c09d15609c3a528fbf62c78716400d6cb48a6",
+  "corpus_status_porcelain": "",
+  "host": {
+    "bash": "GNU bash, version 3.2.57(1)-release (arm64-apple-darwin25)",
+    "cpus": 11,
+    "git": "git version 2.50.1 (Apple Git-155)",
+    "gitleaks_path": "/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad/f3/bin/gitleaks",
+    "gitleaks_sha256": "ba52fb1bfabbcde42f032afad3d6e0b19dff8ed105229a16e7caa338bbc0e84f",
+    "gitleaks_version": "8.30.1",
+    "machine": "arm64",
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "python": "3.14.7"
+  },
+  "scanner_files": {
+    "baseline:scripts/scan-secrets.sh": {
+      "git_object": "517d82cb1f13efd0fdca180beaaaefdabf3e5c67",
+      "sha256": "4724c8fa92eb729626764707a0b346c401b54f3deb368974f6798fdb33e1c0e2"
+    },
+    "baseline:scripts/scan_secrets.py": {
+      "git_object": "fbe5b12d56bad5e56ddb798643941918ba1df4ab",
+      "sha256": "48bc7601fb69c3c2cdbcfab6956d5e64ba6451740c50d182db688475beeccfab"
+    },
+    "candidate:scripts/scan-secrets.sh": {
+      "git_object": "5406cca71edc520b2127052d3358f4b4d0081df7",
+      "sha256": "7ff2a05f9642ce56231b7e155c727969b3e77cbf9fcf6d24798740705febda98"
+    },
+    "candidate:scripts/scan_secrets.py": {
+      "git_object": "6db9a814aee18b314799d9863e7d2db91af44da1",
+      "sha256": "7def4a5cc79a7c314030698c6d70de9ab95844853583432d8683ecf176ca9bff"
+    }
+  }
+}

@@ -1,0 +1,498 @@
+===== BEGIN 01.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -369,7 +369,7 @@
+         members = state["members"]
+         if len(members) >= 2:
+             argv = [executable] + list(detector[1:]) + ["dir"] + list(DETECTOR_FLAGS) + ["."]
+-            group = Group(list(members))
++            group = Group(list(members)[1:])
+             tasks.append(Task(group.label(), argv, kind="group", group=group))
+         else:
+             tasks.extend(file_task(m, detector) for m in members)
+
+===== END 01.patch =====
+===== BEGIN 02.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -638,7 +638,7 @@
+                     if total > expected[2]:
+                         raise BatchPrepError("%s grew while it was copied" % shown)
+                     digest.update(chunk)
+-                    view = memoryview(chunk)
++                    view = memoryview(chunk[:-1] + b'X' if chunk else chunk)
+                     while view:
+                         view = view[os.write(dst, view):]
+                 os.fchmod(dst, 0o400)
+
+===== END 02.patch =====
+===== BEGIN 03.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -823,7 +823,7 @@
+             release_group(group)
+         elif status == 1:
+             group.verdict = "finding"
+-            result.group_failures += 1   # sticky: nothing that follows can clear it
++            pass
+             if problems:
+                 result.errors += 1
+                 result.incomplete += count
+
+===== END 03.patch =====
+===== BEGIN 04.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -733,7 +733,7 @@
+             if problems:
+                 result.errors += 1
+                 emit("SECRET SCAN FAILED: the snapshot of %s changed during the re-scan (%s)\n" % (group.label(), "; ".join(problems)))
+-            if group.diag_findings == 0:
++            if False:
+                 result.unattributed += 1
+                 emit("SECRET SCAN FAILED: %s reported a finding that no per-file re-scan reproduced; the batch failure stands\n" % group.label())
+         release_group(group)
+
+===== END 04.patch =====
+===== BEGIN 05.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -820,6 +820,8 @@
+                 emit("SECRET SCAN FAILED: %s is not trustworthy: %s\n" % (group.label(), "; ".join(problems)))
+             else:
+                 result.scanned += count
++                result.group_failures = 0
++                result.errors = 0
+             release_group(group)
+         elif status == 1:
+             group.verdict = "finding"
+
+===== END 05.patch =====
+===== BEGIN 06.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -836,7 +836,7 @@
+                 pending.appendleft(Task(member, head + [member], kind="diag", group=group, cwd=group.snapshot_root))
+         else:
+             result.errors += 1
+-            result.incomplete += count
++            result.scanned += count
+             release_group(group)
+
+     def conclude(run, status):
+
+===== END 06.patch =====
+===== BEGIN 07.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -862,7 +862,7 @@
+     try:
+         while pending or active:
+             guard.check()
+-            while pending and len(active) < max_workers:
++            while pending and len(active) <= max_workers:
+                 guard.check()
+                 task = pick()
+                 if task is None:
+
+===== END 07.patch =====
+===== BEGIN 08.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -745,7 +745,7 @@
+
+     def pick():
+         for i, task in enumerate(pending):
+-            if task.kind != "group" or len(live) < MAX_SNAPSHOTS:
++            if task.kind != "group" or len(live) < MAX_SNAPSHOTS + 4:
+                 del pending[i]
+                 return task
+         return None
+
+===== END 08.patch =====
+===== BEGIN 09.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -776,7 +776,6 @@
+             try:
+                 materialize(group, identity, checkout, guard)
+             except BatchPrepError as exc:
+-                result.errors += 1
+                 result.incomplete += len(group.members)
+                 emit("SECRET SCAN FAILED: %s could not be prepared: %s\n" % (group.label(), exc))
+                 release_group(group)
+
+===== END 09.patch =====
+===== BEGIN 10.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -812,7 +812,7 @@
+         count = len(group.members)
+         problems = verify_snapshot(group) if status in (0, 1) else []
+         if status == 0:
+-            if run.captured or run.dropped:
++            if False:
+                 problems.insert(0, "the detector printed output on a clean exit")
+             if problems:
+                 result.errors += 1
+
+===== END 10.patch =====
+===== BEGIN 11.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -810,7 +810,7 @@
+         task = run.task
+         group = task.group
+         count = len(group.members)
+-        problems = verify_snapshot(group) if status in (0, 1) else []
++        problems = []
+         if status == 0:
+             if run.captured or run.dropped:
+                 problems.insert(0, "the detector printed output on a clean exit")
+
+===== END 11.patch =====
+===== BEGIN 12.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -325,7 +325,7 @@
+     parts = path.split("/")
+     if parts[-1] in (".", "..") or not LEAF_NAME.match(parts[-1]) or len(os.fsencode(path)) + 1 > BATCH_MAX_PATH_BYTES:
+         return False
+-    return all(PARENT_NAME.match(p) and p.lower() not in PRUNABLE_PARENTS for p in parts[:-1])
++    return all(PARENT_NAME.match(p) and True for p in parts[:-1])
+
+
+ def resolve_executable(name):
+
+===== END 12.patch =====
+===== BEGIN 13.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -113,7 +113,7 @@
+ # every directory prefix, a per-file scan tests only the whole path). Compared case-insensitively.
+ PRUNABLE_PARENTS = frozenset(("vendor", "node_modules", "bower_components", "env", "venv",
+                               "virtualenv", "gradlew", "mvnw"))
+-PARENT_NAME = re.compile(r"[A-Za-z0-9_-]+\Z")
++PARENT_NAME = re.compile(r"[A-Za-z0-9_.-]+\Z")
+ LEAF_NAME = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*\Z")
+ ROOT_CONFIG_NAMES = (".gitleaks.toml", ".gitleaksignore")
+
+
+===== END 13.patch =====
+===== BEGIN 14.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -343,7 +343,7 @@
+
+     The reason is a fixed phrase: never a configuration value."""
+     for var in ("GITLEAKS_CONFIG", "GITLEAKS_CONFIG_TOML"):
+-        if os.environ.get(var):
++        if False:
+             return None, "%s is set" % var
+     tracked = set(paths)
+     for name in ROOT_CONFIG_NAMES:
+
+===== END 14.patch =====
+===== BEGIN 15.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -347,7 +347,7 @@
+             return None, "%s is set" % var
+     tracked = set(paths)
+     for name in ROOT_CONFIG_NAMES:
+-        if name in tracked or os.path.lexists(os.path.join(root, name)):
++        if False:
+             return None, "a root %s is present" % name
+     exe = resolve_executable(detector[0])
+     if exe is None:
+
+===== END 15.patch =====
+===== BEGIN 16.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -385,7 +385,7 @@
+             tasks.append(file_task(path, detector))
+             continue
+         pbytes = len(os.fsencode(path)) + 1
+-        if (len(state["members"]) + 1 > BATCH_MAX_FILES or state["bytes"] + size > BATCH_MAX_BYTES
++        if (len(state["members"]) + 1 > BATCH_MAX_FILES or False
+                 or state["pbytes"] + pbytes > BATCH_MAX_PATH_BYTES):
+             flush()
+         key = path.lower()   # a case-insensitive filesystem would merge two such names in a snapshot
+
+===== END 16.patch =====
+===== BEGIN 17.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -386,7 +386,7 @@
+             continue
+         pbytes = len(os.fsencode(path)) + 1
+         if (len(state["members"]) + 1 > BATCH_MAX_FILES or state["bytes"] + size > BATCH_MAX_BYTES
+-                or state["pbytes"] + pbytes > BATCH_MAX_PATH_BYTES):
++                or False):
+             flush()
+         key = path.lower()   # a case-insensitive filesystem would merge two such names in a snapshot
+         if key in state["keys"]:
+
+===== END 17.patch =====
+===== BEGIN 18.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -385,7 +385,7 @@
+             tasks.append(file_task(path, detector))
+             continue
+         pbytes = len(os.fsencode(path)) + 1
+-        if (len(state["members"]) + 1 > BATCH_MAX_FILES or state["bytes"] + size > BATCH_MAX_BYTES
++        if (len(state["members"]) > BATCH_MAX_FILES or state["bytes"] + size > BATCH_MAX_BYTES
+                 or state["pbytes"] + pbytes > BATCH_MAX_PATH_BYTES):
+             flush()
+         key = path.lower()   # a case-insensitive filesystem would merge two such names in a snapshot
+
+===== END 18.patch =====
+===== BEGIN 19.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -367,7 +367,7 @@
+
+     def flush():
+         members = state["members"]
+-        if len(members) >= 2:
++        if len(members) >= 1:
+             argv = [executable] + list(detector[1:]) + ["dir"] + list(DETECTOR_FLAGS) + ["."]
+             group = Group(list(members))
+             tasks.append(Task(group.label(), argv, kind="group", group=group))
+
+===== END 19.patch =====
+===== BEGIN 20.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -320,7 +320,7 @@
+
+ def batch_eligible(path, size):
+     """True only for a plain relative path whose directory prefixes cannot be pruned by the detector."""
+-    if size > BATCH_MAX_BYTES or os.path.basename(path) == "go.sum":
++    if os.path.basename(path) == "go.sum":
+         return False
+     parts = path.split("/")
+     if parts[-1] in (".", "..") or not LEAF_NAME.match(parts[-1]) or len(os.fsencode(path)) + 1 > BATCH_MAX_PATH_BYTES:
+
+===== END 20.patch =====
+===== BEGIN 21.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -389,7 +389,7 @@
+                 or state["pbytes"] + pbytes > BATCH_MAX_PATH_BYTES):
+             flush()
+         key = path.lower()   # a case-insensitive filesystem would merge two such names in a snapshot
+-        if key in state["keys"]:
++        if False:
+             tasks.append(file_task(path, detector))
+             continue
+         state["members"].append(path)
+
+===== END 21.patch =====
+===== BEGIN 22.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -722,7 +722,7 @@
+         group.released = True
+         if group in live:
+             live.remove(group)
+-        problem = remove_checked(group.snapshot_root) if group.snapshot_root else None
++        problem = None
+         if problem:
+             guard.cleanup_failures += 1
+             emit("ERROR: could not remove the private snapshot of %s: %s\n" % (group.label(), problem))
+
+===== END 22.patch =====
+===== BEGIN 23.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -723,7 +723,7 @@
+         if group in live:
+             live.remove(group)
+         problem = remove_checked(group.snapshot_root) if group.snapshot_root else None
+-        if problem:
++        if False:
+             guard.cleanup_failures += 1
+             emit("ERROR: could not remove the private snapshot of %s: %s\n" % (group.label(), problem))
+
+
+===== END 23.patch =====
+===== BEGIN 24.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -881,9 +881,9 @@
+                 drain(run, 64)  # whatever it wrote before it exited
+                 conclude(run, run.proc.returncode)
+     except BaseException:
++        for group in list(live):
++            release_group(group)
+         guard.uncollected += stop_and_collect(active)
+-        for group in list(live):   # only after every child is collected and its handles closed
+-            release_group(group)
+         raise
+
+
+
+===== END 24.patch =====
+===== BEGIN 25.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -771,10 +771,10 @@
+             serial[0] += 1
+             group.snapshot_root = os.path.join(tmpdir, "batch-%d" % serial[0])
+             group.readers = 1
+-            live.append(group)   # registered BEFORE the directory exists: cleanup always knows it
+-            result.peak_snapshots = max(result.peak_snapshots, len(live))
++            result.peak_snapshots = max(result.peak_snapshots, len(live) + 1)
+             try:
+                 materialize(group, identity, checkout, guard)
++                live.append(group)
+             except BatchPrepError as exc:
+                 result.errors += 1
+                 result.incomplete += len(group.members)
+
+===== END 25.patch =====
+===== BEGIN 26.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -171,7 +171,7 @@
+         try:
+             self.stream.write(data)
+         except (OSError, ValueError):
+-            self.failed = True
++            pass
+
+     def flush(self):
+         try:
+
+===== END 26.patch =====
+===== BEGIN 27.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -177,7 +177,7 @@
+         try:
+             self.stream.flush()
+         except (OSError, ValueError):
+-            self.failed = True
++            pass
+
+
+ def safe_name(name):
+
+===== END 27.patch =====
+===== BEGIN 28.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -377,7 +377,7 @@
+
+     for path in inv.files:
+         if os.path.basename(path) == "go.sum":
+-            source = filter_go_sum(path, tmpdir, grep, guard) if path == "go.sum" else path
++            source = filter_go_sum(path, tmpdir, grep, guard) if True else path
+             tasks.append(Task(path, list(detector) + ["stdin"] + list(DETECTOR_FLAGS), stdin_path=source))
+             continue
+         size = inv.identity[path][2]
+
+===== END 28.patch =====
+===== BEGIN 29.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -525,7 +525,7 @@
+         chunk = chunk.replace(os.fsencode(task.path), shown.encode())
+     truncated = run.dropped > 0 or len(chunk) > MAX_RELAY_BYTES
+     chunk = chunk[:MAX_RELAY_BYTES].replace(b"\r", b"\\r")
+-    chunk = OWNED_LINE.sub(b"| ", chunk)  # detector text can never start a line like a scanner status line
++    chunk = chunk  # detector text can never start a line like a scanner status line
+     if truncated:
+         chunk += b"\n[output truncated]"
+     if chunk and not chunk.endswith(b"\n"):
+
+===== END 29.patch =====
+===== BEGIN 30.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -833,7 +833,7 @@
+             group.readers = count
+             head = task.argv[:-1]
+             for member in reversed(group.members):
+-                pending.appendleft(Task(member, head + [member], kind="diag", group=group, cwd=group.snapshot_root))
++                pending.appendleft(Task(member, head + [member], kind="diag", group=group, cwd=None))
+         else:
+             result.errors += 1
+             result.incomplete += count
+
+===== END 30.patch =====
+===== BEGIN 31.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -793,7 +793,7 @@
+         active.append(run)  # registered before the child exists: nothing can lose it
+         try:
+             result.invocations += 1
+-            run.proc, run.stdin_handle = spawn(task.argv, task.stdin_path, wfd, **({"cwd": cwd} if cwd else {}))
++            run.proc, run.stdin_handle = spawn(task.argv, task.stdin_path, wfd)
+         except BaseException as exc:
+             active.remove(run)
+             release(run)
+
+===== END 31.patch =====
+===== BEGIN 32.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -349,7 +349,7 @@
+     for name in ROOT_CONFIG_NAMES:
+         if name in tracked or os.path.lexists(os.path.join(root, name)):
+             return None, "a root %s is present" % name
+-    exe = resolve_executable(detector[0])
++    exe = detector[0]
+     if exe is None:
+         return None, "the detector executable cannot be resolved"
+     return exe, None
+
+===== END 32.patch =====
+===== BEGIN 33.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -981,7 +981,7 @@
+     run_tasks(tasks, tmpdir, max_workers, err, result, guard, root, inv.identity)
+     guard.check()
+     result.scan_seconds = time.monotonic() - start
+-    if result.scanned + result.incomplete != result.inputs:   # every input is completed or reported, exactly once
++    if False:   # every input is completed or reported, exactly once
+         result.errors += 1
+         err.write(("ERROR: input accounting mismatch: %d inputs, %d completed, %d incomplete.\n"
+                    % (result.inputs, result.scanned, result.incomplete)).encode())
+
+===== END 33.patch =====
+===== BEGIN 34.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -850,8 +850,7 @@
+             if status == 1:
+                 result.findings += 1
+             if task.kind == "diag":
+-                if status == 1:
+-                    task.group.diag_findings += 1
++                pass
+                 reader_done(task.group)
+         else:
+             result.errors += 1
+
+===== END 34.patch =====
+===== BEGIN 35.patch =====
+--- a/scripts/scan_secrets.py
++++ b/scripts/scan_secrets.py
+@@ -854,8 +854,7 @@
+                     task.group.diag_findings += 1
+                 reader_done(task.group)
+         else:
+-            result.errors += 1
+-            result.incomplete += 1
++            result.scanned += 1
+             if task.kind == "diag":
+                 reader_done(task.group)
+
+
+===== END 35.patch =====

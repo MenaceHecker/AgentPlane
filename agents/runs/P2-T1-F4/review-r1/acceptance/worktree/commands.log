@@ -1,0 +1,425 @@
+===== BEGIN bash-n.log =====
+$ bash -n scripts/scan-secrets.sh scripts/test-secrets.sh
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+exit=0
+===== END bash-n.log =====
+===== BEGIN build.log =====
+$ make build
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+exit=0
+===== END build.log =====
+===== BEGIN changed-files.log =====
+$ git diff --name-status 3c8392b2dbb041ac0ca4e7b14f18ed89dc9e96e9 HEAD
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+A	agents/plans/P2-T1-F4.md
+A	agents/reviews/P2-T1-F4-r1.md
+A	agents/runs/P2-T1-F4.md
+A	agents/runs/P2-T1-F4/INDEX.md
+A	agents/runs/P2-T1-F4/acceptance/clone/SUMMARY.txt
+A	agents/runs/P2-T1-F4/acceptance/clone/commands.log
+A	agents/runs/P2-T1-F4/acceptance/clone/identity.log
+A	agents/runs/P2-T1-F4/acceptance/prerewrite-clone/SUMMARY.txt
+A	agents/runs/P2-T1-F4/acceptance/prerewrite-clone/commands.log
+A	agents/runs/P2-T1-F4/acceptance/prerewrite-clone/identity.log
+A	agents/runs/P2-T1-F4/acceptance/prerewrite-worktree/SUMMARY.txt
+A	agents/runs/P2-T1-F4/acceptance/prerewrite-worktree/commands.log
+A	agents/runs/P2-T1-F4/acceptance/prerewrite-worktree/identity.log
+A	agents/runs/P2-T1-F4/acceptance/worktree/SUMMARY.txt
+A	agents/runs/P2-T1-F4/acceptance/worktree/commands.log
+A	agents/runs/P2-T1-F4/acceptance/worktree/identity.log
+A	agents/runs/P2-T1-F4/compare_runner.py
+A	agents/runs/P2-T1-F4/measurements/canary.json
+A	agents/runs/P2-T1-F4/measurements/corpus-manifest.json
+A	agents/runs/P2-T1-F4/measurements/measure.json
+A	agents/runs/P2-T1-F4/measurements/measurement-console.txt
+A	agents/runs/P2-T1-F4/measurements/measurement-logs.txt
+A	agents/runs/P2-T1-F4/measurements/prepare.json
+A	agents/runs/P2-T1-F4/measurements/probe.json
+A	agents/runs/P2-T1-F4/mutation/run1-first-attempt-4-survivors-console.txt
+A	agents/runs/P2-T1-F4/mutation/run1-first-attempt-4-survivors-logs.txt
+A	agents/runs/P2-T1-F4/mutation/run1-first-attempt-4-survivors-patches.diff
+A	agents/runs/P2-T1-F4/mutation/run1-first-attempt-4-survivors-summary.json
+A	agents/runs/P2-T1-F4/mutation/run2-one-redundant-survivor-old-parser-console.txt
+A	agents/runs/P2-T1-F4/mutation/run2-one-redundant-survivor-old-parser-logs.txt
+A	agents/runs/P2-T1-F4/mutation/run2-one-redundant-survivor-old-parser-patches.diff
+A	agents/runs/P2-T1-F4/mutation/run2-one-redundant-survivor-old-parser-summary.json
+A	agents/runs/P2-T1-F4/mutation/run3-final-console.txt
+A	agents/runs/P2-T1-F4/mutation/run3-final-logs.txt
+A	agents/runs/P2-T1-F4/mutation/run3-final-patches.diff
+A	agents/runs/P2-T1-F4/mutation/run3-final-summary.json
+A	agents/runs/P2-T1-F4/mutation_controls.py
+A	agents/runs/P2-T1-F4/review-r1/canary/canary-logs.txt
+A	agents/runs/P2-T1-F4/review-r1/canary/canary.json
+A	agents/runs/P2-T1-F4/review-r1/canary/console.txt
+A	agents/runs/P2-T1-F4/review-r1/canary/prepare.json
+A	agents/runs/P2-T1-F4/review-r1/compare_runner_r1.py
+A	agents/runs/P2-T1-F4/review-r1/mutation/run1-one-stale-mutant-console.txt
+A	agents/runs/P2-T1-F4/review-r1/mutation/run1-one-stale-mutant-logs.txt
+A	agents/runs/P2-T1-F4/review-r1/mutation/run1-one-stale-mutant-patches.diff
+A	agents/runs/P2-T1-F4/review-r1/mutation/run1-one-stale-mutant-summary.json
+A	agents/runs/P2-T1-F4/review-r1/mutation/run2-final-console.txt
+A	agents/runs/P2-T1-F4/review-r1/mutation/run2-final-logs.txt
+A	agents/runs/P2-T1-F4/review-r1/mutation/run2-final-patches.diff
+A	agents/runs/P2-T1-F4/review-r1/mutation/run2-final-summary.json
+A	agents/runs/P2-T1-F4/review-r1/mutation_controls_r1.py
+A	agents/runs/P2-T1-F4/review-r1/ordering-repeat.txt
+A	agents/runs/P2-T1-F4/review-r1/test_canary_verdict.py
+M	docs/PROGRESS.md
+M	docs/local-development.md
+M	scripts/scan-secrets.sh
+M	scripts/scan_secrets.py
+M	scripts/test-secrets.sh
+M	scripts/tests/test_secret_scan.py
+exit=0
+===== END changed-files.log =====
+===== BEGIN contracts-check.log =====
+$ make contracts-check
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+== 1/3 go mod verify
+all modules verified
+== 2/3 Go contract tests (OpenAPI, JSON Schema, vectors, verification rules)
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	0.328s
+== 3/3 independent Python reference: regenerate audit fixtures and compare
+reference check: 88 files, 0 problems
+contracts-check: OK
+exit=0
+===== END contracts-check.log =====
+===== BEGIN fmt-check.log =====
+$ make fmt-check
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+fmt-check: OK
+exit=0
+===== END fmt-check.log =====
+===== BEGIN git-diff-check.log =====
+$ git diff --check 3c8392b2dbb041ac0ca4e7b14f18ed89dc9e96e9 HEAD
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+exit=0
+===== END git-diff-check.log =====
+===== BEGIN gitleaks-evidence.log =====
+$ gitleaks dir --redact --no-banner agents/runs/P2-T1-F4
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+[90m11:13PM[0m [32mINF[0m [1mscanned ~2019324 bytes (2.02 MB) in 83.8ms[0m
+[90m11:13PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0
+===== END gitleaks-evidence.log =====
+===== BEGIN gitleaks-history.log =====
+$ gitleaks git --redact --no-banner --log-opts=--all .
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+[90m11:13PM[0m [32mINF[0m [1m640 commits scanned.[0m
+[90m11:13PM[0m [32mINF[0m [1mscanned ~35095023 bytes (35.10 MB) in 1.85s[0m
+[90m11:13PM[0m [32mINF[0m [1mno leaks found[0m
+exit=0
+===== END gitleaks-history.log =====
+===== BEGIN lint.log =====
+$ make lint
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+0 issues.
+exit=0
+===== END lint.log =====
+===== BEGIN make-tools.log =====
+$ make tools
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+tools: controller-gen v0.23.0 and setup-envtest v0.25.3 (commit 18149e6fafab1fe3966fd13a65c1d4273558afef) installed in ./bin
+exit=0
+===== END make-tools.log =====
+===== BEGIN merge-base.log =====
+$ git merge-base --is-ancestor 3c8392b2dbb041ac0ca4e7b14f18ed89dc9e96e9 HEAD
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+exit=0
+===== END merge-base.log =====
+===== BEGIN secrets-history.log =====
+$ make secrets-history
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+go.sum history: scanned 188 distinct historical lines, exit 0
+exit=0
+===== END secrets-history.log =====
+===== BEGIN secrets-selftest.log =====
+$ make secrets-selftest
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+PASS  the oracle gives up after 25 undetected candidates
+PASS  the oracle skips three undetected candidates and returns the fourth (deterministic)
+PASS  the oracle returns the first candidate when it is detected
+PASS  a detector error is a setup error, never a detection
+PASS  a detector that cannot run (exit 126) is a setup error, never a detection
+PASS  the real detector returns 0 for text without a secret
+PASS  the real detector returns exactly 1 for a GitHub-token-shaped secret
+PASS  the repository's real go.sum passes
+PASS  synthetic checksum-shaped lines in go.sum pass
+PASS  a generic api_key on its own line in go.sum is detected
+PASS  findings are printed and the secret in go.sum is redacted
+PASS  a key appended to a checksum line in go.sum is detected
+PASS  a key used as the module field in go.sum is detected
+PASS  a GitHub-token-shaped value in go.sum is detected (other rules intact)
+PASS  a generic api_key in another file is detected
+PASS  findings are printed and the secret in an ordinary file is redacted
+PASS  a checksum-shaped line in another file is not excepted
+PASS  a checksum-shaped line in a nested go.sum is not excepted (exact root path only)
+PASS  a missing gitleaks fails the scan instead of passing
+PASS  a scan of zero tracked files fails instead of passing
+PASS  an unreadable file list fails the scan
+PASS  go.sum history with only checksum lines passes
+PASS  a key added to go.sum and later removed is still found in history
+PASS  (control) the same repository's current tree is clean, so only the history scan sees the removed key
+PASS  (control) a line starting with '+' holding a token is detected while it is in go.sum
+PASS  (control) after removal the current tree is clean for prefix '+'
+PASS  a removed secret on a line starting with '+' is found in go.sum history
+PASS  (control) a line starting with '++' holding a token is detected while it is in go.sum
+PASS  (control) after removal the current tree is clean for prefix '++'
+PASS  a removed secret on a line starting with '++' is found in go.sum history
+PASS  (control) a line starting with '+++' holding a token is detected while it is in go.sum
+PASS  (control) after removal the current tree is clean for prefix '+++'
+PASS  a removed secret on a line starting with '+++' is found in go.sum history
+PASS  a repository with no go.sum history passes the history scan
+PASS  the history scan outside a git repository fails
+PASS  every tracked path (spaces, tab, Unicode, newline, nested, ignored-but-tracked) reaches the detector once and the untracked file is excluded
+PASS  a secret in each of five oddly named files is reported (five failures) and the clean file beside them does not hide them
+PASS  an unstaged modification that adds a secret to a tracked file is detected
+PASS  (control) a secret only in committed bytes, absent from the working tree, is not a working-tree finding
+PASS  a secret in an ignored-but-tracked file is detected
+PASS  a detector error (exit 2) on one file fails the scan beside clean files
+PASS  a detector error (exit 2) inside a batch fails the scan and no member of that batch is counted as scanned
+PASS  two detector errors and a finding are all reported; the later clean file does not overwrite them
+PASS  an errored batch and a batch with a finding are both reported; the finding keeps its own path; later clean batches clear neither
+PASS  a detector whose version is not the pinned one fails the scan
+PASS  a clean file whose name starts with a dash is scanned, not read as a flag
+PASS  a secret in a file whose name starts with a dash is detected
+PASS  an unreadable tracked file fails the scan instead of being skipped
+PASS  a tracked symlink is reported as not scanned (its target is not followed)
+PASS  a file name cannot forge the scan summary line
+PASS  the scanner helper's unit tests pass (Ran 181 tests in 50.199s)
+
+secrets self-test: all passed
+exit=0
+===== END secrets-selftest.log =====
+===== BEGIN secrets.log =====
+$ make secrets
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+secrets: detail listed=3718 scanned=3718 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.099 scan_seconds=9.505 inputs=3718 batched=3700 perfile=18 groups=116 invocations=134 incomplete=0 peak_snapshots=4
+secrets: scanned 3718 tracked files, exit 0
+exit=0
+===== END secrets.log =====
+===== BEGIN source-boundary.log =====
+$ git diff --exit-code 3c8392b2dbb041ac0ca4e7b14f18ed89dc9e96e9 -- api internal cmd Makefile .github .pre-commit-config.yaml .gitleaks.toml .gitignore go.mod go.sum mockmodel config deploy docs/gateway docs/audit docs/controller-development.md
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+exit=0
+===== END source-boundary.log =====
+===== BEGIN status-clean.log =====
+$ bash -c test -z "$(git status --short)"
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+exit=0
+===== END status-clean.log =====
+===== BEGIN test.log =====
+$ make test
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+ok  	github.com/MenaceHecker/AgentPlane/api/v1alpha1	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/drift-delete	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/kindshape	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/manager	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/mockmodel	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-cleanup	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/cmd/netpol-probe	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/apitest	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/contractcheck	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/controller	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/kindshape	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/manager	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/internal/webhook	(cached)
+ok  	github.com/MenaceHecker/AgentPlane/mockmodel	(cached)
+exit=0
+===== END test.log =====
+===== BEGIN unittest.log =====
+$ python3 -B -I -m unittest discover -s scripts/tests -p test_secret_scan.py -v
+cwd=/private/tmp/agentplane-p2-t1-f4 source=d6bc90d0662e1c7035a24096bf32f2395f051dde
+test_an_input_missing_from_every_task_fails_the_scan (test_secret_scan.BatchAccountingTests.test_an_input_missing_from_every_task_fails_the_scan) ... ok
+test_an_ineligible_name_keeps_its_own_route_next_to_batched_neighbours (test_secret_scan.BatchBoundaryTests.test_an_ineligible_name_keeps_its_own_route_next_to_batched_neighbours) ... ok
+test_names_that_differ_only_by_case_are_never_in_one_snapshot (test_secret_scan.BatchBoundaryTests.test_names_that_differ_only_by_case_are_never_in_one_snapshot) ... ok
+test_one_file_is_not_a_batch (test_secret_scan.BatchBoundaryTests.test_one_file_is_not_a_batch) ... ok
+test_sixty_five_files (test_secret_scan.BatchBoundaryTests.test_sixty_five_files) ... ok
+test_sixty_four_and_sixty_five_files (test_secret_scan.BatchBoundaryTests.test_sixty_four_and_sixty_five_files) ... ok
+test_the_byte_budget_splits_batches_and_oversized_files_keep_the_original_route (test_secret_scan.BatchBoundaryTests.test_the_byte_budget_splits_batches_and_oversized_files_keep_the_original_route) ... ok
+test_the_path_budget_splits_batches (test_secret_scan.BatchBoundaryTests.test_the_path_budget_splits_batches) ... ok
+test_thirty_one_files_form_one_batch (test_secret_scan.BatchBoundaryTests.test_thirty_one_files_form_one_batch) ... ok
+test_thirty_three_files_leave_one_for_the_original_route (test_secret_scan.BatchBoundaryTests.test_thirty_three_files_leave_one_for_the_original_route) ... ok
+test_thirty_two_files_form_one_full_batch (test_secret_scan.BatchBoundaryTests.test_thirty_two_files_form_one_full_batch) ... ok
+test_two_files_form_a_batch (test_secret_scan.BatchBoundaryTests.test_two_files_form_a_batch) ... ok
+test_a_lower_worker_count_still_bounds_children_and_snapshots (test_secret_scan.BatchBoundsTests.test_a_lower_worker_count_still_bounds_children_and_snapshots) ... ok
+test_at_most_four_detector_children_and_four_snapshots_exist_at_once (test_secret_scan.BatchBoundsTests.test_at_most_four_detector_children_and_four_snapshots_exist_at_once) ... ok
+test_failing_batches_keep_both_bounds_while_their_members_are_rescanned (test_secret_scan.BatchBoundsTests.test_failing_batches_keep_both_bounds_while_their_members_are_rescanned) ... ok
+test_a_cleanup_failure_is_reported_and_never_passes (test_secret_scan.BatchCleanupTests.test_a_cleanup_failure_is_reported_and_never_passes) ... ok
+test_the_private_directory_is_removed_after_a_normal_scan (test_secret_scan.BatchCleanupTests.test_the_private_directory_is_removed_after_a_normal_scan) ... ok
+test_a_nested_config_looking_file_is_an_ordinary_batched_input (test_secret_scan.BatchConfigFallbackTests.test_a_nested_config_looking_file_is_an_ordinary_batched_input) ... ok
+test_every_active_configuration_keeps_the_original_route_and_says_why_without_values (test_secret_scan.BatchConfigFallbackTests.test_every_active_configuration_keeps_the_original_route_and_says_why_without_values) ... ok
+test_root_config_and_ignore_files_keep_the_original_route (test_secret_scan.BatchConfigFallbackTests.test_root_config_and_ignore_files_keep_the_original_route) ... ok
+test_a_clean_context_resolves_the_detector_to_an_absolute_path (test_secret_scan.BatchContextTests.test_a_clean_context_resolves_the_detector_to_an_absolute_path) ... ok
+test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route (test_secret_scan.BatchContextTests.test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route) ... ok
+test_an_empty_configuration_variable_is_not_active (test_secret_scan.BatchContextTests.test_an_empty_configuration_variable_is_not_active) ... ok
+test_an_unresolvable_detector_keeps_the_original_route (test_secret_scan.BatchContextTests.test_an_unresolvable_detector_keeps_the_original_route) ... ok
+test_each_configuration_source_keeps_the_original_route_with_a_fixed_reason (test_secret_scan.BatchContextTests.test_each_configuration_source_keeps_the_original_route_with_a_fixed_reason) ... ok
+test_a_directory_that_is_not_a_repository_fails (test_secret_scan.BatchEnumerationFailureTests.test_a_directory_that_is_not_a_repository_fails) ... fatal: not a git repository (or any of the parent directories): .git
+ok
+test_a_missing_git_executable_fails (test_secret_scan.BatchEnumerationFailureTests.test_a_missing_git_executable_fails) ... ok
+test_a_truncated_or_malformed_listing_is_rejected (test_secret_scan.BatchEnumerationFailureTests.test_a_truncated_or_malformed_listing_is_rejected) ... ok
+test_an_empty_tracked_list_fails_and_never_reports_success (test_secret_scan.BatchEnumerationFailureTests.test_an_empty_tracked_list_fails_and_never_reports_success) ... ok
+test_a_checksum_shaped_line_in_another_file_gets_no_exception (test_secret_scan.BatchGoSumTests.test_a_checksum_shaped_line_in_another_file_gets_no_exception) ... ok
+test_a_failing_go_sum_scan_is_reported_by_path (test_secret_scan.BatchGoSumTests.test_a_failing_go_sum_scan_is_reported_by_path) ... ok
+test_a_grep_failure_fails_the_scan (test_secret_scan.BatchGoSumTests.test_a_grep_failure_fails_the_scan) ... ok
+test_a_nested_go_sum_is_scanned_in_full (test_secret_scan.BatchGoSumTests.test_a_nested_go_sum_is_scanned_in_full) ... ok
+test_a_root_go_sum_of_only_checksums_is_still_a_scanned_file (test_secret_scan.BatchGoSumTests.test_a_root_go_sum_of_only_checksums_is_still_a_scanned_file) ... ok
+test_the_root_go_sum_is_scanned_through_stdin_without_its_checksum_entries (test_secret_scan.BatchGoSumTests.test_the_root_go_sum_is_scanned_through_stdin_without_its_checksum_entries) ... ok
+test_a_silent_removal_that_leaves_the_snapshot_is_a_failure (test_secret_scan.BatchIntegrityTests.test_a_silent_removal_that_leaves_the_snapshot_is_a_failure) ... ok
+test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit (test_secret_scan.BatchIntegrityTests.test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit) ... ok
+test_a_snapshot_removal_failure_is_reported_and_fails_the_scan (test_secret_scan.BatchIntegrityTests.test_a_snapshot_removal_failure_is_reported_and_fails_the_scan) ... ok
+test_a_snapshot_that_cannot_be_created_is_an_error_for_that_batch (test_secret_scan.BatchIntegrityTests.test_a_snapshot_that_cannot_be_created_is_an_error_for_that_batch) ... ok
+test_a_source_replaced_by_a_symlink_is_not_copied (test_secret_scan.BatchIntegrityTests.test_a_source_replaced_by_a_symlink_is_not_copied) ... ok
+test_a_source_that_cannot_be_read_during_the_copy_fails_the_batch_not_silently (test_secret_scan.BatchIntegrityTests.test_a_source_that_cannot_be_read_during_the_copy_fails_the_batch_not_silently) ... ok
+test_a_source_that_changes_between_inventory_and_copy_fails_that_batch_only (test_secret_scan.BatchIntegrityTests.test_a_source_that_changes_between_inventory_and_copy_fails_that_batch_only) ... ok
+test_a_tampered_snapshot_beside_a_finding_keeps_the_failure_and_adds_an_error (test_secret_scan.BatchIntegrityTests.test_a_tampered_snapshot_beside_a_finding_keeps_the_failure_and_adds_an_error) ... ok
+test_a_directory_replaced_by_a_symlink_that_leaves_the_checkout_fails (test_secret_scan.BatchInventoryTests.test_a_directory_replaced_by_a_symlink_that_leaves_the_checkout_fails) ... ok
+test_a_leading_dash_is_not_read_as_a_flag (test_secret_scan.BatchInventoryTests.test_a_leading_dash_is_not_read_as_a_flag) ... ok
+test_a_special_file_at_a_tracked_path_fails (test_secret_scan.BatchInventoryTests.test_a_special_file_at_a_tracked_path_fails) ... ok
+test_an_unreadable_input_fails_instead_of_being_skipped (test_secret_scan.BatchInventoryTests.test_an_unreadable_input_fails_instead_of_being_skipped) ... ok
+test_deleted_symlink_and_submodule_entries_are_reported_not_counted (test_secret_scan.BatchInventoryTests.test_deleted_symlink_and_submodule_entries_are_reported_not_counted) ... ok
+test_every_tracked_regular_file_is_scanned_once_and_untracked_is_not (test_secret_scan.BatchInventoryTests.test_every_tracked_regular_file_is_scanned_once_and_untracked_is_not) ... ok
+test_the_detector_gets_the_same_flags_as_the_serial_scanner (test_secret_scan.BatchInventoryTests.test_the_detector_gets_the_same_flags_as_the_serial_scanner) ... ok
+test_the_working_tree_bytes_not_the_index_are_what_is_scanned (test_secret_scan.BatchInventoryTests.test_the_working_tree_bytes_not_the_index_are_what_is_scanned) ... ok
+test_a_failing_batchs_snapshot_lives_through_its_rescans_and_no_longer (test_secret_scan.BatchLifetimeTests.test_a_failing_batchs_snapshot_lives_through_its_rescans_and_no_longer) ... ok
+test_a_snapshot_is_removed_as_soon_as_its_last_reader_finishes (test_secret_scan.BatchLifetimeTests.test_a_snapshot_is_removed_as_soon_as_its_last_reader_finishes) ... ok
+test_a_report_flush_failure_fails_the_scan (test_secret_scan.BatchReportFailureTests.test_a_report_flush_failure_fails_the_scan) ... ok
+test_a_report_write_failure_fails_the_scan (test_secret_scan.BatchReportFailureTests.test_a_report_write_failure_fails_the_scan) ... ok
+test_a_failing_report_stream_cannot_let_an_interrupted_batch_scan_pass_or_skip_cleanup (test_secret_scan.BatchSignalTests.test_a_failing_report_stream_cannot_let_an_interrupted_batch_scan_pass_or_skip_cleanup) ... ok
+test_a_failure_while_scheduling_collects_children_and_removes_snapshots (test_secret_scan.BatchSignalTests.test_a_failure_while_scheduling_collects_children_and_removes_snapshots) ... ok
+test_a_later_verified_collection_lets_everything_be_removed_and_is_not_reported_as_a_failure (test_secret_scan.BatchSignalTests.test_a_later_verified_collection_lets_everything_be_removed_and_is_not_reported_as_a_failure) ... ok
+test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory (test_secret_scan.BatchSignalTests.test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory) ... ok
+test_a_real_signal_right_after_a_batch_child_is_created_cannot_lose_it (test_secret_scan.BatchSignalTests.test_a_real_signal_right_after_a_batch_child_is_created_cannot_lose_it) ... ok
+test_a_signal_after_the_last_detector_is_not_summarised_as_success_in_a_batch_scan (test_secret_scan.BatchSignalTests.test_a_signal_after_the_last_detector_is_not_summarised_as_success_in_a_batch_scan) ... ok
+test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups (test_secret_scan.BatchSignalTests.test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups) ... ok
+test_a_signal_during_snapshot_removal_still_fails_and_removes_everything (test_secret_scan.BatchSignalTests.test_a_signal_during_snapshot_removal_still_fails_and_removes_everything) ... ok
+test_a_signal_during_the_per_file_diagnostics_collects_them_and_keeps_the_failure (test_secret_scan.BatchSignalTests.test_a_signal_during_the_per_file_diagnostics_collects_them_and_keeps_the_failure) ... ok
+test_a_signal_while_the_snapshot_directory_is_created_is_cleaned (test_secret_scan.BatchSignalTests.test_a_signal_while_the_snapshot_directory_is_created_is_cleaned) ... ok
+test_an_uncollectable_child_keeps_the_snapshot_and_fails_the_scan (test_secret_scan.BatchSignalTests.test_an_uncollectable_child_keeps_the_snapshot_and_fails_the_scan) ... ok
+test_children_are_collected_before_any_snapshot_is_removed (test_secret_scan.BatchSignalTests.test_children_are_collected_before_any_snapshot_is_removed) ... ok
+test_every_signal_during_the_group_runs_collects_every_child_and_removes_every_snapshot (test_secret_scan.BatchSignalTests.test_every_signal_during_the_group_runs_collects_every_child_and_removes_every_snapshot) ... ok
+test_only_the_snapshots_with_an_uncollected_reader_are_kept (test_secret_scan.BatchSignalTests.test_only_the_snapshots_with_an_uncollected_reader_are_kept) ... ok
+test_repeated_signals_cannot_break_the_collection_and_the_first_decides (test_secret_scan.BatchSignalTests.test_repeated_signals_cannot_break_the_collection_and_the_first_decides) ... ok
+test_a_relative_path_entry_cannot_select_a_program_inside_the_snapshot (test_secret_scan.BatchSnapshotTests.test_a_relative_path_entry_cannot_select_a_program_inside_the_snapshot) ... ok
+test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files (test_secret_scan.BatchSnapshotTests.test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files) ... ok
+test_the_detector_runs_with_the_unchanged_flags_and_a_resolved_executable (test_secret_scan.BatchSnapshotTests.test_the_detector_runs_with_the_unchanged_flags_and_a_resolved_executable) ... ok
+test_the_snapshot_is_a_private_regular_copy_at_the_same_relative_paths (test_secret_scan.BatchSnapshotTests.test_the_snapshot_is_a_private_regular_copy_at_the_same_relative_paths) ... ok
+test_the_snapshot_is_removed_after_a_scan_and_after_a_finding (test_secret_scan.BatchSnapshotTests.test_the_snapshot_is_removed_after_a_scan_and_after_a_finding) ... ok
+test_a_batch_error_is_not_cleared_by_later_clean_batches (test_secret_scan.BatchVerdictTests.test_a_batch_error_is_not_cleared_by_later_clean_batches) ... ok
+test_a_batch_finding_no_rescan_reproduces_is_not_cleared_by_later_clean_batches (test_secret_scan.BatchVerdictTests.test_a_batch_finding_no_rescan_reproduces_is_not_cleared_by_later_clean_batches) ... ok
+test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan (test_secret_scan.BatchVerdictTests.test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan) ... ok
+test_a_batch_killed_by_a_signal_or_exit_126_is_an_error (test_secret_scan.BatchVerdictTests.test_a_batch_killed_by_a_signal_or_exit_126_is_an_error) ... ok
+test_a_batch_that_cannot_start_a_rescan_is_still_failed (test_secret_scan.BatchVerdictTests.test_a_batch_that_cannot_start_a_rescan_is_still_failed) ... ok
+test_a_chatty_batch_is_captured_within_the_bound_and_its_failure_is_kept (test_secret_scan.BatchVerdictTests.test_a_chatty_batch_is_captured_within_the_bound_and_its_failure_is_kept) ... ok
+test_a_clean_batch_completes_every_member_and_exits_zero (test_secret_scan.BatchVerdictTests.test_a_clean_batch_completes_every_member_and_exits_zero) ... ok
+test_a_detector_error_for_a_batch_is_an_error_not_a_pass_and_members_are_not_completed (test_secret_scan.BatchVerdictTests.test_a_detector_error_for_a_batch_is_an_error_not_a_pass_and_members_are_not_completed) ... ok
+test_a_failing_rescan_cannot_turn_the_batch_failure_into_success_and_is_counted_once (test_secret_scan.BatchVerdictTests.test_a_failing_rescan_cannot_turn_the_batch_failure_into_success_and_is_counted_once) ... ok
+test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only (test_secret_scan.BatchVerdictTests.test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only) ... ok
+test_a_late_clean_batch_never_clears_an_early_failure (test_secret_scan.BatchVerdictTests.test_a_late_clean_batch_never_clears_an_early_failure) ... ok
+test_a_late_failure_after_clean_batches_is_not_lost (test_secret_scan.BatchVerdictTests.test_a_late_failure_after_clean_batches_is_not_lost) ... ok
+test_a_scan_with_nothing_completed_never_succeeds (test_secret_scan.BatchVerdictTests.test_a_scan_with_nothing_completed_never_succeeds) ... ok
+test_detector_output_cannot_forge_a_status_line_in_a_batch (test_secret_scan.BatchVerdictTests.test_detector_output_cannot_forge_a_status_line_in_a_batch) ... ok
+test_diagnostics_printed_on_a_clean_exit_are_an_error (test_secret_scan.BatchVerdictTests.test_diagnostics_printed_on_a_clean_exit_are_an_error) ... ok
+test_every_batch_output_block_is_contiguous (test_secret_scan.BatchVerdictTests.test_every_batch_output_block_is_contiguous) ... ok
+test_a_cleanup_failure_is_reported_and_never_passes (test_secret_scan.CleanupTests.test_a_cleanup_failure_is_reported_and_never_passes) ... ok
+test_the_private_directory_is_removed_after_a_normal_scan (test_secret_scan.CleanupTests.test_the_private_directory_is_removed_after_a_normal_scan) ... ok
+test_a_failing_report_stream_cannot_let_an_interrupted_scan_pass_or_skip_cleanup (test_secret_scan.CollectionBoundaryTests.test_a_failing_report_stream_cannot_let_an_interrupted_scan_pass_or_skip_cleanup) ... ok
+test_a_scan_that_cannot_report_its_result_fails (test_secret_scan.CollectionBoundaryTests.test_a_scan_that_cannot_report_its_result_fails) ... ok
+test_a_scan_that_left_a_child_uncollected_never_reports_success (test_secret_scan.CollectionBoundaryTests.test_a_scan_that_left_a_child_uncollected_never_reports_success) ... ok
+test_a_signal_after_the_last_detector_is_not_summarised_as_success (test_secret_scan.CollectionBoundaryTests.test_a_signal_after_the_last_detector_is_not_summarised_as_success) ... ok
+test_a_signal_after_the_last_file_is_scanned_still_fails (test_secret_scan.CollectionBoundaryTests.test_a_signal_after_the_last_file_is_scanned_still_fails) ... ok
+test_an_exception_while_releasing_a_child_does_not_skip_the_others (test_secret_scan.CollectionBoundaryTests.test_an_exception_while_releasing_a_child_does_not_skip_the_others) ... ok
+test_every_interrupt_has_its_own_nonzero_status (test_secret_scan.CollectionBoundaryTests.test_every_interrupt_has_its_own_nonzero_status) ... ok
+test_output_written_just_before_a_child_exits_is_still_relayed (test_secret_scan.CollectionBoundaryTests.test_output_written_just_before_a_child_exits_is_still_relayed) ... ok
+test_repeated_signals_during_collection_do_not_break_it (test_secret_scan.CollectionBoundaryTests.test_repeated_signals_during_collection_do_not_break_it) ... ok
+test_two_signals_before_the_scheduler_looks_the_first_one_decides (test_secret_scan.CollectionBoundaryTests.test_two_signals_before_the_scheduler_looks_the_first_one_decides) ... ok
+test_a_lower_worker_count_is_honoured (test_secret_scan.ConcurrencyTests.test_a_lower_worker_count_is_honoured) ... ok
+test_a_requested_worker_count_never_exceeds_the_cap (test_secret_scan.ConcurrencyTests.test_a_requested_worker_count_never_exceeds_the_cap) ... ok
+test_an_exception_while_scheduling_collects_the_children_already_started (test_secret_scan.ConcurrencyTests.test_an_exception_while_scheduling_collects_the_children_already_started) ... ok
+test_exactly_four_children_run_at_once_and_never_a_fifth (test_secret_scan.ConcurrencyTests.test_exactly_four_children_run_at_once_and_never_a_fifth) ... ok
+test_more_than_one_task_is_active_at_the_same_time (test_secret_scan.ConcurrencyTests.test_more_than_one_task_is_active_at_the_same_time) ... ok
+test_sigint_stops_and_collects_every_owned_child (test_secret_scan.ConcurrencyTests.test_sigint_stops_and_collects_every_owned_child) ... ok
+test_sigterm_stops_and_collects_every_owned_child (test_secret_scan.ConcurrencyTests.test_sigterm_stops_and_collects_every_owned_child) ... ok
+test_the_cli_has_no_worker_or_command_override (test_secret_scan.ConcurrencyTests.test_the_cli_has_no_worker_or_command_override) ... usage: scan_secrets.py (takes no arguments)
+ok
+test_directories_a_walk_could_prune_are_never_eligible_in_any_case (test_secret_scan.EligibilityTests.test_directories_a_walk_could_prune_are_never_eligible_in_any_case) ... ok
+test_names_that_could_change_detector_parsing_or_context_are_not (test_secret_scan.EligibilityTests.test_names_that_could_change_detector_parsing_or_context_are_not) ... ok
+test_plain_names_are_eligible (test_secret_scan.EligibilityTests.test_plain_names_are_eligible) ... ok
+test_the_byte_and_path_budgets_decide_eligibility (test_secret_scan.EligibilityTests.test_the_byte_and_path_budgets_decide_eligibility) ... ok
+test_the_default_bounds_are_the_approved_ones (test_secret_scan.EligibilityTests.test_the_default_bounds_are_the_approved_ones) ... ok
+test_a_signal_during_enumeration_stops_git_and_removes_the_directory (test_secret_scan.EnumerationAndInitializationTests.test_a_signal_during_enumeration_stops_git_and_removes_the_directory) ... ok
+test_a_signal_during_initialization_fails_and_cleans_up (test_secret_scan.EnumerationAndInitializationTests.test_a_signal_during_initialization_fails_and_cleans_up) ... ok
+test_a_signal_while_the_go_sum_is_filtered_collects_grep_and_cleans_up (test_secret_scan.EnumerationAndInitializationTests.test_a_signal_while_the_go_sum_is_filtered_collects_grep_and_cleans_up) ... ok
+test_failures_while_initializing_or_enumerating_still_clean_up (test_secret_scan.EnumerationAndInitializationTests.test_failures_while_initializing_or_enumerating_still_clean_up) ... ok
+test_a_directory_that_is_not_a_repository_fails (test_secret_scan.EnumerationFailureTests.test_a_directory_that_is_not_a_repository_fails) ... fatal: not a git repository (or any of the parent directories): .git
+ok
+test_a_missing_git_executable_fails (test_secret_scan.EnumerationFailureTests.test_a_missing_git_executable_fails) ... ok
+test_a_truncated_or_malformed_listing_is_rejected (test_secret_scan.EnumerationFailureTests.test_a_truncated_or_malformed_listing_is_rejected) ... ok
+test_an_empty_tracked_list_fails_and_never_reports_success (test_secret_scan.EnumerationFailureTests.test_an_empty_tracked_list_fails_and_never_reports_success) ... ok
+test_a_checksum_shaped_line_in_another_file_gets_no_exception (test_secret_scan.GoSumTests.test_a_checksum_shaped_line_in_another_file_gets_no_exception) ... ok
+test_a_failing_go_sum_scan_is_reported_by_path (test_secret_scan.GoSumTests.test_a_failing_go_sum_scan_is_reported_by_path) ... ok
+test_a_grep_failure_fails_the_scan (test_secret_scan.GoSumTests.test_a_grep_failure_fails_the_scan) ... ok
+test_a_nested_go_sum_is_scanned_in_full (test_secret_scan.GoSumTests.test_a_nested_go_sum_is_scanned_in_full) ... ok
+test_a_root_go_sum_of_only_checksums_is_still_a_scanned_file (test_secret_scan.GoSumTests.test_a_root_go_sum_of_only_checksums_is_still_a_scanned_file) ... ok
+test_the_root_go_sum_is_scanned_through_stdin_without_its_checksum_entries (test_secret_scan.GoSumTests.test_the_root_go_sum_is_scanned_through_stdin_without_its_checksum_entries) ... ok
+test_a_dropped_duplicated_or_moved_member_is_still_visible (test_secret_scan.GroupObservationOrderTests.test_a_dropped_duplicated_or_moved_member_is_still_visible) ... ok
+test_reversed_and_shuffled_observations_normalize_identically (test_secret_scan.GroupObservationOrderTests.test_reversed_and_shuffled_observations_normalize_identically) ... ok
+test_a_directory_replaced_by_a_symlink_that_leaves_the_checkout_fails (test_secret_scan.InventoryTests.test_a_directory_replaced_by_a_symlink_that_leaves_the_checkout_fails) ... ok
+test_a_leading_dash_is_not_read_as_a_flag (test_secret_scan.InventoryTests.test_a_leading_dash_is_not_read_as_a_flag) ... ok
+test_a_special_file_at_a_tracked_path_fails (test_secret_scan.InventoryTests.test_a_special_file_at_a_tracked_path_fails) ... ok
+test_an_unreadable_input_fails_instead_of_being_skipped (test_secret_scan.InventoryTests.test_an_unreadable_input_fails_instead_of_being_skipped) ... ok
+test_deleted_symlink_and_submodule_entries_are_reported_not_counted (test_secret_scan.InventoryTests.test_deleted_symlink_and_submodule_entries_are_reported_not_counted) ... ok
+test_every_tracked_regular_file_is_scanned_once_and_untracked_is_not (test_secret_scan.InventoryTests.test_every_tracked_regular_file_is_scanned_once_and_untracked_is_not) ... ok
+test_the_detector_gets_the_same_flags_as_the_serial_scanner (test_secret_scan.InventoryTests.test_the_detector_gets_the_same_flags_as_the_serial_scanner) ... ok
+test_the_working_tree_bytes_not_the_index_are_what_is_scanned (test_secret_scan.InventoryTests.test_the_working_tree_bytes_not_the_index_are_what_is_scanned) ... ok
+test_a_real_batch_with_a_finding_in_every_boundary_position_reports_exactly_those_paths (test_secret_scan.RealBatchControls.test_a_real_batch_with_a_finding_in_every_boundary_position_reports_exactly_those_paths) ... ok
+test_a_real_clean_batch_is_counted_and_a_real_finding_in_a_batch_is_attributed_to_its_path (test_secret_scan.RealBatchControls.test_a_real_clean_batch_is_counted_and_a_real_finding_in_a_batch_is_attributed_to_its_path) ... ok
+test_a_snapshot_file_the_detector_cannot_read_is_never_a_silent_pass (test_secret_scan.RealBatchControls.test_a_snapshot_file_the_detector_cannot_read_is_never_a_silent_pass) ... ok
+test_findings_are_identical_to_the_per_file_route_on_the_same_tree (test_secret_scan.RealBatchControls.test_findings_are_identical_to_the_per_file_route_on_the_same_tree) ... ok
+test_a_nested_config_looking_name_is_an_ordinary_input (test_secret_scan.RealConfigContextContracts.test_a_nested_config_looking_name_is_an_ordinary_input) ... ok
+test_a_root_gitleaks_toml_is_not_applied_to_per_file_scans (test_secret_scan.RealConfigContextContracts.test_a_root_gitleaks_toml_is_not_applied_to_per_file_scans) ... ok
+test_a_root_gitleaksignore_suppresses_exactly_its_fingerprints (test_secret_scan.RealConfigContextContracts.test_a_root_gitleaksignore_suppresses_exactly_its_fingerprints) ... ok
+test_gitleaks_config_from_the_environment_governs_every_scan (test_secret_scan.RealConfigContextContracts.test_gitleaks_config_from_the_environment_governs_every_scan) ... ok
+test_gitleaks_config_toml_content_from_the_environment_governs_every_scan (test_secret_scan.RealConfigContextContracts.test_gitleaks_config_toml_content_from_the_environment_governs_every_scan) ... ok
+test_the_pinned_detector_cannot_be_made_to_print_a_forged_status_line (test_secret_scan.RealDetectorTests.test_the_pinned_detector_cannot_be_made_to_print_a_forged_status_line) ... ok
+test_the_pinned_detector_finds_a_generated_secret_and_redacts_it (test_secret_scan.RealDetectorTests.test_the_pinned_detector_finds_a_generated_secret_and_redacts_it) ... ok
+test_the_shell_entry_point_passes_a_clean_tree (test_secret_scan.RealEntryPointContracts.test_the_shell_entry_point_passes_a_clean_tree) ... ok
+test_the_shell_entry_point_reports_findings_by_original_path_and_fails (test_secret_scan.RealEntryPointContracts.test_the_shell_entry_point_reports_findings_by_original_path_and_fails) ... ok
+test_a_clean_sibling_beside_a_finding_does_not_clear_it_and_untracked_files_are_ignored (test_secret_scan.RealFindingContracts.test_a_clean_sibling_beside_a_finding_does_not_clear_it_and_untracked_files_are_ignored) ... ok
+test_a_clean_tree_of_many_files_passes_and_counts_every_input (test_secret_scan.RealFindingContracts.test_a_clean_tree_of_many_files_passes_and_counts_every_input) ... ok
+test_a_text_file_under_a_directory_that_looks_like_an_excluded_file_is_still_scanned (test_secret_scan.RealFindingContracts.test_a_text_file_under_a_directory_that_looks_like_an_excluded_file_is_still_scanned) ... ok
+test_archives_are_not_opened_under_the_inherited_defaults (test_secret_scan.RealFindingContracts.test_archives_are_not_opened_under_the_inherited_defaults) ... ok
+test_canaries_in_the_first_middle_and_last_of_many_files_are_each_reported_by_original_path (test_secret_scan.RealFindingContracts.test_canaries_in_the_first_middle_and_last_of_many_files_are_each_reported_by_original_path) ... ok
+test_directories_a_walk_prunes_but_a_per_file_scan_does_not_are_scanned (test_secret_scan.RealFindingContracts.test_directories_a_walk_prunes_but_a_per_file_scan_does_not_are_scanned) ... ok
+test_findings_never_print_the_secret_and_are_redacted (test_secret_scan.RealFindingContracts.test_findings_never_print_the_secret_and_are_redacted) ... ok
+test_gitleaks_allow_empty_and_binary_inputs_keep_their_inherited_behaviour (test_secret_scan.RealFindingContracts.test_gitleaks_allow_empty_and_binary_inputs_keep_their_inherited_behaviour) ... ok
+test_names_with_spaces_unicode_dashes_and_backslashes_are_reported_under_their_original_path (test_secret_scan.RealFindingContracts.test_names_with_spaces_unicode_dashes_and_backslashes_are_reported_under_their_original_path) ... ok
+test_paths_the_detector_allowlists_for_the_whole_path_are_not_findings (test_secret_scan.RealFindingContracts.test_paths_the_detector_allowlists_for_the_whole_path_are_not_findings) ... ok
+test_the_working_tree_bytes_not_the_index_are_what_the_real_detector_sees (test_secret_scan.RealFindingContracts.test_the_working_tree_bytes_not_the_index_are_what_the_real_detector_sees) ... ok
+test_a_nested_go_sum_is_scanned_in_full_and_the_checksum_line_is_not_exempt (test_secret_scan.RealGoSumContracts.test_a_nested_go_sum_is_scanned_in_full_and_the_checksum_line_is_not_exempt) ... ok
+test_a_root_go_sum_of_only_checksum_entries_is_clean_and_counted (test_secret_scan.RealGoSumContracts.test_a_root_go_sum_of_only_checksum_entries_is_clean_and_counted) ... ok
+test_a_secret_or_appended_line_in_the_root_go_sum_fails_by_path (test_secret_scan.RealGoSumContracts.test_a_secret_or_appended_line_in_the_root_go_sum_fails_by_path) ... ok
+test_detector_text_cannot_start_a_scanner_status_line (test_secret_scan.RelayBoundaryTests.test_detector_text_cannot_start_a_scanner_status_line) ... ok
+test_the_kept_capture_is_bounded_and_the_verdict_is_preserved (test_secret_scan.RelayBoundaryTests.test_the_kept_capture_is_bounded_and_the_verdict_is_preserved) ... ok
+test_truncation_inside_an_echoed_name_cannot_forge_a_status_line (test_secret_scan.RelayBoundaryTests.test_truncation_inside_an_echoed_name_cannot_forge_a_status_line) ... ok
+test_a_child_that_cannot_be_collected_is_reported_honestly (test_secret_scan.SpawnRegistrationTests.test_a_child_that_cannot_be_collected_is_reported_honestly) ... ok
+test_a_real_signal_right_after_the_child_is_created_cannot_lose_it (test_secret_scan.SpawnRegistrationTests.test_a_real_signal_right_after_the_child_is_created_cannot_lose_it) ... ok
+test_a_clean_file_beside_a_finding_does_not_clear_it (test_secret_scan.VerdictTests.test_a_clean_file_beside_a_finding_does_not_clear_it) ... ok
+test_a_late_failure_and_several_failures_cannot_be_overwritten (test_secret_scan.VerdictTests.test_a_late_failure_and_several_failures_cannot_be_overwritten) ... ok
+test_a_signal_killed_detector_is_an_error (test_secret_scan.VerdictTests.test_a_signal_killed_detector_is_an_error) ... ok
+test_an_executable_that_cannot_start_is_an_error_not_a_pass (test_secret_scan.VerdictTests.test_an_executable_that_cannot_start_is_an_error_not_a_pass) ... ok
+test_captured_output_is_bounded (test_secret_scan.VerdictTests.test_captured_output_is_bounded) ... ok
+test_each_childs_output_is_one_contiguous_block (test_secret_scan.VerdictTests.test_each_childs_output_is_one_contiguous_block) ... ok
+test_exit_zero_is_clean_one_is_a_finding_anything_else_is_an_error (test_secret_scan.VerdictTests.test_exit_zero_is_clean_one_is_a_finding_anything_else_is_an_error) ... ok
+test_names_cannot_forge_status_lines (test_secret_scan.VerdictTests.test_names_cannot_forge_status_lines) ... ok
+test_one_detector_that_cannot_start_fails_the_scan_beside_clean_files (test_secret_scan.VerdictTests.test_one_detector_that_cannot_start_fails_the_scan_beside_clean_files) ... ok
+
+----------------------------------------------------------------------
+Ran 181 tests in 50.188s
+
+OK
+exit=0
+===== END unittest.log =====

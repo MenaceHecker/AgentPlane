@@ -1,0 +1,47 @@
+baseline before: exit 0
+01 DETECTED  drop a member from every batch -> test_thirty_two_files_form_one_full_batch, test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files, test_a_real_clean_batch_is_counted_and_a_real_finding_in_a_batch_is_attributed_to_its_path
+02 DETECTED  change the bytes copied into the snapshot -> test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files, test_a_clean_batch_completes_every_member_and_exits_zero
+03 DETECTED  reset the sticky failure after clean diagnostics -> test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan
+04 DETECTED  do not report a batch failure that no re-scan reproduced -> test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan
+05 DETECTED  a clean batch resets earlier failures -> test_a_batch_error_is_not_cleared_by_later_clean_batches, test_a_batch_finding_no_rescan_reproduces_is_not_cleared_by_later_clean_batches
+06 DETECTED  count an errored batch as completed -> test_a_detector_error_for_a_batch_is_an_error_not_a_pass_and_members_are_not_completed
+07 DETECTED  admit a fifth detector child -> test_exactly_four_children_run_at_once_and_never_a_fifth
+08 SURVIVED  admit a fifth materialized snapshot (cap alone; the worker bound and re-scan priority also hold it) ->
+09 DETECTED  admit a fifth materialized snapshot (no cap AND re-scans queued behind new batches) -> test_failing_batches_keep_both_bounds_while_their_members_are_rescanned
+10 DETECTED  ignore a snapshot preparation failure -> test_a_source_that_changes_between_inventory_and_copy_fails_that_batch_only
+11 DETECTED  accept a clean exit that printed a warning -> test_diagnostics_printed_on_a_clean_exit_are_an_error
+12 DETECTED  do not check the snapshot after the detector ran -> test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit, test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit, test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit
+13 DETECTED  bypass the parent-directory fallback -> test_directories_a_walk_could_prune_are_never_eligible_in_any_case
+14 DETECTED  let a dotted parent directory be batched -> test_names_that_could_change_detector_parsing_or_context_are_not
+15 DETECTED  bypass the GITLEAKS_CONFIG fallback -> test_every_active_configuration_keeps_the_original_route_and_says_why_without_values, test_every_active_configuration_keeps_the_original_route_and_says_why_without_values, test_each_configuration_source_keeps_the_original_route_with_a_fixed_reason
+16 DETECTED  bypass the root config file fallback -> test_root_config_and_ignore_files_keep_the_original_route, test_root_config_and_ignore_files_keep_the_original_route, test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route
+17 DETECTED  ignore the byte budget -> test_the_byte_budget_splits_batches_and_oversized_files_keep_the_original_route
+18 DETECTED  ignore the path-byte budget -> test_the_path_budget_splits_batches
+19 DETECTED  allow one file too many in a batch -> test_thirty_three_files_leave_one_for_the_original_route
+20 DETECTED  batch a lone file -> test_one_file_is_not_a_batch, test_thirty_three_files_leave_one_for_the_original_route
+21 DETECTED  batch oversized files -> test_the_byte_and_path_budgets_decide_eligibility
+22 DETECTED  merge names that differ only by case into one snapshot -> test_names_that_differ_only_by_case_are_never_in_one_snapshot
+23 DETECTED  leave the snapshot behind -> test_a_snapshot_is_removed_as_soon_as_its_last_reader_finishes, test_the_snapshot_is_removed_after_a_scan_and_after_a_finding
+24 DETECTED  suppress a snapshot removal failure -> test_a_snapshot_removal_failure_is_reported_and_fails_the_scan
+25 DETECTED  register the snapshot only after it was prepared -> test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups, test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups, test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups
+26 DETECTED  suppress a raised report write failure -> test_a_report_write_failure_fails_the_scan
+27 DETECTED  suppress a raised report flush failure -> test_a_report_flush_failure_fails_the_scan
+28 DETECTED  treat the root and nested go.sum alike -> test_a_nested_go_sum_is_scanned_in_full, test_a_nested_go_sum_is_scanned_in_full, test_a_nested_go_sum_is_scanned_in_full_and_the_checksum_line_is_not_exempt
+29 DETECTED  let detector output forge a scanner status line -> test_detector_output_cannot_forge_a_status_line_in_a_batch, test_detector_text_cannot_start_a_scanner_status_line
+30 DETECTED  re-scan members outside their snapshot -> test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only
+31 DETECTED  do not start a batch inside its snapshot -> test_the_snapshot_is_a_private_regular_copy_at_the_same_relative_paths
+32 DETECTED  do not resolve the detector before changing directory -> test_a_relative_path_entry_cannot_select_a_program_inside_the_snapshot
+33 DETECTED  skip the input accounting check -> test_an_input_missing_from_every_task_fails_the_scan
+34 DETECTED  never attribute a batch finding to its member -> test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only
+35 DETECTED  treat a failed re-scan as complete -> test_a_failing_rescan_cannot_turn_the_batch_failure_into_success_and_is_counted_once
+36 DETECTED  release a snapshot while one of its readers is uncollected -> test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory, test_an_uncollectable_child_keeps_the_snapshot_and_fails_the_scan, test_only_the_snapshots_with_an_uncollected_reader_are_kept
+37 DETECTED  sweep the private directory while a child is uncollected -> test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory, test_a_scan_that_left_a_child_uncollected_never_reports_success, test_a_child_that_cannot_be_collected_is_reported_honestly
+38 DETECTED  no second attempt to collect a surviving child -> test_a_later_verified_collection_lets_everything_be_removed_and_is_not_reported_as_a_failure
+39 DETECTED  remove snapshots before collecting children -> test_children_are_collected_before_any_snapshot_is_removed
+baseline after: exit 0
+REDUNDANT (not a control failure): admit a fifth materialized snapshot (cap alone; the worker bound and re-scan priority also hold it) -- a group only starts when a worker is free, and re-scans (which hold snapshots) are queued ahead of new groups, so live snapshots never exceed running children; the cap is defense in depth. The compound mutant below removes both.
+mutants: 39, detected: 38, redundant survivors: 1, not detected or invalid: 0
+source hashes unchanged: True
+  b10efc47994aeaf53ed69afedb9ee430f8b1a4a490b266fcc91aac972825f32e scripts/scan_secrets.py
+  ffd64fd7322f74849705eb26549b7b02612590f8d82fce39862a31aee65b8fc9 scripts/tests/test_secret_scan.py
+  7ff2a05f9642ce56231b7e155c727969b3e77cbf9fcf6d24798740705febda98 scripts/scan-secrets.sh

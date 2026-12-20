@@ -1,0 +1,36 @@
+===== BEGIN f4-measure-tree.txt =====
+tree baseline #1 exit=0 wall=230.4s valid=True load=3.9
+tree candidate #1 exit=0 wall=9.9s valid=True load=5.4
+tree baseline #2 exit=0 wall=235.4s valid=True load=6.1
+tree candidate #2 exit=0 wall=10.7s valid=True load=5.3
+tree baseline #3 exit=0 wall=268.9s valid=True load=5.7
+tree candidate #3 exit=0 wall=31.5s valid=True load=5.5
+
+===== END f4-measure-tree.txt =====
+===== BEGIN f4-probe.txt =====
+probe100 baseline #1 exit=0 wall=31.7s valid=True load=5.3
+probe100 candidate #1 exit=0 wall=0.4s valid=True load=6.4
+probe100 baseline #2 exit=0 wall=7.8s valid=True load=6.4
+probe100 candidate #2 exit=0 wall=0.3s valid=True load=6.2
+probe100 baseline #3 exit=0 wall=7.6s valid=True load=6.2
+probe100 candidate #3 exit=0 wall=0.4s valid=True load=6.1
+probe500 baseline #1 exit=0 wall=36.3s valid=True load=6.1
+probe500 candidate #1 exit=0 wall=1.3s valid=True load=6.9
+probe500 baseline #2 exit=0 wall=35.4s valid=True load=6.9
+probe500 candidate #2 exit=0 wall=1.3s valid=True load=6.3
+probe500 baseline #3 exit=0 wall=37.3s valid=True load=6.3
+probe500 candidate #3 exit=0 wall=1.3s valid=True load=6.7
+probe1000 baseline #1 exit=0 wall=157.0s valid=True load=6.7
+probe1000 candidate #1 exit=0 wall=2.7s valid=True load=6.6
+probe1000 baseline #2 exit=0 wall=80.3s valid=True load=6.6
+probe1000 candidate #2 exit=0 wall=2.8s valid=True load=7.2
+probe1000 baseline #3 exit=0 wall=166.1s valid=True load=7.3
+probe1000 candidate #3 exit=0 wall=3.2s valid=True load=7.3
+
+===== END f4-probe.txt =====
+===== BEGIN f4-canary.txt =====
+canary baseline exit=1 wall=406.9s identities=237
+canary candidate exit=1 wall=366.6s identities=237
+equal=True nonempty=True baseline=237 candidate=237
+
+===== END f4-canary.txt =====

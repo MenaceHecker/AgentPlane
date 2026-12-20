@@ -1,0 +1,7 @@
+canary baseline exit=1 wall=246.6s identities=237
+canary candidate exit=1 wall=211.3s identities=237
+equal=True nonempty=True baseline=237 candidate=237
+accepted=True expected_inputs=3973 problems=[]
+canary-rc=0
+
+[exited with code 0]

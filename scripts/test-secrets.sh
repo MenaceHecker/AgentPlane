@@ -202,10 +202,11 @@ hist "$d"; if [ "$rc" -eq 0 ]; then ok "a repository with no go.sum history pass
 d="$(newrepo hist-not-a-repo)"; mkdir -p "$d/scripts"; cp "$repo/scripts/scan-secrets.sh" "$repo/scripts/scan_secrets.py" "$d/scripts/"; rm -rf "$d/.git"
 hist "$d"; if [ "$rc" -ne 0 ]; then ok "the history scan outside a git repository fails"; else bad "history scan outside a repository passed"; fi
 
-# --- coverage and failure contracts of the tracked-file scan (P1-T9-F1). A
+# --- coverage and failure contracts of the tracked-file scan (P1-T9-F1, P2-T1-F4). A
 # --- gitleaks shim (kept outside the scanned repository) records every path the scanner hands to `gitleaks dir` and can
-# --- be told to fail (exit 2) for paths that contain a marker. Everything else is
-# --- forwarded to the real, pinned detector.
+# --- be told to fail (exit 2) for paths that contain a marker. A batch is `gitleaks dir .` run inside a private
+# --- snapshot, so for it the shim records every file under the working directory instead of the argument, and it fails
+# --- when any of them contains the marker. Everything else is forwarded to the real, pinned detector.
 REAL_GITLEAKS="$(command -v gitleaks)"; export REAL_GITLEAKS
 mkshim() {
   mkdir -p "$work/shim-$(basename "$1")"
@@ -213,8 +214,15 @@ mkshim() {
 #!/bin/bash
 if [ "${1:-}" = dir ]; then
   last="${*: -1}"
-  [ -n "${SHIM_LOG:-}" ] && printf '%q\n' "$last" >>"$SHIM_LOG"
-  if [ -n "${SHIM_EXIT2:-}" ] && [ "${last#*"$SHIM_EXIT2"}" != "$last" ]; then echo "shim: simulated detector failure" >&2; exit 2; fi
+  seen="$last"
+  if [ "$last" = . ]; then
+    # a batch holds only plain names (never a newline), so one name per line is exact
+    seen="$(find . -type f | sed 's|^\./||' | LC_ALL=C sort)"
+    [ -n "${SHIM_LOG:-}" ] && while IFS= read -r one; do printf '%q\n' "$one" >>"$SHIM_LOG"; done <<<"$seen"
+  else
+    [ -n "${SHIM_LOG:-}" ] && printf '%q\n' "$last" >>"$SHIM_LOG"
+  fi
+  if [ -n "${SHIM_EXIT2:-}" ] && [ "${seen#*"$SHIM_EXIT2"}" != "$seen" ]; then echo "shim: simulated detector failure" >&2; exit 2; fi
 fi
 exec "$REAL_GITLEAKS" "$@"
 SHIM
@@ -227,7 +235,9 @@ scan_shim() {
   rc=$?
 }
 canary() { printf 'token = "ghp_%s"\n' "$(rand 36)"; }
-failed_count() { grep -c "SECRET SCAN FAILED" "$work/out" || true; }
+# one failure line per failing FILE; the line that names a whole batch is counted separately
+failed_count() { grep "SECRET SCAN FAILED" "$work/out" | grep -vc "SECRET SCAN FAILED: batch of " || true; }
+batch_failed_count() { grep -c "SECRET SCAN FAILED: batch of " "$work/out" || true; }
 # q NAME...: the shim's %q rendering of each name, sorted, one per line
 qsorted() { for n in "$@"; do printf '%q\n' "$n"; done | LC_ALL=C sort; }
 
@@ -267,18 +277,36 @@ d="$(newrepo ignored-tracked)"; printf '*.log\n' >"$d/.gitignore"; canary >"$d/a
 ( cd "$d" && git add .gitignore && git add -f app.log )
 expect_detect "a secret in an ignored-but-tracked file is detected" "$d" "app.log"
 
-# a detector error is a failure, not a pass; one failing scan beside clean files fails
-d="$(newrepo det-error)"; mkshim "$d"; echo clean >"$d/a.txt"; echo clean >"$d/boom.txt"; echo clean >"$d/z.txt"
+# a detector error is a failure, not a pass; one failing scan beside clean files fails.
+# A name with a space is never batched, so this keeps the original one-run-per-file route and attribution.
+d="$(newrepo det-error)"; mkshim "$d"; echo clean >"$d/a.txt"; echo clean >"$d/boom file.txt"; echo clean >"$d/z.txt"
 ( cd "$d" && git add -A >/dev/null )
 scan_shim "$d" boom
-if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: boom.txt" "$work/out" && [ "$(failed_count)" -eq 1 ]; then ok "a detector error (exit 2) on one file fails the scan beside clean files"; else bad "detector error not failing (exit $rc)"; sed 's/^/        /' "$work/out" | head -5; fi
+if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: boom file.txt" "$work/out" && [ "$(failed_count)" -eq 1 ]; then ok "a detector error (exit 2) on one file fails the scan beside clean files"; else bad "detector error not failing (exit $rc)"; sed 's/^/        /' "$work/out" | head -5; fi
 
-# several failures are all reported and a later clean file cannot overwrite them
+# the same error inside a batch fails the scan and is reported for the batch; none of its members counts as completed
+d="$(newrepo det-error-batch)"; mkshim "$d"; echo clean >"$d/a.txt"; echo clean >"$d/boom.txt"; echo clean >"$d/z.txt"
+( cd "$d" && git add -A >/dev/null )
+scan_shim "$d" boom
+if [ "$rc" -ne 0 ] && [ "$(batch_failed_count)" -eq 1 ] && grep -q "detector error, status 2" "$work/out" && grep -q "errors=1" "$work/out" && grep -q "scanned=0" "$work/out" && grep -q "incomplete=5" "$work/out"; then ok "a detector error (exit 2) inside a batch fails the scan and no member of that batch is counted as scanned"; else bad "batch detector error not failing (exit $rc)"; sed 's/^/        /' "$work/out" | head -5; fi
+
+# several failures are all reported and a later clean file cannot overwrite them (original route: names with a space)
 d="$(newrepo multi-fail)"; mkshim "$d"
-echo clean >"$d/bad1.txt"; echo clean >"$d/bad2.txt"; canary >"$d/canary.txt"; echo clean >"$d/zz-clean.txt"
+echo clean >"$d/bad 1.txt"; echo clean >"$d/bad 2.txt"; canary >"$d/canary x.txt"; echo clean >"$d/zz-clean.txt"
 ( cd "$d" && git add -A >/dev/null )
 scan_shim "$d" bad
-if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: bad1.txt" "$work/out" && grep -q "SECRET SCAN FAILED: bad2.txt" "$work/out" && grep -q "SECRET SCAN FAILED: canary.txt" "$work/out" && [ "$(failed_count)" -eq 3 ]; then ok "two detector errors and a finding are all reported; the later clean file does not overwrite them"; else bad "multiple failures not all reported (exit $rc, failures $(failed_count))"; sed 's/^/        /' "$work/out" | head -6; fi
+if [ "$rc" -ne 0 ] && grep -q "SECRET SCAN FAILED: bad 1.txt" "$work/out" && grep -q "SECRET SCAN FAILED: bad 2.txt" "$work/out" && grep -q "SECRET SCAN FAILED: canary x.txt" "$work/out" && [ "$(failed_count)" -eq 3 ]; then ok "two detector errors and a finding are all reported; the later clean file does not overwrite them"; else bad "multiple failures not all reported (exit $rc, failures $(failed_count))"; sed 's/^/        /' "$work/out" | head -6; fi
+
+# the same across batches: one batch errors, a later batch holds a finding that is attributed to its own path, and the
+# clean batch after them clears nothing
+d="$(newrepo multi-fail-batch)"; mkshim "$d"
+mkdir -p "$d/pkg"
+for i in $(seq 1 40); do echo clean >"$d/pkg/f$(printf '%02d' "$i").txt"; done
+canary >"$d/pkg/f40.txt"
+for i in $(seq 41 75); do echo clean >"$d/pkg/f$(printf '%02d' "$i").txt"; done
+( cd "$d" && git add -A >/dev/null )
+scan_shim "$d" f01
+if [ "$rc" -ne 0 ] && [ "$(batch_failed_count)" -ge 2 ] && grep -q "detector error, status 2" "$work/out" && grep -q "SECRET SCAN FAILED: pkg/f40.txt" "$work/out" && [ "$(failed_count)" -eq 1 ]; then ok "an errored batch and a batch with a finding are both reported; the finding keeps its own path; later clean batches clear neither"; else bad "multi-batch failures not all reported (exit $rc, files $(failed_count), batches $(batch_failed_count))"; sed 's/^/        /' "$work/out" | head -8; fi
 
 # the pinned version is enforced
 d="$(newrepo wrong-version)"; echo clean >"$d/a.txt"; ( cd "$d" && git add -A >/dev/null )

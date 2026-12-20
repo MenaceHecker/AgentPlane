@@ -71,12 +71,16 @@ if [ "${1:-}" = "--go-sum-history" ]; then
   exit 1
 fi
 
-# Tracked-file scan: scripts/scan_secrets.py (standard library only) runs the same
-# per-file detector invocations as before, at most four at a time, aggregates every
-# finding and error, and collects every detector process it starts. It fails when
-# git ls-files fails or is truncated, when no file was scanned, when an input cannot
-# be read, or when any detector run does not exit 0. It takes no arguments and has no
-# worker-count or command override.
+# Tracked-file scan: scripts/scan_secrets.py (standard library only) runs the detector
+# at most four processes at a time, aggregates every finding and error, and collects every
+# detector process it starts. Plain-named files are scanned in bounded private batches
+# (`gitleaks dir ... .` inside a snapshot copy at the same relative paths); every other
+# file, every go.sum, and the whole scan when GITLEAKS_CONFIG, GITLEAKS_CONFIG_TOML, a root
+# .gitleaks.toml or a root .gitleaksignore is present, keep one detector run per file. A
+# batch that exits 1 fails the scan and its members are re-scanned singly for attribution.
+# It fails when git ls-files fails or is truncated, when no file was scanned, when an input
+# cannot be read, or when any detector run does not exit 0. It takes no arguments and has no
+# worker-count, batch-size or command override.
 helper="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/scan_secrets.py"
 command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 not found; the tracked-file scan cannot run." >&2; exit 1; }
 [ -f "$helper" ] || { echo "ERROR: $helper not found; the tracked-file scan cannot run." >&2; exit 1; }
