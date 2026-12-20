@@ -754,6 +754,132 @@ class EnumerationAndInitializationTests(BoundaryBase):
         self.assert_clean_exit()
 
 
+class FlakyHelper:
+    """Stands in for a Popen whose state cannot (always, or at first) be observed. The real child is behind it."""
+
+    def __init__(self, real, fail_polls, refuse_stop):
+        self.real = real
+        self.fail_polls = fail_polls    # None: every poll raises; N: the first N polls raise
+        self.refuse_stop = refuse_stop  # terminate() and kill() do nothing
+        self.polls = 0
+
+    def poll(self):
+        self.polls += 1
+        if self.fail_polls is None or self.polls <= self.fail_polls:
+            raise OSError(5, "injected: cannot observe the process")
+        return self.real.poll()
+
+    def terminate(self):
+        if not self.refuse_stop:
+            self.real.terminate()
+
+    def kill(self):
+        if not self.refuse_stop:
+            self.real.kill()
+
+    def __getattr__(self, name):
+        return getattr(self.real, name)
+
+
+class HelperObservationTests(BoundaryBase):
+    """git and grep helpers whose state cannot be observed are still collected, or the storage is kept."""
+
+    def helper_wrapper(self):
+        script = os.path.join(self.tmp, "heldhelper.py")
+        with open(script, "w") as handle:
+            handle.write(FAKE_GIT)
+        wrapper = os.path.join(self.tmp, "heldhelper.sh")
+        with open(wrapper, "w") as handle:
+            handle.write('#!/bin/sh\nexec "%s" -B -I "%s" "%s" "$@"\n' % (sys.executable, script, os.path.join(self.tmp, "helper.pid")))
+        os.chmod(wrapper, 0o755)
+        return wrapper
+
+    def release_owned(self, real):
+        """The test owns the real child and whatever storage the scan kept: kill, wait, delete."""
+        if real.poll() is None:
+            real.kill()
+        real.wait(30)
+        import shutil
+        for name in os.listdir(self.scratch):
+            shutil.rmtree(os.path.join(self.scratch, name), ignore_errors=True)
+
+    def scan_with_flaky_helper(self, which, fail_polls, refuse_stop):
+        wrapper = self.helper_wrapper()
+        if which == "grep":
+            self.write("go.sum", b"example.com/m v1.0.0 h1:" + b"A" * 43 + b"=\n")
+        self.write("a.txt")
+        self.track()
+        reals = []
+        real_popen = subprocess.Popen
+
+        def popen(argv, *args, **kwargs):
+            proc = real_popen(argv, *args, **kwargs)
+            if argv and argv[0] == wrapper:
+                reals.append(proc)
+                self.addCleanup(self.release_owned, proc)  # registered before anything can fail
+                return FlakyHelper(proc, fail_polls, refuse_stop)
+            return proc
+        kwargs = {"git": wrapper} if which == "git" else {"grep": wrapper}
+        with mock.patch.object(ss.subprocess, "Popen", popen), \
+                mock.patch.object(ss, "TERM_SECONDS", 0.05), mock.patch.object(ss, "KILL_SECONDS", 0.05):
+            status, err = self.run_scan_capture(**kwargs)
+        self.assertEqual(len(reals), 1, "the helper was not started")
+        return status, err, reals[0]
+
+    def retained(self):
+        return [os.path.join(self.scratch, n) for n in os.listdir(self.scratch)]
+
+    def check_refused_stop_keeps_the_directory(self, which):
+        status, err, real = self.scan_with_flaky_helper(which, None, True)
+        self.assertNotEqual(status, 0, err)
+        self.assertIn(b"cannot observe", err)
+        self.assertIn(b"is kept because", err)
+        self.assertIn(b"could not be collected", err)
+        self.assertIsNone(real.poll(), "the control's helper must still be alive to prove the point")
+        kept = self.retained()
+        self.assertEqual(len(kept), 1, "the private directory must be retained while the helper is unconfirmed")
+        if which == "grep":
+            self.assertTrue(any(n.startswith("gosum-") for n in os.listdir(kept[0])), "the helper's output file was removed")
+        self.assertIsNone(self.bystander.poll())
+        self.assertEqual(self.handlers, self.current_handlers())
+
+    def check_observation_error_is_not_evidence_of_exit(self, which):
+        status, err, real = self.scan_with_flaky_helper(which, None, False)
+        real.wait(30)  # it really was stopped, but this scan could never observe that
+        self.assertNotEqual(status, 0, err)
+        self.assertIn(b"is kept because", err)
+        self.assertEqual(len(self.retained()), 1)
+
+    def check_later_verified_collection_removes_everything(self, which):
+        status, err, real = self.scan_with_flaky_helper(which, 4, False)
+        self.assertNotEqual(status, 0, "an unobservable helper is still a failed scan")
+        self.assertIn(b"cannot observe", err)
+        self.assertNotIn(b"is kept", err)
+        self.assertNotIn(b"could not be collected", err)
+        self.assertIsNotNone(real.poll(), "the helper was not collected")
+        self.assertEqual(self.retained(), [], "once collection is verified everything is removed")
+        self.assertIsNone(self.bystander.poll())
+        self.assertEqual(self.handlers, self.current_handlers())
+
+    def test_git_with_unobservable_state_and_refused_stop_keeps_the_directory(self):
+        self.check_refused_stop_keeps_the_directory("git")
+
+    def test_grep_with_unobservable_state_and_refused_stop_keeps_the_directory(self):
+        self.check_refused_stop_keeps_the_directory("grep")
+
+    def test_git_observation_error_is_not_evidence_of_exit(self):
+        self.check_observation_error_is_not_evidence_of_exit("git")
+
+    def test_grep_observation_error_is_not_evidence_of_exit(self):
+        self.check_observation_error_is_not_evidence_of_exit("grep")
+
+    def test_git_later_verified_collection_removes_everything(self):
+        self.check_later_verified_collection_removes_everything("git")
+
+    def test_grep_later_verified_collection_removes_everything(self):
+        self.check_later_verified_collection_removes_everything("grep")
+
+
 class CollectionBoundaryTests(BoundaryBase):
     def start_and_interrupt(self, first, later=(), settle=0.0):
         """Run a held scan; once four children are active, send `first` then the `later` signals."""
@@ -869,6 +995,7 @@ class CollectionBoundaryTests(BoundaryBase):
         self.assertNotEqual(status, 0)
         self.assertIn(b"could not be collected", err.getvalue())
         self.assertIn(b"is kept because", err.getvalue())
+        self.assertIsNone(self.bystander.poll(), "an unrelated process was signalled")
         self.assertEqual(self.handlers, self.current_handlers(), "signal handlers were not restored")
         kept = os.listdir(self.scratch)
         self.assertEqual(len(kept), 1, "the private directory is kept while a child is uncollected")
@@ -2426,18 +2553,31 @@ class BatchSignalTests(BatchOwnershipBase):
         """Hold four real batch children, send SIGTERM, and let `collect` stand in for collect_procs."""
         self.hold_repo(8)
         real = ss.collect_procs
+        real_spawn = ss.spawn
         procs_seen = []
+
+        def spawn_owned(*args, **kwargs):
+            proc, handle = real_spawn(*args, **kwargs)
+            self.addCleanup(self.kill_and_wait, proc)  # owned from the moment it exists, whatever fails later
+            return proc, handle
 
         def fire():
             self.wait_for(lambda: self.active_count() >= 4)
             os.kill(os.getpid(), signal.SIGTERM)
         watcher = threading.Thread(target=fire)
         watcher.start()
-        with mock.patch.object(ss, "collect_procs", lambda procs: collect(real, procs, procs_seen)), \
+        with mock.patch.object(ss, "spawn", spawn_owned), \
+                mock.patch.object(ss, "collect_procs", lambda procs: collect(real, procs, procs_seen)), \
                 mock.patch.object(ss, "TERM_SECONDS", 0.05), mock.patch.object(ss, "KILL_SECONDS", 0.05):
             status, err = self.run_scan_capture()
         watcher.join(30)
         return status, err, procs_seen
+
+    @staticmethod
+    def kill_and_wait(proc):
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(30)
 
     def test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory(self):
         procs = []
