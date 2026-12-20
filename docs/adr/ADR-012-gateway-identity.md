@@ -1,6 +1,6 @@
 # ADR-012: TokenReview identity before application admission
 
-Status: Proposed — owner acceptance is not yet recorded
+Status: Accepted (decisions 1–12, P2-T2 only) — 2026-12-20
 Requirements: FR-GW-2/3; preserves FR-GW-1/10 and FR-AUD-4; NFR-7/8/9
 Plan: [P2-T2](../../agents/plans/P2-T2.md)
 
@@ -56,5 +56,5 @@ P2-T2 requires positive mapping and all denial/error classes on both operations,
 
 ## Owner acceptance
 
-- **Pending.** No approval of these decisions is recorded during planning.
-- Required evidence: an owner execution handoff explicitly approving `agents/plans/P2-T2.md` and **ADR-012 decisions 1–12**. After that actual instruction, the executor may record its text/date here and update this ADR's status/index row; do not infer acceptance merely from this proposal or from ADR-011.
+- **Accepted 2026-12-20 for P2-T2 only.** The owner's execution handoff (Mode: EXECUTE + TEST, Task: P2-T2) stated: "I approve agents/plans/P2-T2.md and ADR-012 decisions 1–12." Recorded by the executor from that instruction; the owner remains responsible for merge.
+- Scope of the acceptance is decision 12: it does not accept the remaining ADR-004/005/006 proposals, pick counter/audit storage, waive audit failure, enable a fail-open mode or declare Phase 2 complete.
