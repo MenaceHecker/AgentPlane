@@ -212,12 +212,19 @@ def run_owned(argv, guard, stdout, what):
     except OSError as exc:
         raise ScanError("cannot run %s: %s" % (what, exc.strerror or exc))
     try:
-        while proc.poll() is None:
+        while True:
+            try:
+                status = proc.poll()
+            except Exception as exc:
+                # Not being able to observe the child is not evidence that it exited.
+                raise ScanError("cannot observe %s: %s" % (what, exc))
+            if status is not None:
+                return status
             guard.check()
             time.sleep(POLL_SECONDS)
-        return proc.returncode
     finally:
-        if proc.poll() is None:
+        # Collection is always attempted; a child whose exit cannot be confirmed stays counted as uncollected.
+        if _poll(proc) is None:
             guard.uncollected += collect_procs([proc])
 
 
