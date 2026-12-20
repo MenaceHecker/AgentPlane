@@ -1,0 +1,1236 @@
+===== BEGIN 01.log =====
+FFF
+======================================================================
+FAIL: test_thirty_two_files_form_one_full_batch (test_secret_scan.BatchBoundaryTests.test_thirty_two_files_form_one_full_batch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-re41rzka/scripts/tests/test_secret_scan.py", line 1634, in test_thirty_two_files_form_one_full_batch
+    self.check(32, 1, 0)
+    ~~~~~~~~~~^^^^^^^^^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-re41rzka/scripts/tests/test_secret_scan.py", line 1615, in check
+    self.assertEqual(status, 0, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : ERROR: input accounting mismatch: 32 inputs, 31 completed, 0 incomplete.
+secrets: detail listed=32 scanned=31 findings=0 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.015 scan_seconds=0.034 inputs=32 batched=31 perfile=1 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 31 tracked files, exit 1
+
+
+======================================================================
+FAIL: test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files (test_secret_scan.BatchSnapshotTests.test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-re41rzka/scripts/tests/test_secret_scan.py", line 1705, in test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files
+    self.assertEqual(status, 0, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : ERROR: input accounting mismatch: 7 inputs, 6 completed, 0 incomplete.
+secrets: detail listed=7 scanned=6 findings=0 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.014 scan_seconds=0.027 inputs=7 batched=6 perfile=1 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 6 tracked files, exit 1
+
+
+======================================================================
+FAIL: test_a_real_clean_batch_is_counted_and_a_real_finding_in_a_batch_is_attributed_to_its_path (test_secret_scan.RealBatchControls.test_a_real_clean_batch_is_counted_and_a_real_finding_in_a_batch_is_attributed_to_its_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-re41rzka/scripts/tests/test_secret_scan.py", line 2620, in test_a_real_clean_batch_is_counted_and_a_real_finding_in_a_batch_is_attributed_to_its_path
+    self.assertEqual((f["groups"], f["batched"], f["perfile"], f["scanned"], f["findings"], f["errors"]), ("2", "40", "0", "40", "3", "0"), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('2', '38', '2', '38', '2', '1') != ('2', '40', '0', '40', '3', '0')
+
+First differing element 1:
+'38'
+'40'
+
+- ('2', '38', '2', '38', '2', '1')
++ ('2', '40', '0', '40', '3', '0') : Finding:     token = "[1;3;mREDACTED[0m"  # hit
+Secret:      [1;3;mREDACTED[0m
+RuleID:      github-pat
+Entropy:     4.871928
+File:        pkg1/file17.txt
+Line:        1
+Fingerprint: pkg1/file17.txt:github-pat:1
+
+[90m10:45PM[0m [33mWRN[0m [1mleaks found: 1[0m
+SECRET SCAN FAILED: batch of 31 files (first: pkg0/file04.txt) reported a finding; each member is re-scanned below
+Finding:     token = "[1;3;mREDACTED[0m"  # hit
+Secret:      [1;3;mREDACTED[0m
+RuleID:      github-pat
+Entropy:     4.871928
+File:        pkg3/file39.txt
+Line:        1
+Fingerprint: pkg3/file39.txt:github-pat:1
+
+[90m10:45PM[0m [33mWRN[0m [1mleaks found: 1[0m
+SECRET SCAN FAILED: batch of 7 files (first: pkg3/file15.txt) reported a finding; each member is re-scanned below
+Finding:     token = "[1;3;mREDACTED[0m"  # hit
+Secret:      [1;3;mREDACTED[0m
+RuleID:      github-pat
+Entropy:     4.871928
+File:        pkg3/file39.txt
+Line:        1
+Fingerprint: pkg3/file39.txt:github-pat:1
+
+[90m10:45PM[0m [33mWRN[0m [1mleaks found: 1[0m
+SECRET SCAN FAILED: pkg3/file39.txt
+Finding:     token = "[1;3;mREDACTED[0m"  # hit
+Secret:      [1;3;mREDACTED[0m
+RuleID:      github-pat
+Entropy:     4.871928
+File:        pkg1/file17.txt
+Line:        1
+Fingerprint: pkg1/file17.txt:github-pat:1
+
+[90m10:45PM[0m [33mWRN[0m [1mleaks found: 1[0m
+SECRET SCAN FAILED: pkg1/file17.txt
+ERROR: input accounting mismatch: 40 inputs, 38 completed, 0 incomplete.
+secrets: detail listed=40 scanned=38 findings=2 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.017 scan_seconds=2.772 inputs=40 batched=38 perfile=2 groups=2 invocations=40 incomplete=0 peak_snapshots=2
+secrets: scanned 38 tracked files, exit 1
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 3.143s
+
+FAILED (failures=3)
+===== END 01.log =====
+===== BEGIN 02.log =====
+FF
+======================================================================
+FAIL: test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files (test_secret_scan.BatchSnapshotTests.test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-24u0ugj2/scripts/tests/test_secret_scan.py", line 1705, in test_exact_membership_working_tree_bytes_and_tracked_but_ignored_files
+    self.assertEqual(status, 0, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : SECRET SCAN FAILED: batch of 7 files (first: .gitignore) is not trustworthy: .gitignore no longer matches the bytes copied; ignored.txt no longer matches the bytes copied; src/f002.txt no longer matches the bytes copied
+secrets: detail listed=7 scanned=0 findings=0 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.015 scan_seconds=0.030 inputs=7 batched=7 perfile=0 groups=1 invocations=1 incomplete=7 peak_snapshots=1
+ERROR: no tracked files were scanned; refusing to report success.
+
+
+======================================================================
+FAIL: test_a_clean_batch_completes_every_member_and_exits_zero (test_secret_scan.BatchVerdictTests.test_a_clean_batch_completes_every_member_and_exits_zero)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-24u0ugj2/scripts/tests/test_secret_scan.py", line 1820, in test_a_clean_batch_completes_every_member_and_exits_zero
+    self.assertEqual(status, 0, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : SECRET SCAN FAILED: batch of 10 files (first: src/f000.txt) is not trustworthy: src/f002.txt no longer matches the bytes copied; src/f003.txt no longer matches the bytes copied; src/f001.txt no longer matches the bytes copied
+secrets: detail listed=10 scanned=0 findings=0 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.015 scan_seconds=0.029 inputs=10 batched=10 perfile=0 groups=1 invocations=1 incomplete=10 peak_snapshots=1
+ERROR: no tracked files were scanned; refusing to report success.
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.251s
+
+FAILED (failures=2)
+===== END 02.log =====
+===== BEGIN 03.log =====
+F
+======================================================================
+FAIL: test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan (test_secret_scan.BatchVerdictTests.test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-x8jjlj2l/scripts/tests/test_secret_scan.py", line 1846, in test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : SECRET SCAN FAILED: batch of 6 files (first: src/f000.txt) reported a finding; each member is re-scanned below
+SECRET SCAN FAILED: batch of 6 files (first: src/f000.txt) reported a finding that no per-file re-scan reproduced; the batch failure stands
+secrets: detail listed=6 scanned=6 findings=1 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.015 scan_seconds=0.080 inputs=6 batched=6 perfile=0 groups=1 invocations=7 incomplete=0 peak_snapshots=1
+secrets: scanned 6 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.159s
+
+FAILED (failures=1)
+===== END 03.log =====
+===== BEGIN 04.log =====
+F
+======================================================================
+FAIL: test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan (test_secret_scan.BatchVerdictTests.test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-g261paaa/scripts/tests/test_secret_scan.py", line 1847, in test_a_batch_finding_that_no_rescan_reproduces_still_fails_the_scan
+    self.assertIn("no per-file re-scan reproduced", out)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'no per-file re-scan reproduced' not found in 'SECRET SCAN FAILED: batch of 6 files (first: src/f000.txt) reported a finding; each member is re-scanned below\nsecrets: detail listed=6 scanned=6 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.014 scan_seconds=0.078 inputs=6 batched=6 perfile=0 groups=1 invocations=7 incomplete=0 peak_snapshots=1\nsecrets: scanned 6 tracked files, exit 1\n'
+
+----------------------------------------------------------------------
+Ran 1 test in 0.155s
+
+FAILED (failures=1)
+===== END 04.log =====
+===== BEGIN 05.log =====
+FF
+======================================================================
+FAIL: test_a_batch_error_is_not_cleared_by_later_clean_batches (test_secret_scan.BatchVerdictTests.test_a_batch_error_is_not_cleared_by_later_clean_batches)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-cvz2rv3o/scripts/tests/test_secret_scan.py", line 1921, in test_a_batch_error_is_not_cleared_by_later_clean_batches
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : SECRET SCAN FAILED: batch of 32 files (first: src/f000.txt) (detector error, status 2)
+secrets: detail listed=70 scanned=38 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=3 enumerate_seconds=0.015 scan_seconds=0.039 inputs=70 batched=70 perfile=0 groups=3 invocations=3 incomplete=32 peak_snapshots=3
+secrets: scanned 38 tracked files, exit 0
+
+
+======================================================================
+FAIL: test_a_batch_finding_no_rescan_reproduces_is_not_cleared_by_later_clean_batches (test_secret_scan.BatchVerdictTests.test_a_batch_finding_no_rescan_reproduces_is_not_cleared_by_later_clean_batches)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-cvz2rv3o/scripts/tests/test_secret_scan.py", line 1912, in test_a_batch_finding_no_rescan_reproduces_is_not_cleared_by_later_clean_batches
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : SECRET SCAN FAILED: batch of 32 files (first: src/f000.txt) reported a finding; each member is re-scanned below
+SECRET SCAN FAILED: batch of 32 files (first: src/f000.txt) reported a finding that no per-file re-scan reproduced; the batch failure stands
+secrets: detail listed=70 scanned=70 findings=1 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.015 scan_seconds=0.254 inputs=70 batched=70 perfile=0 groups=3 invocations=35 incomplete=0 peak_snapshots=3
+secrets: scanned 70 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.473s
+
+FAILED (failures=2)
+===== END 05.log =====
+===== BEGIN 06.log =====
+.F
+======================================================================
+FAIL: test_a_detector_error_for_a_batch_is_an_error_not_a_pass_and_members_are_not_completed (test_secret_scan.BatchVerdictTests.test_a_detector_error_for_a_batch_is_an_error_not_a_pass_and_members_are_not_completed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-qrzq4r7b/scripts/tests/test_secret_scan.py", line 1885, in test_a_detector_error_for_a_batch_is_an_error_not_a_pass_and_members_are_not_completed
+    self.assertEqual((f["errors"], f["scanned"], f["incomplete"]), ("1", "0", "8"), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('1', '8', '0') != ('1', '0', '8')
+
+First differing element 1:
+'8'
+'0'
+
+- ('1', '8', '0')
++ ('1', '0', '8') : SECRET SCAN FAILED: batch of 8 files (first: src/f000.txt) (detector error, status 2)
+secrets: detail listed=8 scanned=8 findings=0 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.015 scan_seconds=0.026 inputs=8 batched=8 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 8 tracked files, exit 1
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.379s
+
+FAILED (failures=1)
+===== END 06.log =====
+===== BEGIN 07.log =====
+.F
+======================================================================
+FAIL: test_exactly_four_children_run_at_once_and_never_a_fifth (test_secret_scan.ConcurrencyTests.test_exactly_four_children_run_at_once_and_never_a_fifth)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-l9nx395_/scripts/tests/test_secret_scan.py", line 1007, in test_exactly_four_children_run_at_once_and_never_a_fifth
+    self.assertEqual(self.active_count(), 4, "a fifth child started while four were held")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 5 != 4 : a fifth child started while four were held
+
+----------------------------------------------------------------------
+Ran 2 tests in 1.014s
+
+FAILED (failures=1)
+===== END 07.log =====
+===== BEGIN 08.log =====
+..
+----------------------------------------------------------------------
+Ran 2 tests in 1.131s
+
+OK
+===== END 08.log =====
+===== BEGIN 09.log =====
+.F
+======================================================================
+FAIL: test_failing_batches_keep_both_bounds_while_their_members_are_rescanned (test_secret_scan.BatchBoundsTests.test_failing_batches_keep_both_bounds_while_their_members_are_rescanned)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-q6r6yjoc/scripts/tests/test_secret_scan.py", line 2178, in test_failing_batches_keep_both_bounds_while_their_members_are_rescanned
+    self.assertEqual(max(c["snapshots_live"] for c in calls if c.get("snapshots_live")), 4)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 8 != 4
+
+----------------------------------------------------------------------
+Ran 2 tests in 1.214s
+
+FAILED (failures=1)
+===== END 09.log =====
+===== BEGIN 10.log =====
+..F
+======================================================================
+FAIL: test_a_source_that_changes_between_inventory_and_copy_fails_that_batch_only (test_secret_scan.BatchIntegrityTests.test_a_source_that_changes_between_inventory_and_copy_fails_that_batch_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-s_bek1eb/scripts/tests/test_secret_scan.py", line 2043, in test_a_source_that_changes_between_inventory_and_copy_fails_that_batch_only
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : SECRET SCAN FAILED: batch of 32 files (first: src/f032.txt) could not be prepared: src/f039.txt changed after it was inventoried
+secrets: detail listed=66 scanned=34 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=2 enumerate_seconds=0.015 scan_seconds=0.037 inputs=66 batched=66 perfile=0 groups=3 invocations=2 incomplete=32 peak_snapshots=2
+secrets: scanned 34 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.280s
+
+FAILED (failures=1)
+===== END 10.log =====
+===== BEGIN 11.log =====
+F
+======================================================================
+FAIL: test_diagnostics_printed_on_a_clean_exit_are_an_error (test_secret_scan.BatchVerdictTests.test_diagnostics_printed_on_a_clean_exit_are_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-_sqetdf_/scripts/tests/test_secret_scan.py", line 1936, in test_diagnostics_printed_on_a_clean_exit_are_an_error
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : WRN skipping file: warning for src/f002.txt
+secrets: detail listed=5 scanned=5 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.014 scan_seconds=0.027 inputs=5 batched=5 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 5 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.113s
+
+FAILED (failures=1)
+===== END 11.log =====
+===== BEGIN 12.log =====
+FFFF.
+======================================================================
+FAIL: test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit (test_secret_scan.BatchIntegrityTests.test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit) (how='delete')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-afr6qrue/scripts/tests/test_secret_scan.py", line 2011, in test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : secrets: detail listed=4 scanned=4 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.014 scan_seconds=0.025 inputs=4 batched=4 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 4 tracked files, exit 0
+
+
+======================================================================
+FAIL: test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit (test_secret_scan.BatchIntegrityTests.test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit) (how='append')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-afr6qrue/scripts/tests/test_secret_scan.py", line 2011, in test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : secrets: detail listed=4 scanned=4 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.012 scan_seconds=0.025 inputs=4 batched=4 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 4 tracked files, exit 0
+
+
+======================================================================
+FAIL: test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit (test_secret_scan.BatchIntegrityTests.test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit) (how='extra')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-afr6qrue/scripts/tests/test_secret_scan.py", line 2011, in test_a_snapshot_changed_while_the_detector_ran_is_not_trusted_even_on_a_clean_exit
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : secrets: detail listed=4 scanned=4 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.014 scan_seconds=0.027 inputs=4 batched=4 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 4 tracked files, exit 0
+
+
+======================================================================
+FAIL: test_a_tampered_snapshot_beside_a_finding_keeps_the_failure_and_adds_an_error (test_secret_scan.BatchIntegrityTests.test_a_tampered_snapshot_beside_a_finding_keeps_the_failure_and_adds_an_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-afr6qrue/scripts/tests/test_secret_scan.py", line 2024, in test_a_tampered_snapshot_beside_a_finding_keeps_the_failure_and_adds_an_error
+    self.assertIn("is not trustworthy", out)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'is not trustworthy' not found in 'SECRET SCAN FAILED: batch of 4 files (first: src/f000.txt) reported a finding; each member is re-scanned below\nSECRET SCAN FAILED: src/f002.txt\nSECRET SCAN FAILED: the snapshot of batch of 4 files (first: src/f000.txt) changed during the re-scan (src/f001.txt no longer matches the bytes copied)\nsecrets: detail listed=4 scanned=4 findings=1 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.015 scan_seconds=0.055 inputs=4 batched=4 perfile=0 groups=1 invocations=5 incomplete=0 peak_snapshots=1\nsecrets: scanned 4 tracked files, exit 1\n'
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.669s
+
+FAILED (failures=4)
+===== END 12.log =====
+===== BEGIN 13.log =====
+F..
+======================================================================
+FAIL: test_directories_a_walk_could_prune_are_never_eligible_in_any_case (test_secret_scan.EligibilityTests.test_directories_a_walk_could_prune_are_never_eligible_in_any_case)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-lv7jlolw/scripts/tests/test_secret_scan.py", line 1535, in test_directories_a_walk_could_prune_are_never_eligible_in_any_case
+    self.assertFalse(ss.batch_eligible(spelled + "/c.txt", 10), spelled)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false : bower_components
+
+----------------------------------------------------------------------
+Ran 3 tests in 2.488s
+
+FAILED (failures=1)
+===== END 13.log =====
+===== BEGIN 14.log =====
+F.
+======================================================================
+FAIL: test_names_that_could_change_detector_parsing_or_context_are_not (test_secret_scan.EligibilityTests.test_names_that_could_change_detector_parsing_or_context_are_not)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-gcryn_ts/scripts/tests/test_secret_scan.py", line 1530, in test_names_that_could_change_detector_parsing_or_context_are_not
+    self.assertFalse(ss.batch_eligible(path, 10), repr(path))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false : 'a.b/c.txt'
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.903s
+
+FAILED (failures=1)
+===== END 14.log =====
+===== BEGIN 15.log =====
+FFF..
+======================================================================
+FAIL: test_every_active_configuration_keeps_the_original_route_and_says_why_without_values (test_secret_scan.BatchConfigFallbackTests.test_every_active_configuration_keeps_the_original_route_and_says_why_without_values) (env=['GITLEAKS_CONFIG'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-dtaljkoo/scripts/tests/test_secret_scan.py", line 1779, in test_every_active_configuration_keeps_the_original_route_and_says_why_without_values
+    self.assertEqual(self.group_calls(), [], "no batch may run when detector configuration is active")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [{'mode': 'dir', 'target': '.', 'pid': 167[1164 chars]: 1}] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+{'mode': 'dir', 'target': '.', 'pid': 16762, 'active_at_start': 0, 'cwd': '/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/t9f1-test-d2n4p22p/scratch/secret-scan.me28_vy_/batch-1', 'stdin_b64': '', 'args': ['dir', '--redact', '-v', '--no-banner', '--log-level', 'warn', '--exit-code', '1', '.'], 'members': ['src/f000.txt', 'src/f001.txt', 'src/f002.txt', 'src/f003.txt', 'src/f004.txt', 'src/f005.txt'], 'hashes': {'src/f000.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f001.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f002.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f003.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f004.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f005.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d'}, 'stats': {'src/f000.txt': [33024, 1, 99435838], 'src/f001.txt': [33024, 1, 99435839], 'src/f002.txt': [33024, 1, 99435840], 'src/f003.txt': [33024, 1, 99435841], 'src/f004.txt': [33024, 1, 99435842], 'src/f005.txt': [33024, 1, 99435843]}, 'root_mode': 16832, 'snapshots_live': 1}
+
+Diff is 1592 characters long. Set self.maxDiff to None to see it. : no batch may run when detector configuration is active
+
+======================================================================
+FAIL: test_every_active_configuration_keeps_the_original_route_and_says_why_without_values (test_secret_scan.BatchConfigFallbackTests.test_every_active_configuration_keeps_the_original_route_and_says_why_without_values) (env=['GITLEAKS_CONFIG_TOML'])
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-dtaljkoo/scripts/tests/test_secret_scan.py", line 1779, in test_every_active_configuration_keeps_the_original_route_and_says_why_without_values
+    self.assertEqual(self.group_calls(), [], "no batch may run when detector configuration is active")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [{'mode': 'dir', 'target': '.', 'pid': 167[2375 chars]: 1}] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+{'mode': 'dir', 'target': '.', 'pid': 16762, 'active_at_start': 0, 'cwd': '/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/t9f1-test-d2n4p22p/scratch/secret-scan.me28_vy_/batch-1', 'stdin_b64': '', 'args': ['dir', '--redact', '-v', '--no-banner', '--log-level', 'warn', '--exit-code', '1', '.'], 'members': ['src/f000.txt', 'src/f001.txt', 'src/f002.txt', 'src/f003.txt', 'src/f004.txt', 'src/f005.txt'], 'hashes': {'src/f000.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f001.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f002.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f003.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f004.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f005.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d'}, 'stats': {'src/f000.txt': [33024, 1, 99435838], 'src/f001.txt': [33024, 1, 99435839], 'src/f002.txt': [33024, 1, 99435840], 'src/f003.txt': [33024, 1, 99435841], 'src/f004.txt': [33024, 1, 99435842], 'src/f005.txt': [33024, 1, 99435843]}, 'root_mode': 16832, 'snapshots_live': 1}
+
+Diff is 3179 characters long. Set self.maxDiff to None to see it. : no batch may run when detector configuration is active
+
+======================================================================
+FAIL: test_each_configuration_source_keeps_the_original_route_with_a_fixed_reason (test_secret_scan.BatchContextTests.test_each_configuration_source_keeps_the_original_route_with_a_fixed_reason)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-dtaljkoo/scripts/tests/test_secret_scan.py", line 1565, in test_each_configuration_source_keeps_the_original_route_with_a_fixed_reason
+    self.assertIsNone(exe)
+    ~~~~~~~~~~~~~~~~~^^^^^
+AssertionError: '/opt/homebrew/opt/python@3.14/bin/python3.14' is not None
+
+----------------------------------------------------------------------
+Ran 4 tests in 1.010s
+
+FAILED (failures=3)
+===== END 15.log =====
+===== BEGIN 16.log =====
+FFFFFF.
+======================================================================
+FAIL: test_root_config_and_ignore_files_keep_the_original_route (test_secret_scan.BatchConfigFallbackTests.test_root_config_and_ignore_files_keep_the_original_route) (name='.gitleaks.toml')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6u8xvqua/scripts/tests/test_secret_scan.py", line 1794, in test_root_config_and_ignore_files_keep_the_original_route
+    self.assertEqual(self.group_calls(), [])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [{'mode': 'dir', 'target': '.', 'pid': 167[1308 chars]: 1}] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+{'mode': 'dir', 'target': '.', 'pid': 16797, 'active_at_start': 0, 'cwd': '/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/t9f1-test-0t2mi6d7/scratch/secret-scan.w_fwklbn/batch-1', 'stdin_b64': '', 'args': ['dir', '--redact', '-v', '--no-banner', '--log-level', 'warn', '--exit-code', '1', '.'], 'members': ['.gitleaks.toml', 'src/f000.txt', 'src/f001.txt', 'src/f002.txt', 'src/f003.txt', 'src/f004.txt', 'src/f005.txt'], 'hashes': {'.gitleaks.toml': '73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac', 'src/f000.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f001.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f002.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f003.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f004.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f005.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d'}, 'stats': {'.gitleaks.toml': [33024, 1, 99436095], 'src/f000.txt': [33024, 1, 99436097], 'src/f001.txt': [33024, 1, 99436098], 'src/f002.txt': [33024, 1, 99436099], 'src/f003.txt': [33024, 1, 99436100], 'src/f004.txt': [33024, 1, 99436101], 'src/f005.txt': [33024, 1, 99436102]}, 'root_mode': 16832, 'snapshots_live': 1}
+
+Diff is 1781 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_root_config_and_ignore_files_keep_the_original_route (test_secret_scan.BatchConfigFallbackTests.test_root_config_and_ignore_files_keep_the_original_route) (name='.gitleaksignore')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6u8xvqua/scripts/tests/test_secret_scan.py", line 1794, in test_root_config_and_ignore_files_keep_the_original_route
+    self.assertEqual(self.group_calls(), [])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [{'mode': 'dir', 'target': '.', 'pid': 167[2810 chars]: 1}] != []
+
+First list contains 2 additional elements.
+First extra element 0:
+{'mode': 'dir', 'target': '.', 'pid': 16797, 'active_at_start': 0, 'cwd': '/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/t9f1-test-0t2mi6d7/scratch/secret-scan.w_fwklbn/batch-1', 'stdin_b64': '', 'args': ['dir', '--redact', '-v', '--no-banner', '--log-level', 'warn', '--exit-code', '1', '.'], 'members': ['.gitleaks.toml', 'src/f000.txt', 'src/f001.txt', 'src/f002.txt', 'src/f003.txt', 'src/f004.txt', 'src/f005.txt'], 'hashes': {'.gitleaks.toml': '73cb3858a687a8494ca3323053016282f3dad39d42cf62ca4e79dda2aac7d9ac', 'src/f000.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f001.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f002.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f003.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f004.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d', 'src/f005.txt': '2e22da2ab13713309ac75219e525b8e06ed02f3f1963b8feef203fa25827f93d'}, 'stats': {'.gitleaks.toml': [33024, 1, 99436095], 'src/f000.txt': [33024, 1, 99436097], 'src/f001.txt': [33024, 1, 99436098], 'src/f002.txt': [33024, 1, 99436099], 'src/f003.txt': [33024, 1, 99436100], 'src/f004.txt': [33024, 1, 99436101], 'src/f005.txt': [33024, 1, 99436102]}, 'root_mode': 16832, 'snapshots_live': 1}
+
+Diff is 3749 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route (test_secret_scan.BatchContextTests.test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route) (name='.gitleaks.toml', state='tracked but deleted')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6u8xvqua/scripts/tests/test_secret_scan.py", line 1576, in test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route
+    self.assertIsNotNone(self.context(paths=("a.txt", name))[1])
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpectedly None
+
+======================================================================
+FAIL: test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route (test_secret_scan.BatchContextTests.test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route) (name='.gitleaks.toml', state='untracked on disk')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6u8xvqua/scripts/tests/test_secret_scan.py", line 1579, in test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route
+    self.assertIsNotNone(self.context()[1])
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpectedly None
+
+======================================================================
+FAIL: test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route (test_secret_scan.BatchContextTests.test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route) (name='.gitleaksignore', state='tracked but deleted')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6u8xvqua/scripts/tests/test_secret_scan.py", line 1576, in test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route
+    self.assertIsNotNone(self.context(paths=("a.txt", name))[1])
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpectedly None
+
+======================================================================
+FAIL: test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route (test_secret_scan.BatchContextTests.test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route) (name='.gitleaksignore', state='untracked on disk')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6u8xvqua/scripts/tests/test_secret_scan.py", line 1579, in test_a_root_config_or_ignore_file_tracked_untracked_or_deleted_keeps_the_original_route
+    self.assertIsNotNone(self.context()[1])
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: unexpectedly None
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.773s
+
+FAILED (failures=6)
+===== END 16.log =====
+===== BEGIN 17.log =====
+F
+======================================================================
+FAIL: test_the_byte_budget_splits_batches_and_oversized_files_keep_the_original_route (test_secret_scan.BatchBoundaryTests.test_the_byte_budget_splits_batches_and_oversized_files_keep_the_original_route)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-5y5qw728/scripts/tests/test_secret_scan.py", line 1653, in test_the_byte_budget_splits_batches_and_oversized_files_keep_the_original_route
+    self.assertEqual((fields["groups"], fields["batched"], fields["perfile"]), ("2", "4", "1"), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('1', '4', '1') != ('2', '4', '1')
+
+First differing element 0:
+'1'
+'2'
+
+- ('1', '4', '1')
+?   ^
+
++ ('2', '4', '1')
+?   ^
+ : secrets: detail listed=5 scanned=5 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=2 enumerate_seconds=0.015 scan_seconds=0.028 inputs=5 batched=4 perfile=1 groups=1 invocations=2 incomplete=0 peak_snapshots=1
+secrets: scanned 5 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.113s
+
+FAILED (failures=1)
+===== END 17.log =====
+===== BEGIN 18.log =====
+F
+======================================================================
+FAIL: test_the_path_budget_splits_batches (test_secret_scan.BatchBoundaryTests.test_the_path_budget_splits_batches)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-cmxc7isc/scripts/tests/test_secret_scan.py", line 1665, in test_the_path_budget_splits_batches
+    self.assertEqual([len(c["members"]) for c in self.group_calls()], [2, 2, 2])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [6] != [2, 2, 2]
+
+First differing element 0:
+6
+2
+
+Second list contains 2 additional elements.
+First extra element 1:
+2
+
+- [6]
++ [2, 2, 2]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.107s
+
+FAILED (failures=1)
+===== END 18.log =====
+===== BEGIN 19.log =====
+.F.
+======================================================================
+FAIL: test_thirty_three_files_leave_one_for_the_original_route (test_secret_scan.BatchBoundaryTests.test_thirty_three_files_leave_one_for_the_original_route)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-i4dnm6_9/scripts/tests/test_secret_scan.py", line 1637, in test_thirty_three_files_leave_one_for_the_original_route
+    self.check(33, 1, 1)
+    ~~~~~~~~~~^^^^^^^^^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-i4dnm6_9/scripts/tests/test_secret_scan.py", line 1617, in check
+    self.assertEqual((int(fields["groups"]), int(fields["perfile"]), int(fields["inputs"]), int(fields["scanned"])), (groups, perfile, count, count), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (1, 0, 33, 33) != (1, 1, 33, 33)
+
+First differing element 1:
+0
+1
+
+- (1, 0, 33, 33)
+?     ^
+
++ (1, 1, 33, 33)
+?     ^
+ : secrets: detail listed=33 scanned=33 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.015 scan_seconds=0.032 inputs=33 batched=33 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 33 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.344s
+
+FAILED (failures=1)
+===== END 19.log =====
+===== BEGIN 20.log =====
+FF
+======================================================================
+FAIL: test_one_file_is_not_a_batch (test_secret_scan.BatchBoundaryTests.test_one_file_is_not_a_batch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-fgyr7191/scripts/tests/test_secret_scan.py", line 1625, in test_one_file_is_not_a_batch
+    self.check(1, 0, 1)
+    ~~~~~~~~~~^^^^^^^^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-fgyr7191/scripts/tests/test_secret_scan.py", line 1617, in check
+    self.assertEqual((int(fields["groups"]), int(fields["perfile"]), int(fields["inputs"]), int(fields["scanned"])), (groups, perfile, count, count), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (1, 0, 1, 1) != (0, 1, 1, 1)
+
+First differing element 0:
+1
+0
+
+- (1, 0, 1, 1)
+?     ---
+
++ (0, 1, 1, 1)
+?  +++
+ : secrets: detail listed=1 scanned=1 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.014 scan_seconds=0.025 inputs=1 batched=1 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 1 tracked files, exit 0
+
+
+======================================================================
+FAIL: test_thirty_three_files_leave_one_for_the_original_route (test_secret_scan.BatchBoundaryTests.test_thirty_three_files_leave_one_for_the_original_route)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-fgyr7191/scripts/tests/test_secret_scan.py", line 1637, in test_thirty_three_files_leave_one_for_the_original_route
+    self.check(33, 1, 1)
+    ~~~~~~~~~~^^^^^^^^^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-fgyr7191/scripts/tests/test_secret_scan.py", line 1617, in check
+    self.assertEqual((int(fields["groups"]), int(fields["perfile"]), int(fields["inputs"]), int(fields["scanned"])), (groups, perfile, count, count), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (2, 0, 33, 33) != (1, 1, 33, 33)
+
+First differing element 0:
+2
+1
+
+- (2, 0, 33, 33)
+?  ^  ^
+
++ (1, 1, 33, 33)
+?  ^  ^
+ : secrets: detail listed=33 scanned=33 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=2 enumerate_seconds=0.012 scan_seconds=0.034 inputs=33 batched=33 perfile=0 groups=2 invocations=2 incomplete=0 peak_snapshots=2
+secrets: scanned 33 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.215s
+
+FAILED (failures=2)
+===== END 20.log =====
+===== BEGIN 21.log =====
+.F
+======================================================================
+FAIL: test_the_byte_and_path_budgets_decide_eligibility (test_secret_scan.EligibilityTests.test_the_byte_and_path_budgets_decide_eligibility)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-0ktzb1e3/scripts/tests/test_secret_scan.py", line 1542, in test_the_byte_and_path_budgets_decide_eligibility
+    self.assertFalse(ss.batch_eligible("a.txt", ss.BATCH_MAX_BYTES + 1))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.111s
+
+FAILED (failures=1)
+===== END 21.log =====
+===== BEGIN 22.log =====
+F
+======================================================================
+FAIL: test_names_that_differ_only_by_case_are_never_in_one_snapshot (test_secret_scan.BatchBoundaryTests.test_names_that_differ_only_by_case_are_never_in_one_snapshot)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-bi51bw0e/scripts/tests/test_secret_scan.py", line 1690, in test_names_that_differ_only_by_case_are_never_in_one_snapshot
+    self.assertEqual(len(members), len({m.lower() for m in members}))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 4 != 2
+
+----------------------------------------------------------------------
+Ran 1 test in 0.053s
+
+FAILED (failures=1)
+===== END 22.log =====
+===== BEGIN 23.log =====
+.FF
+======================================================================
+FAIL: test_a_snapshot_is_removed_as_soon_as_its_last_reader_finishes (test_secret_scan.BatchLifetimeTests.test_a_snapshot_is_removed_as_soon_as_its_last_reader_finishes)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-em5mkodu/scripts/tests/test_secret_scan.py", line 1991, in test_a_snapshot_is_removed_as_soon_as_its_last_reader_finishes
+    self.assertEqual([c["snapshots_live"] for c in self.group_calls()], [1, 1, 1], "an earlier snapshot was still present when a later batch started")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: [1, 2, 3] != [1, 1, 1]
+
+First differing element 1:
+2
+1
+
+- [1, 2, 3]
+?     ^  ^
+
++ [1, 1, 1]
+?     ^  ^
+ : an earlier snapshot was still present when a later batch started
+
+======================================================================
+FAIL: test_the_snapshot_is_removed_after_a_scan_and_after_a_finding (test_secret_scan.BatchSnapshotTests.test_the_snapshot_is_removed_after_a_scan_and_after_a_finding)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-em5mkodu/scripts/tests/test_secret_scan.py", line 1758, in test_the_snapshot_is_removed_after_a_scan_and_after_a_finding
+    self.assert_owners_cleaned()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-em5mkodu/scripts/tests/test_secret_scan.py", line 161, in assert_owners_cleaned
+    self.assertEqual(self.swept[-1], [], "a snapshot was left for the final sweep instead of being removed by its owner")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['batch-1'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'batch-1'
+
+- ['batch-1']
++ [] : a snapshot was left for the final sweep instead of being removed by its owner
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.395s
+
+FAILED (failures=2)
+===== END 23.log =====
+===== BEGIN 24.log =====
+.F
+======================================================================
+FAIL: test_a_snapshot_removal_failure_is_reported_and_fails_the_scan (test_secret_scan.BatchIntegrityTests.test_a_snapshot_removal_failure_is_reported_and_fails_the_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6nr9ta1g/scripts/tests/test_secret_scan.py", line 2108, in test_a_snapshot_removal_failure_is_reported_and_fails_the_scan
+    self.assertIn("could not remove the private snapshot", out)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'could not remove the private snapshot' not found in 'secrets: detail listed=4 scanned=4 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.014 scan_seconds=0.028 inputs=4 batched=4 perfile=0 groups=1 invocations=1 incomplete=0 peak_snapshots=1\nsecrets: scanned 4 tracked files, exit 0\nERROR: could not remove the private scan directory /var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/t9f1-test-emojf7kp/scratch/secret-scan.rfszta8y: Operation not permitted\n'
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.207s
+
+FAILED (failures=1)
+===== END 24.log =====
+===== BEGIN 25.log =====
+FFFF
+======================================================================
+FAIL: test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups (test_secret_scan.BatchSignalTests.test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups) (signal='SIGINT')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2285, in test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups
+    self.assert_no_residue()
+    ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2227, in assert_no_residue
+    self.assert_owners_cleaned()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 161, in assert_owners_cleaned
+    self.assertEqual(self.swept[-1], [], "a snapshot was left for the final sweep instead of being removed by its owner")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['batch-2'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'batch-2'
+
+- ['batch-2']
++ [] : a snapshot was left for the final sweep instead of being removed by its owner
+
+======================================================================
+FAIL: test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups (test_secret_scan.BatchSignalTests.test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups) (signal='SIGTERM')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2285, in test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups
+    self.assert_no_residue()
+    ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2227, in assert_no_residue
+    self.assert_owners_cleaned()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 161, in assert_owners_cleaned
+    self.assertEqual(self.swept[-1], [], "a snapshot was left for the final sweep instead of being removed by its owner")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['batch-2'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'batch-2'
+
+- ['batch-2']
++ [] : a snapshot was left for the final sweep instead of being removed by its owner
+
+======================================================================
+FAIL: test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups (test_secret_scan.BatchSignalTests.test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups) (signal='SIGHUP')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2285, in test_a_signal_during_preparation_removes_the_partial_snapshot_and_collects_running_groups
+    self.assert_no_residue()
+    ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2227, in assert_no_residue
+    self.assert_owners_cleaned()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 161, in assert_owners_cleaned
+    self.assertEqual(self.swept[-1], [], "a snapshot was left for the final sweep instead of being removed by its owner")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['batch-2'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'batch-2'
+
+- ['batch-2']
++ [] : a snapshot was left for the final sweep instead of being removed by its owner
+
+======================================================================
+FAIL: test_a_signal_while_the_snapshot_directory_is_created_is_cleaned (test_secret_scan.BatchSignalTests.test_a_signal_while_the_snapshot_directory_is_created_is_cleaned)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2300, in test_a_signal_while_the_snapshot_directory_is_created_is_cleaned
+    self.assert_no_residue()
+    ~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 2227, in assert_no_residue
+    self.assert_owners_cleaned()
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-abmuovzh/scripts/tests/test_secret_scan.py", line 161, in assert_owners_cleaned
+    self.assertEqual(self.swept[-1], [], "a snapshot was left for the final sweep instead of being removed by its owner")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['batch-1'] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+'batch-1'
+
+- ['batch-1']
++ [] : a snapshot was left for the final sweep instead of being removed by its owner
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.229s
+
+FAILED (failures=4)
+===== END 25.log =====
+===== BEGIN 26.log =====
+F
+======================================================================
+FAIL: test_a_report_write_failure_fails_the_scan (test_secret_scan.BatchReportFailureTests.test_a_report_write_failure_fails_the_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-k9k6vaje/scripts/tests/test_secret_scan.py", line 2588, in test_a_report_write_failure_fails_the_scan
+    self.assertNotEqual(self.scan_with("write"), 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.112s
+
+FAILED (failures=1)
+===== END 26.log =====
+===== BEGIN 27.log =====
+F
+======================================================================
+FAIL: test_a_report_flush_failure_fails_the_scan (test_secret_scan.BatchReportFailureTests.test_a_report_flush_failure_fails_the_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-wq_s07jd/scripts/tests/test_secret_scan.py", line 2591, in test_a_report_flush_failure_fails_the_scan
+    self.assertNotEqual(self.scan_with("flush"), 0)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 == 0
+
+----------------------------------------------------------------------
+Ran 1 test in 0.110s
+
+FAILED (failures=1)
+===== END 27.log =====
+===== BEGIN 28.log =====
+FFF
+======================================================================
+FAIL: test_a_nested_go_sum_is_scanned_in_full (test_secret_scan.BatchGoSumTests.test_a_nested_go_sum_is_scanned_in_full)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-rgevkd94/scripts/tests/test_secret_scan.py", line 392, in test_a_nested_go_sum_is_scanned_in_full
+    self.assertEqual(self.stdin_of(self.stdin_calls()[0]), content)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'api_key = x\n' != 'github.com/example/apikey-client v1.2.3 h[57 chars] x\n'
++ github.com/example/apikey-client v1.2.3 h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  api_key = x
+
+
+======================================================================
+FAIL: test_a_nested_go_sum_is_scanned_in_full (test_secret_scan.GoSumTests.test_a_nested_go_sum_is_scanned_in_full)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-rgevkd94/scripts/tests/test_secret_scan.py", line 392, in test_a_nested_go_sum_is_scanned_in_full
+    self.assertEqual(self.stdin_of(self.stdin_calls()[0]), content)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'api_key = x\n' != 'github.com/example/apikey-client v1.2.3 h[57 chars] x\n'
++ github.com/example/apikey-client v1.2.3 h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  api_key = x
+
+
+======================================================================
+FAIL: test_a_nested_go_sum_is_scanned_in_full_and_the_checksum_line_is_not_exempt (test_secret_scan.RealGoSumContracts.test_a_nested_go_sum_is_scanned_in_full_and_the_checksum_line_is_not_exempt)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-rgevkd94/scripts/tests/test_secret_scan.py", line 1425, in test_a_nested_go_sum_is_scanned_in_full_and_the_checksum_line_is_not_exempt
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : secrets: detail listed=2 scanned=2 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=2 enumerate_seconds=0.015 scan_seconds=0.256 inputs=2 batched=0 perfile=2 groups=0 invocations=2 incomplete=0 peak_snapshots=0
+secrets: scanned 2 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.564s
+
+FAILED (failures=3)
+===== END 28.log =====
+===== BEGIN 29.log =====
+FF
+======================================================================
+FAIL: test_detector_output_cannot_forge_a_status_line_in_a_batch (test_secret_scan.BatchVerdictTests.test_detector_output_cannot_forge_a_status_line_in_a_batch)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6lnm95jd/scripts/tests/test_secret_scan.py", line 1948, in test_detector_output_cannot_forge_a_status_line_in_a_batch
+    self.assertEqual(genuine, ["secrets: scanned 5 tracked files, exit 1"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['secrets: scanned 999 tracked files, exit 0', 'secrets: sca[71 chars]t 1'] != ['secrets: scanned 5 tracked files, exit 1']
+
+First differing element 0:
+'secrets: scanned 999 tracked files, exit 0'
+'secrets: scanned 5 tracked files, exit 1'
+
+First list contains 2 additional elements.
+First extra element 1:
+'secrets: scanned 999 tracked files, exit 0'
+
+- ['secrets: scanned 999 tracked files, exit 0',
+-  'secrets: scanned 999 tracked files, exit 0',
+-  'secrets: scanned 5 tracked files, exit 1']
+? ^
+
++ ['secrets: scanned 5 tracked files, exit 1']
+? ^
+
+
+======================================================================
+FAIL: test_detector_text_cannot_start_a_scanner_status_line (test_secret_scan.RelayBoundaryTests.test_detector_text_cannot_start_a_scanner_status_line)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-6lnm95jd/scripts/tests/test_secret_scan.py", line 947, in test_detector_text_cannot_start_a_scanner_status_line
+    self.assertEqual(self.genuine_summaries(out), ["secrets: scanned 2 tracked files, exit 0"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['secrets: scanned 999 tracked files, exit 0', 'secrets: sca[25 chars]t 0'] != ['secrets: scanned 2 tracked files, exit 0']
+
+First differing element 0:
+'secrets: scanned 999 tracked files, exit 0'
+'secrets: scanned 2 tracked files, exit 0'
+
+First list contains 1 additional elements.
+First extra element 1:
+'secrets: scanned 2 tracked files, exit 0'
+
+- ['secrets: scanned 999 tracked files, exit 0',
+-  'secrets: scanned 2 tracked files, exit 0']
+? ^
+
++ ['secrets: scanned 2 tracked files, exit 0']
+? ^
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.323s
+
+FAILED (failures=2)
+===== END 29.log =====
+===== BEGIN 30.log =====
+F.
+======================================================================
+FAIL: test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only (test_secret_scan.BatchVerdictTests.test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-qwysdios/scripts/tests/test_secret_scan.py", line 1835, in test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only
+    self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.group_calls()[0]["cwd"]), "re-scans read the same snapshot")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '/pri[46 chars]00gn/T/t9f1-test-geec_564/repo' != '/pri[46 chars]00gn/T/t9f1-test-geec_564/scratch/secret-scan.bl95pfty/batch-1'
+- /private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/t9f1-test-geec_564/repo
+?                                                                                ^
++ /private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/t9f1-test-geec_564/scratch/secret-scan.bl95pfty/batch-1
+?                                                                             +++++++++++  +++++++++++ ^^^^^^^^^^^
+ : re-scans read the same snapshot
+
+----------------------------------------------------------------------
+Ran 2 tests in 3.055s
+
+FAILED (failures=1)
+===== END 30.log =====
+===== BEGIN 31.log =====
+F.
+======================================================================
+FAIL: test_the_snapshot_is_a_private_regular_copy_at_the_same_relative_paths (test_secret_scan.BatchSnapshotTests.test_the_snapshot_is_a_private_regular_copy_at_the_same_relative_paths)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-zukban21/scripts/tests/test_secret_scan.py", line 1719, in test_the_snapshot_is_a_private_regular_copy_at_the_same_relative_paths
+    self.assertEqual(call["members"], sorted(n for n in names))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['.git/HEAD', '.git/config', '.git/descript[645 chars]txt'] != ['a/b/f000.txt', 'a/b/f001.txt', 'a/b/f002.[16 chars]txt']
+
+First differing element 0:
+'.git/HEAD'
+'a/b/f000.txt'
+
+First list contains 20 additional elements.
+First extra element 4:
+'.git/hooks/commit-msg.sample'
+
+Diff is 832 characters long. Set self.maxDiff to None to see it.
+
+----------------------------------------------------------------------
+Ran 2 tests in 3.031s
+
+FAILED (failures=1)
+===== END 31.log =====
+===== BEGIN 32.log =====
+.F
+======================================================================
+FAIL: test_a_relative_path_entry_cannot_select_a_program_inside_the_snapshot (test_secret_scan.BatchSnapshotTests.test_a_relative_path_entry_cannot_select_a_program_inside_the_snapshot)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-dk0n50ze/scripts/tests/test_secret_scan.py", line 1748, in test_a_relative_path_entry_cannot_select_a_program_inside_the_snapshot
+    self.assertEqual(status, 0, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : SECRET SCAN FAILED: batch of 4 files (first: src/f000.txt) (cannot start detector: Permission denied)
+secrets: detail listed=4 scanned=0 findings=0 errors=1 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=0 enumerate_seconds=0.014 scan_seconds=0.006 inputs=4 batched=4 perfile=0 groups=1 invocations=1 incomplete=4 peak_snapshots=1
+ERROR: no tracked files were scanned; refusing to report success.
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.133s
+
+FAILED (failures=1)
+===== END 32.log =====
+===== BEGIN 33.log =====
+F
+======================================================================
+FAIL: test_an_input_missing_from_every_task_fails_the_scan (test_secret_scan.BatchAccountingTests.test_an_input_missing_from_every_task_fails_the_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-skse9yub/scripts/tests/test_secret_scan.py", line 2605, in test_an_input_missing_from_every_task_fails_the_scan
+    self.assertEqual(status, 1, out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : secrets: detail listed=6 scanned=5 findings=0 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=1 enumerate_seconds=0.015 scan_seconds=0.026 inputs=6 batched=5 perfile=1 groups=1 invocations=1 incomplete=0 peak_snapshots=1
+secrets: scanned 5 tracked files, exit 0
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.103s
+
+FAILED (failures=1)
+===== END 33.log =====
+===== BEGIN 34.log =====
+.F
+======================================================================
+FAIL: test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only (test_secret_scan.BatchVerdictTests.test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-hykedb9m/scripts/tests/test_secret_scan.py", line 1832, in test_a_finding_in_a_batch_fails_and_is_attributed_to_its_member_only
+    self.assertEqual((f["findings"], f["errors"], f["scanned"], f["incomplete"]), ("1", "0", "10", "0"))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('2', '0', '10', '0') != ('1', '0', '10', '0')
+
+First differing element 0:
+'2'
+'1'
+
+- ('2', '0', '10', '0')
+?   ^
+
++ ('1', '0', '10', '0')
+?   ^
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.354s
+
+FAILED (failures=1)
+===== END 34.log =====
+===== BEGIN 35.log =====
+F
+======================================================================
+FAIL: test_a_failing_rescan_cannot_turn_the_batch_failure_into_success_and_is_counted_once (test_secret_scan.BatchVerdictTests.test_a_failing_rescan_cannot_turn_the_batch_failure_into_success_and_is_counted_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-8s6s3fu8/scripts/tests/test_secret_scan.py", line 1859, in test_a_failing_rescan_cannot_turn_the_batch_failure_into_success_and_is_counted_once
+    self.assertEqual((f["errors"], f["scanned"], f["incomplete"]), ("1", "5", "1"), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: ('0', '6', '0') != ('1', '5', '1')
+
+First differing element 0:
+'0'
+'1'
+
+- ('0', '6', '0')
+?   ^    ^    ^
+
++ ('1', '5', '1')
+?   ^    ^    ^
+ : SECRET SCAN FAILED: batch of 6 files (first: src/f000.txt) reported a finding; each member is re-scanned below
+SECRET SCAN FAILED: src/f002.txt (detector error, status 2)
+SECRET SCAN FAILED: batch of 6 files (first: src/f000.txt) reported a finding that no per-file re-scan reproduced; the batch failure stands
+secrets: detail listed=6 scanned=6 findings=1 errors=0 deleted=0 symlinks=0 submodules=0 max_workers=4 peak_active=4 enumerate_seconds=0.015 scan_seconds=0.082 inputs=6 batched=6 perfile=0 groups=1 invocations=7 incomplete=0 peak_snapshots=1
+secrets: scanned 6 tracked files, exit 1
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.162s
+
+FAILED (failures=1)
+===== END 35.log =====
+===== BEGIN 36.log =====
+FFF
+======================================================================
+FAIL: test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory (test_secret_scan.BatchSignalTests.test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-n5jz782k/scripts/tests/test_secret_scan.py", line 2460, in test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory
+    self.assertEqual(len(snapshots), 4, "every snapshot with a live reader must be retained")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 4 : every snapshot with a live reader must be retained
+
+======================================================================
+FAIL: test_an_uncollectable_child_keeps_the_snapshot_and_fails_the_scan (test_secret_scan.BatchSignalTests.test_an_uncollectable_child_keeps_the_snapshot_and_fails_the_scan)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-n5jz782k/scripts/tests/test_secret_scan.py", line 2532, in test_an_uncollectable_child_keeps_the_snapshot_and_fails_the_scan
+    self.assertTrue([n for n in os.listdir(kept[0]) if n.startswith("batch-")], "its snapshot must be retained")
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: [] is not true : its snapshot must be retained
+
+======================================================================
+FAIL: test_only_the_snapshots_with_an_uncollected_reader_are_kept (test_secret_scan.BatchSignalTests.test_only_the_snapshots_with_an_uncollected_reader_are_kept)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-n5jz782k/scripts/tests/test_secret_scan.py", line 2489, in test_only_the_snapshots_with_an_uncollected_reader_are_kept
+    self.assertEqual(len(snapshots), 2, "exactly the snapshots read by the two uncollected children")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : exactly the snapshots read by the two uncollected children
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.544s
+
+FAILED (failures=3)
+===== END 36.log =====
+===== BEGIN 37.log =====
+FFF
+======================================================================
+FAIL: test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory (test_secret_scan.BatchSignalTests.test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-9licaxay/scripts/tests/test_secret_scan.py", line 2453, in test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory
+    self.assertIn(b"is kept because", err)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: b'is kept because' not found in b'ERROR: the snapshot of batch of 2 files (first: h0.txt) is kept: a detector process reading it could not be collected\nERROR: the snapshot of batch of 2 files (first: h2.txt) is kept: a detector process reading it could not be collected\nERROR: the snapshot of batch of 2 files (first: h4.txt) is kept: a detector process reading it could not be collected\nERROR: the snapshot of batch of 2 files (first: h6.txt) is kept: a detector process reading it could not be collected\nERROR: scan interrupted; 4 process(es) could not be collected.\nERROR: 4 process(es) could not be collected; cleanup is incomplete.\n'
+
+======================================================================
+FAIL: test_a_scan_that_left_a_child_uncollected_never_reports_success (test_secret_scan.CollectionBoundaryTests.test_a_scan_that_left_a_child_uncollected_never_reports_success)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-9licaxay/scripts/tests/test_secret_scan.py", line 871, in test_a_scan_that_left_a_child_uncollected_never_reports_success
+    self.assertIn(b"is kept because", err.getvalue())
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: b'is kept because' not found in b'ERROR: 1 process(es) could not be collected; cleanup is incomplete.\n'
+
+======================================================================
+FAIL: test_a_child_that_cannot_be_collected_is_reported_honestly (test_secret_scan.SpawnRegistrationTests.test_a_child_that_cannot_be_collected_is_reported_honestly)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-9licaxay/scripts/tests/test_secret_scan.py", line 647, in test_a_child_that_cannot_be_collected_is_reported_honestly
+    self.assertIn(b"is kept because", err)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: b'is kept because' not found in b'NOTE: batching is off for this scan (GITLEAKS_CONFIG is set); every input uses its own detector run\nERROR: scan interrupted; 1 process(es) could not be collected.\nERROR: 1 process(es) could not be collected; cleanup is incomplete.\n'
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.468s
+
+FAILED (failures=3)
+===== END 37.log =====
+===== BEGIN 38.log =====
+F/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1139: ResourceWarning: subprocess 17268 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1139: ResourceWarning: subprocess 17267 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1139: ResourceWarning: subprocess 17266 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1139: ResourceWarning: subprocess 17265 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+
+======================================================================
+FAIL: test_a_later_verified_collection_lets_everything_be_removed_and_is_not_reported_as_a_failure (test_secret_scan.BatchSignalTests.test_a_later_verified_collection_lets_everything_be_removed_and_is_not_reported_as_a_failure)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-u1n_hv6w/scripts/tests/test_secret_scan.py", line 2508, in test_a_later_verified_collection_lets_everything_be_removed_and_is_not_reported_as_a_failure
+    self.assertGreaterEqual(len(calls), 2, "a second collection attempt must be made")
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 not greater than or equal to 2 : a second collection attempt must be made
+
+----------------------------------------------------------------------
+Ran 1 test in 0.122s
+
+FAILED (failures=1)
+===== END 38.log =====
+===== BEGIN 39.log =====
+F
+======================================================================
+FAIL: test_children_are_collected_before_any_snapshot_is_removed (test_secret_scan.BatchSignalTests.test_children_are_collected_before_any_snapshot_is_removed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/f4-mutation-nc5pz9a8/scripts/tests/test_secret_scan.py", line 2407, in test_children_are_collected_before_any_snapshot_is_removed
+    self.assertTrue(order and all(order), "a snapshot was removed while a detector child could still be reading it: %r" % order)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: False is not true : a snapshot was removed while a detector child could still be reading it: [False, False, False, False]
+
+----------------------------------------------------------------------
+Ran 1 test in 0.177s
+
+FAILED (failures=1)
+===== END 39.log =====
+===== BEGIN baseline-after.log =====
+.........................fatal: not a git repository (or any of the parent directories): .git
+.....................................................................................usage: scan_secrets.py (takes no arguments)
+..........fatal: not a git repository (or any of the parent directories): .git
+.............................................................
+----------------------------------------------------------------------
+Ran 181 tests in 51.250s
+
+OK
+===== END baseline-after.log =====
+===== BEGIN baseline-before.log =====
+.........................fatal: not a git repository (or any of the parent directories): .git
+.....................................................................................usage: scan_secrets.py (takes no arguments)
+..........fatal: not a git repository (or any of the parent directories): .git
+.............................................................
+----------------------------------------------------------------------
+Ran 181 tests in 51.325s
+
+OK
+===== END baseline-before.log =====
