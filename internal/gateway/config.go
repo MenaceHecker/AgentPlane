@@ -1,10 +1,13 @@
-// Package gateway is the AgentPlane gateway bootstrap (P2-T1, ADR-011).
+// Package gateway is the AgentPlane gateway (P2-T1 bootstrap, ADR-011; P2-T2 identity stage, ADR-012).
 //
 // It is NOT a working gateway. It registers the two declared application routes
-// and refuses every application request, because identity (TokenReview), token
-// budgets and audit are not wired yet. Nothing here validates a token, forwards
-// a request or serves a completion, and readiness stays false. Standard library
-// only; there is no backend, client or upstream configuration.
+// and refuses every application request. With --identity-mode=in-cluster it
+// validates the bearer credential through TokenReview and maps the ServiceAccount
+// to current, owned Tenant and Agent objects, but a validated identity is still
+// refused (503 audit_unavailable) because budgets and audit are not wired yet.
+// Nothing here forwards a request or serves a completion, and readiness stays
+// false. The default mode never contacts Kubernetes. There is no backend,
+// upstream or kubeconfig configuration.
 package gateway
 
 import (
@@ -19,20 +22,30 @@ import (
 // on anything but a loopback address.
 const DefaultListen = "127.0.0.1:8080"
 
-// Config is the complete configuration: one validated loopback address.
+// Identity modes (ADR-012 decision 2).
+const (
+	// IdentityUnavailable never loads Kubernetes configuration or contacts an API; every bearer-shaped credential is refused.
+	IdentityUnavailable = "unavailable"
+	// IdentityInCluster validates credentials through TokenReview using the in-cluster configuration.
+	IdentityInCluster = "in-cluster"
+)
+
+// Config is the complete configuration: one validated loopback address and the identity mode.
 type Config struct {
-	Listen string
+	Listen       string
+	IdentityMode string
 }
 
-// ParseFlags parses the command line. The only option is --listen (plus Go's
-// standard -h/--help, reported as flag.ErrHelp). It reads no environment
+// ParseFlags parses the command line. Options are --listen and --identity-mode (plus Go's
+// standard -h/--help, reported as flag.ErrHelp) and --identity-mode. It reads no environment
 // variable and no file, and it rejects positional arguments, unknown flags and
 // every address ValidateListen rejects, all before anything is bound.
 func ParseFlags(args []string, usage io.Writer) (Config, error) {
-	cfg := Config{Listen: DefaultListen}
+	cfg := Config{Listen: DefaultListen, IdentityMode: IdentityUnavailable}
 	fs := flag.NewFlagSet("gateway", flag.ContinueOnError)
 	fs.SetOutput(usage)
 	fs.StringVar(&cfg.Listen, "listen", DefaultListen, "loopback `address:port` to listen on (literal 127.0.0.0/8 or [::1]; port 0 picks a free port)")
+	fs.StringVar(&cfg.IdentityMode, "identity-mode", IdentityUnavailable, "identity `mode`: unavailable (default; refuses every credential, no Kubernetes access) or in-cluster (TokenReview through the in-cluster configuration)")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
 	}
@@ -41,6 +54,9 @@ func ParseFlags(args []string, usage io.Writer) (Config, error) {
 	}
 	if _, err := ValidateListen(cfg.Listen); err != nil {
 		return Config{}, err
+	}
+	if cfg.IdentityMode != IdentityUnavailable && cfg.IdentityMode != IdentityInCluster {
+		return Config{}, errors.New("--identity-mode must be unavailable or in-cluster")
 	}
 	return cfg, nil
 }
