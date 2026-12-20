@@ -640,7 +640,15 @@ class SpawnRegistrationTests(BoundaryBase):
         self.assertEqual(status, 143, err)
         self.assertIn(b"could not be collected", err)
         self.assertNotIn(b"stopped and collected", err, "collection must not be claimed when it failed")
-        self.assert_clean_exit()
+        # A process that could not be collected may still be reading the private directory: it is kept, and
+        # this test (its owner) removes it. Everything else is still released.
+        self.assertIsNone(self.bystander.poll(), "an unrelated process was signalled")
+        self.assertEqual(self.handlers, self.current_handlers(), "signal handlers were not restored")
+        self.assertIn(b"is kept because", err)
+        kept = os.listdir(self.scratch)
+        self.assertEqual(len(kept), 1)
+        import shutil
+        shutil.rmtree(os.path.join(self.scratch, kept[0]))
 
 
 class EnumerationAndInitializationTests(BoundaryBase):
@@ -860,7 +868,12 @@ class CollectionBoundaryTests(BoundaryBase):
             status = ss.run_scan(detector=self.detector, err=err)
         self.assertNotEqual(status, 0)
         self.assertIn(b"could not be collected", err.getvalue())
-        self.assert_clean_exit()
+        self.assertIn(b"is kept because", err.getvalue())
+        self.assertEqual(self.handlers, self.current_handlers(), "signal handlers were not restored")
+        kept = os.listdir(self.scratch)
+        self.assertEqual(len(kept), 1, "the private directory is kept while a child is uncollected")
+        import shutil
+        shutil.rmtree(os.path.join(self.scratch, kept[0]))
 
     def test_a_signal_after_the_last_detector_is_not_summarised_as_success(self):
         self.write("a.txt")
@@ -1480,6 +1493,32 @@ def status_fields(output):
     return {k: v for k, v in (f.split("=", 1) for f in line.split()[2:] if "=" in f)}
 
 
+def normalized_groups(calls):
+    """Batch memberships of a call log, independent of the order concurrent children wrote it (multiplicity kept)."""
+    return sorted(sorted(c["members"]) for c in calls)
+
+
+class GroupObservationOrderTests(unittest.TestCase):
+    """Controls for the helper above: observation order must not matter, membership and multiplicity must."""
+
+    GROUPS = [{"members": ["a.bin", "b.bin"]}, {"members": ["c.bin", "d.bin"]}]
+
+    def test_reversed_and_shuffled_observations_normalize_identically(self):
+        expected = [["a.bin", "b.bin"], ["c.bin", "d.bin"]]
+        self.assertEqual(normalized_groups(self.GROUPS), expected)
+        self.assertEqual(normalized_groups(list(reversed(self.GROUPS))), expected)
+        self.assertEqual(normalized_groups([{"members": ["d.bin", "c.bin"]}, {"members": ["b.bin", "a.bin"]}]), expected)
+
+    def test_a_dropped_duplicated_or_moved_member_is_still_visible(self):
+        expected = [["a.bin", "b.bin"], ["c.bin", "d.bin"]]
+        for bad in ([{"members": ["a.bin"]}, {"members": ["c.bin", "d.bin"]}],
+                    [{"members": ["a.bin", "b.bin", "b.bin"]}, {"members": ["c.bin", "d.bin"]}],
+                    [{"members": ["a.bin", "c.bin"]}, {"members": ["b.bin", "d.bin"]}],
+                    [{"members": ["a.bin", "b.bin"]}, {"members": ["a.bin", "b.bin"]}]):
+            self.assertNotEqual(normalized_groups(bad), expected)
+            self.assertNotEqual(normalized_groups(list(reversed(bad))), expected)
+
+
 class EligibilityTests(unittest.TestCase):
     def test_plain_names_are_eligible(self):
         for path in ("a.txt", "src/a_b-c.go", "a/b/c/d.min.js", ".gitignore", "x/.hidden", "A/B/C", "Database_refactorlog/f.txt", "dir/Makefile"):
@@ -1612,7 +1651,9 @@ class BatchBoundaryTests(BatchBase):
         self.assertEqual(status, 0, out)
         fields = status_fields(out)
         self.assertEqual((fields["groups"], fields["batched"], fields["perfile"]), ("2", "4", "1"), out)
-        self.assertEqual([c["members"] for c in self.group_calls()], [["a.bin", "b.bin"], ["c.bin", "d.bin"]])
+        # Concurrent children append to the call log in whatever order they start: compare the groups as a
+        # multiset, never the log order.
+        self.assertEqual(normalized_groups(self.group_calls()), [["a.bin", "b.bin"], ["c.bin", "d.bin"]])
         self.assertEqual(self.scanned_paths(), ["a.bin", "b.bin", "c.bin", "d.bin", "huge.bin"])
 
     def test_the_path_budget_splits_batches(self):
@@ -2366,20 +2407,132 @@ class BatchSignalTests(BatchOwnershipBase):
         self.assertTrue(order and all(order), "a snapshot was removed while a detector child could still be reading it: %r" % order)
         self.assert_no_residue()
 
-    def test_an_uncollectable_child_is_reported_and_the_scan_fails_but_the_snapshot_is_still_removed(self):
+    def retained_scan_dirs(self):
+        return [os.path.join(self.scratch, n) for n in os.listdir(self.scratch)]
+
+    def release_probe_resources(self, procs):
+        """Explicitly kill, reap and delete everything the control left alive on purpose (test-owned only)."""
+        for proc in procs:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+            proc.wait(30)
+        import shutil
+        for path in self.retained_scan_dirs():
+            shutil.rmtree(path, ignore_errors=True)
+
+    def start_four_held_groups_and_signal(self, collect):
+        """Hold four real batch children, send SIGTERM, and let `collect` stand in for collect_procs."""
+        self.hold_repo(8)
+        real = ss.collect_procs
+        procs_seen = []
+
+        def fire():
+            self.wait_for(lambda: self.active_count() >= 4)
+            os.kill(os.getpid(), signal.SIGTERM)
+        watcher = threading.Thread(target=fire)
+        watcher.start()
+        with mock.patch.object(ss, "collect_procs", lambda procs: collect(real, procs, procs_seen)), \
+                mock.patch.object(ss, "TERM_SECONDS", 0.05), mock.patch.object(ss, "KILL_SECONDS", 0.05):
+            status, err = self.run_scan_capture()
+        watcher.join(30)
+        return status, err, procs_seen
+
+    def test_a_reader_that_cannot_be_collected_keeps_every_snapshot_and_the_scan_directory(self):
+        procs = []
+
+        def refuse(real, procs, seen):
+            seen.extend(procs)
+            return len(procs)             # nothing is stopped and nothing is confirmed collected
+        try:
+            status, err, seen = self.start_four_held_groups_and_signal(refuse)
+            procs = seen
+            self.assertEqual(status, 143, err)
+            self.assertIn(b"could not be collected", err)
+            self.assertIn(b"is kept because", err)
+            self.assertNotIn(b"stopped and collected", err)
+            for p in procs:
+                self.assertIsNone(p.poll(), "the control's child must still be alive to prove the point")
+            kept = self.retained_scan_dirs()
+            self.assertEqual(len(kept), 1, "the private scan directory must be retained")
+            snapshots = sorted(n for n in os.listdir(kept[0]) if n.startswith("batch-"))
+            self.assertEqual(len(snapshots), 4, "every snapshot with a live reader must be retained")
+            for name in snapshots:
+                self.assertTrue(os.listdir(os.path.join(kept[0], name)), "a retained snapshot must still hold its files")
+            self.assertEqual(err.count(b"the snapshot of batch of"), 4)
+        finally:
+            self.release_probe_resources(procs)
+        for proc in procs:
+            self.assertIsNotNone(proc.poll(), "the control did not release its own child %d" % proc.pid)
+        self.assertEqual(self.retained_scan_dirs(), [])
+
+    def test_only_the_snapshots_with_an_uncollected_reader_are_kept(self):
+        procs = []
+        stuck = {}
+
+        def partial(real, procs, seen):
+            seen.extend(p for p in procs if p not in seen)
+            if not stuck:
+                stuck["procs"] = procs[:2]          # these two refuse to die; the rest are collected for real
+            alive = [p for p in procs if p in stuck["procs"]]
+            real([p for p in procs if p not in stuck["procs"]])
+            return len(alive)
+        try:
+            status, err, seen = self.start_four_held_groups_and_signal(partial)
+            procs = seen
+            self.assertEqual(status, 143, err)
+            self.assertIn(b"could not be collected", err)
+            kept = self.retained_scan_dirs()
+            self.assertEqual(len(kept), 1)
+            snapshots = [n for n in os.listdir(kept[0]) if n.startswith("batch-")]
+            self.assertEqual(len(snapshots), 2, "exactly the snapshots read by the two uncollected children")
+            self.assertEqual(err.count(b"the snapshot of batch of"), 2)
+            collected = [p for p in procs if p not in stuck["procs"]]
+            self.assertTrue(all(p.poll() is not None for p in collected))
+        finally:
+            self.release_probe_resources(procs)
+        self.assertEqual(self.retained_scan_dirs(), [])
+
+    def test_a_later_verified_collection_lets_everything_be_removed_and_is_not_reported_as_a_failure(self):
+        calls = []
+
+        def fail_once(real, procs, seen):
+            seen.extend(p for p in procs if p not in seen)
+            calls.append(len(procs))
+            if len(calls) == 1:
+                return len(procs)         # the first attempt confirms nothing
+            return real(procs)            # the second attempt really stops and collects them
+        status, err, procs = self.start_four_held_groups_and_signal(fail_once)
+        self.assertEqual(status, 143, err)
+        self.assertGreaterEqual(len(calls), 2, "a second collection attempt must be made")
+        self.assertIn(b"stopped and collected", err)
+        self.assertNotIn(b"is kept", err)
+        self.assertTrue(all(p.poll() is not None for p in procs))
+        self.assertEqual(self.retained_scan_dirs(), [], "once collection is verified everything is removed")
+        self.assert_owners_cleaned()
+
+    def test_an_uncollectable_child_keeps_the_snapshot_and_fails_the_scan(self):
         self.hold_repo(4)
         stuck = Stuck()
 
         def spawn_stuck(argv, stdin_path, output, cwd=None):
             os.kill(os.getpid(), signal.SIGTERM)
             return stuck, None
-        with mock.patch.object(ss, "spawn", spawn_stuck), \
-                mock.patch.object(ss, "TERM_SECONDS", 0.05), mock.patch.object(ss, "KILL_SECONDS", 0.05):
-            status, err = self.run_scan_capture()
-        self.assertEqual(status, 143, err)
-        self.assertIn(b"could not be collected", err)
-        self.assertNotIn(b"stopped and collected", err)
-        self.assertEqual(os.listdir(self.scratch), [])
+        try:
+            with mock.patch.object(ss, "spawn", spawn_stuck), \
+                    mock.patch.object(ss, "TERM_SECONDS", 0.05), mock.patch.object(ss, "KILL_SECONDS", 0.05):
+                status, err = self.run_scan_capture()
+            self.assertEqual(status, 143, err)
+            self.assertIn(b"could not be collected", err)
+            self.assertIn(b"is kept", err)
+            self.assertNotIn(b"stopped and collected", err)
+            kept = self.retained_scan_dirs()
+            self.assertEqual(len(kept), 1)
+            self.assertTrue([n for n in os.listdir(kept[0]) if n.startswith("batch-")], "its snapshot must be retained")
+        finally:
+            self.release_probe_resources([])
+        self.assertEqual(self.retained_scan_dirs(), [])
 
     def test_a_failing_report_stream_cannot_let_an_interrupted_batch_scan_pass_or_skip_cleanup(self):
         self.hold_repo(8)

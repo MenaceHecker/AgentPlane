@@ -470,14 +470,25 @@ def collect_procs(procs):
 
 
 def stop_and_collect(active):
-    """Stop and collect every started child, then release its handles. Returns the number not collected."""
-    lost = collect_procs([r.proc for r in active if r.proc is not None])
+    """Stop and collect every started child, then release its handles. Returns the number not collected.
+
+    A child that survives the first attempt gets one more; only a child confirmed collected is counted as
+    collected, and nothing that child could still be reading may be removed otherwise (see uncollected_groups)."""
+    procs = [r.proc for r in active if r.proc is not None]
+    lost = collect_procs(procs)
+    if lost:
+        lost = collect_procs([p for p in procs if _poll(p) is None])
     for run in active:
         try:
             release(run)
         except Exception:
             pass
     return lost
+
+
+def uncollected_groups(active):
+    """Groups with a detector run (the batch itself or a re-scan) that is not confirmed collected."""
+    return {r.task.group for r in active if r.task.group is not None and r.proc is not None and _poll(r.proc) is None}
 
 
 def release(run):
@@ -882,8 +893,13 @@ def run_tasks(tasks, tmpdir, max_workers, err, result, guard=None, checkout=".",
                 conclude(run, run.proc.returncode)
     except BaseException:
         guard.uncollected += stop_and_collect(active)
-        for group in list(live):   # only after every child is collected and its handles closed
-            release_group(group)
+        held = uncollected_groups(active)
+        for group in list(live):   # only a snapshot none of whose readers could still be running
+            if group in held:
+                guard.cleanup_failures += 1
+                emit("ERROR: the snapshot of %s is kept: a detector process reading it could not be collected\n" % group.label())
+            else:
+                release_group(group)
         raise
 
 
@@ -922,7 +938,12 @@ def run_scan(root=".", detector=DETECTOR, max_workers=MAX_WORKERS, err=None, git
         # Unconditional, in this order: the directory is removed while the handlers still
         # defer any further signal, then the previous handlers are put back.
         try:
-            if tmpdir is not None:
+            if tmpdir is not None and guard.uncollected:
+                # A process this scan started may still be reading something in it: nothing is removed.
+                out.write(("ERROR: the private scan directory %s is kept because %d process(es) that may still read it "
+                           "could not be collected; remove it only after they are gone.\n" % (tmpdir, guard.uncollected)).encode())
+                removed = False
+            elif tmpdir is not None:
                 removed = remove_private_dir(tmpdir, out)
         finally:
             guard.restore()
