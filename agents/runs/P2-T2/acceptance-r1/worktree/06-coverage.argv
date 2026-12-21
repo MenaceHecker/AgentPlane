@@ -1,0 +1,7 @@
+go
+test
+-count=1
+-race
+-coverprofile=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp.yXA5A6Fede/gateway.cover
+./internal/gateway
+./cmd/gateway

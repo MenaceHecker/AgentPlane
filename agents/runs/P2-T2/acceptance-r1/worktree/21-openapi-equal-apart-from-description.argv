@@ -1,0 +1,5 @@
+go
+run
+agents/runs/P2-T2/openapi_compare.go
+/Users/tm2508/Dev/agentplane-p2-t2-r1-evidence/worktree/baseline-openapi.yaml
+docs/gateway/openapi.yaml

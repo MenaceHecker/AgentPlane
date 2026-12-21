@@ -1,0 +1,7 @@
+go
+test
+-count=1
+-race
+-v
+./internal/gateway
+./cmd/gateway
