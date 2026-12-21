@@ -19,7 +19,7 @@ run() { # name argv...
   echo "$rc" > "$L/$n.exit"
   printf '%s exit=%s bytes=%s\n' "$n" "$rc" "$(wc -c < "$L/$n.out" | tr -d ' ')" >> "$L/SUMMARY.txt"
 }
-{ echo "HEAD=$(git rev-parse HEAD)"; git status --short; go version; gitleaks version; python3 --version; uname -a; echo "GOFLAGS=$GOFLAGS GOTOOLCHAIN=$GOTOOLCHAIN"; shasum -a 256 "$(command -v gitleaks)"; } > "$L/identity.out" 2>&1
+{ echo "HEAD=$(git rev-parse HEAD)"; git status --short; go version; gitleaks version; python3 --version; uname -srm; echo "GOFLAGS=$GOFLAGS GOTOOLCHAIN=$GOTOOLCHAIN"; shasum -a 256 "$(command -v gitleaks)"; } > "$L/identity.out" 2>&1
 run merge-base git merge-base --is-ancestor $BASE HEAD
 run gateway-race go test -count=1 -race -v ./internal/gateway ./cmd/gateway
 run no-skips-in-gateway-race bash -c "! grep -q -e '--- SKIP' -e '^=== SKIP' '$L/02-gateway-race.out'"
