@@ -1,6 +1,8 @@
 #!/bin/bash
 # P2-T2 acceptance runner. usage: accept.sh REPODIR OUTDIR
 # Every command's argv (one argument per line), exit status and raw combined output are written unmodified.
+# Exit status: 0 only if every check passed and the evidence is complete; 1 if a check failed; 2 if evidence is incomplete.
+HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$1" || exit 99
 L="$2"; mkdir -p "$L"
 SP=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad
@@ -45,6 +47,6 @@ run openapi-equal-apart-from-description go run agents/runs/P2-T2/openapi_compar
 rm -f "$L/baseline-openapi.yaml"
 run git-diff-check git diff --check $BASE HEAD
 run status-clean bash -c 'test -z "$(git status --short)"'
-fails=$(grep -c 'exit=' "$L/SUMMARY.txt"); bad=$(grep 'exit=' "$L/SUMMARY.txt" | grep -vc 'exit=0 ')
-echo "TALLY commands=$fails failing=$bad" | tee -a "$L/SUMMARY.txt"
-echo ACCEPTDONE >> "$L/SUMMARY.txt"
+. "$HERE/accept_status.sh"
+accept_finish "$L" 23
+exit $?
