@@ -1,6 +1,6 @@
 # ADR-013: Shared PostgreSQL budget ledger before HTTP admission
 
-Status: Accepted for recommendations in section 1; implementation details in section 2 Proposed
+Status: Accepted — sections 1–2 including the Revision 2 clarification, 2026-12-21
 Requirements: FR-GW-4/7, NFR-3/7/8/9; preserves FR-GW-10 and FR-AUD-4/5
 Plan: [P2-T3](../../agents/plans/P2-T3.md)
 
@@ -26,15 +26,15 @@ The owner stated **“I approve all the recommended tasks”** on 2026-12-21, fo
 2. Implement the budget library/store first. Production HTTP remains at P2-T2's refusal boundary: no body parsing or backend forwarding, readiness false, valid identity still receives audit_unavailable. HTTP 429 wiring and completion of FR-GW-4 remain later integration work.
 3. Use the conservative `context_window` reservation mode initially (reserve H), and globally permit at most one possibly executing request per Agent, across gateway replicas and daily windows.
 
-The approval does not supply numerical model bounds, choose a driver/server digest, accept a UID recreation policy, or establish any runtime/backend guarantee. Those were unresolved questions rather than prior recommendations. The remaining detailed proposals below must not be presented as already owner-approved.
+The approval does not supply numerical model bounds, choose a driver/server digest, accept a UID recreation policy, or establish any runtime/backend guarantee. Those were unresolved questions rather than prior recommendations. These details were not accepted by that earlier recommendation approval. The later explicit execution approval below accepts section 2 and its Revision 2 clarification.
 
-## 2. Proposed implementation details
+## 2. Accepted implementation details (2026-12-21)
 
 ### 2.1 Identity and ledger keys
 
 Use current Tenant and Agent UIDs as authoritative scope identifiers, retaining names only for diagnostics. Keys are `(tenant_uid, UTC_date)` and `(tenant_uid, agent_uid, UTC_date)`. A separate `(tenant_uid, agent_uid)` execution row holds the single in-flight slot across midnight. Every reservation references its immutable original scope and window.
 
-**Proposed recreation policy:** a recreated Agent receives a new per-Agent scope; prior charges remain in the existing Tenant's aggregate. A recreated Tenant receives a new scope. Kubernetes delete/create authority can therefore reset that object's allowance; preventing deliberate recreation resets requires a separate stable billing identity/admission policy and is not claimed here. Do not discard prior rows or charges when identities disappear. This is an owner decision, not a consequence silently imposed by a UID key.
+**Accepted recreation policy:** a recreated Agent receives a new per-Agent scope; prior charges remain in the existing Tenant's aggregate. A recreated Tenant receives a new scope. Kubernetes delete/create authority can therefore reset that object's allowance; preventing deliberate recreation resets requires a separate stable billing identity/admission policy and is not claimed here. Do not discard prior rows or charges when identities disappear. This is an owner decision, not a consequence silently imposed by a UID key.
 
 The library accepts only a trusted, validated internal principal/limit snapshot; no HTTP fields, Kubernetes discovery or credential handling are added. Reject empty UIDs, invalid limits and inconsistent snapshots. Cap reads are not a transaction with Kubernetes, so no atomic configuration-revocation claim follows.
 
@@ -54,7 +54,7 @@ P2-T3 accepts no raw request or tokenizer estimate. Every reservation is R=H fro
 
 Tests use named synthetic model policies with explicit H and durations. Those are test inputs, not validation of the real mock model. A backend must remain disabled for budgeted forwarding until a separate conformance/integration task establishes H and a hard execution horizon covering dispatch uncertainty. Expiry of a gateway context alone does not prove backend execution ended. No model is enabled by this task.
 
-Proposed library timing policy: 30-second reservation lease; renewal required within 10 seconds while a caller owns work; recovery is an explicit bounded library operation, not an automatically started daemon. All timing uses the store clock. SQL/connection operations have a 2-second whole-operation deadline, or the caller's earlier deadline. These are design settings, not measured latency/SLO results. The final plan must verify whether this timing policy is acceptable before implementation.
+Accepted library timing policy: 30-second reservation lease; renewal required within 10 seconds while a caller owns work; recovery is an explicit bounded library operation, not an automatically started daemon. All timing uses the store clock. SQL/connection operations have a 2-second whole-operation deadline, or the caller's earlier deadline. These are design settings, not measured latency/SLO results. The owner accepted this timing policy with P2-T3 Revision 2.
 
 ### 2.4 Idempotency, forwarding and recovery
 
@@ -82,13 +82,13 @@ No ambient database discovery, arbitrary DSN logging or migration-on-connect. Fu
 
 Verified planning pins on 2026-12-21: PostgreSQL 17.12, pgx v5.13.0, the official image manifest/platform digests and module checksums are recorded in [P2-T3-pins.md](../../agents/plans/P2-T3-pins.md). Direct tag/module verification resolved the earlier stale latest-release endpoint. These metadata checks did not pull/start/scan an image, test driver compatibility, clear all advisories or validate backend bounds. Execution must compare actual identities to these exact pins, record source/tool/scan evidence and stop for mismatches or required policy exceptions.
 
-### 2.7 Revision 2 clarification (Proposed)
+### 2.7 Revision 2 clarification (Accepted 2026-12-21)
 
 P2-T3 Revision 2 now supplies the exact implementation and test handoff on merged main d61d20c. It supersedes earlier uncertainty about pins and specifies the following details; the owner-approved recommendations in section 1 are unchanged.
 
 - Persist latest observed Tenant/Agent spec generations in their guard rows. Reject stale generations and equal-generation conflicting caps, so a stale caller cannot undo a lower cap already observed by the ledger. This still cannot make Kubernetes and SQL one atomic snapshot.
 - Fixed lock order is model-policy/quarantine row, Tenant guard, Agent execution guard, window rows, reservation, then event rows. Admission uses a shared model-row lock; settlement/correction/quarantine operations acquire any required exclusive model lock up front, never upgrade after acquiring scope guards. Read the single admission clock after those guards, before deriving the window rows. No transaction acquires another model or Tenant afterward.
-- Lease/operation times remain the proposed 30 seconds, renewal within 10 seconds and a 2-second whole-operation SQL/connect bound. An old epoch cannot renew, mark forwarding or win terminal settlement; a late authoritative report may only use the separate excess-only correction path. Marker replay is not permission to dispatch work again.
+- Lease/operation times are the accepted 30 seconds, renewal within 10 seconds and a 2-second whole-operation SQL/connect bound. An old epoch cannot renew, mark forwarding or win terminal settlement; a late authoritative report may only use the separate excess-only correction path. Marker replay is not permission to dispatch work again.
 - An unrepresentable charge durably freezes the affected Tenant/Agent, retains unresolved reservation/slot state and records the violation before returning unavailable. No alternate Agent/model may bypass that scope freeze, and this task adds no unfreeze.
 - Pending records in this stage are fixed nonsensitive **accounting obligations**, not already complete/delivered audit records. They survive reconnect and are acknowledged by matching identity/content. Before later audit delivery, the integration must attach immutable admission metadata and persist the complete audit event once. No audit append occurs here.
 - There is no production parser, output default, HTTP 429/store-failure code, actual backend call or model enablement in this stage. H/execution-horizon values in synthetic tests do not validate a real provider; without independent horizon proof an uncertain execution slot cannot time out into a grant.
@@ -97,7 +97,7 @@ P2-T3 Revision 2 now supplies the exact implementation and test handoff on merge
 - The harness reuses existing owned-child/workdir libraries and the image scanner without modifying their behavior. It validates the native daemon platform and pinned child digest, applies the existing image vulnerability gate before DB startup, and runs one directly owned tagged integration binary. No PID/name/group fallback, broad deletion, scanner exception or automatic daemon launch is allowed.
 - tmpfs persistence is tested only across client/test-process failure while PostgreSQL stays running. No host/server crash durability or deployment storage choice is established. The complete matrix, offline controls, scoped CI addition and evidence requirements in the plan govern execution.
 
-Approval of the earlier recommendations did not authorize this previously unspecified runtime lifecycle. It remains Proposed until the owner approves P2-T3 Revision 2 and this section; that explicit approval is sufficient and is not a request to select PostgreSQL or the library-first direction again.
+Approval of the earlier recommendations did not authorize the runtime lifecycle by itself. The owner subsequently replied “I approve” after the explicit request covering P2-T3 Revision 2, this section and the two disposable database runs. That later approval now authorizes the defined execution scope; no repeated architecture/runtime approval is required.
 
 ## Consequences
 
@@ -119,5 +119,5 @@ The revised P2-T3 plan must bind exact commands to real PostgreSQL concurrency, 
 ## Owner acceptance
 
 - Accepted: section 1, based on the owner's 2026-12-21 instruction quoted above and recorded in the P2-T3 plan approval/prerequisites section.
-- Proposed: section 2 including Revision 2 clarification and the concrete implementation/test lifecycle. Exact pin metadata is now verified, but verification is not execution approval; these details were not specified in the earlier recommendation list.
+- Accepted: section 2 including its Revision 2 clarification and the complete P2-T3 Revision 2 implementation/test scope at fee01fb. On 2026-12-21 the owner replied “I approve” immediately after the explicit request to approve that plan and ADR-013 section 2, including two disposable database test runs. This is execution approval, not merely metadata verification.
 - No acceptance of unrelated ADR-004/005/006 proposals, production forwarding, cloud operations, merge or phase completion.
