@@ -1,6 +1,8 @@
 #!/bin/bash
 # P2-T2 acceptance runner. usage: accept.sh REPODIR OUTDIR
 # Every command's argv (one argument per line), exit status and raw combined output are written unmodified.
+# Exit status: 0 only if every check passed and the evidence is complete; 1 if a check failed; 2 if evidence is incomplete.
+HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$1" || exit 99
 L="$2"; mkdir -p "$L"
 SP=/private/tmp/claude-501/-Users-tm2508-Dev-AgentPlane/291c0664-5222-484a-8105-92977b8aa3fe/scratchpad
@@ -17,7 +19,7 @@ run() { # name argv...
   echo "$rc" > "$L/$n.exit"
   printf '%s exit=%s bytes=%s\n' "$n" "$rc" "$(wc -c < "$L/$n.out" | tr -d ' ')" >> "$L/SUMMARY.txt"
 }
-{ echo "HEAD=$(git rev-parse HEAD)"; git status --short; go version; gitleaks version; python3 --version; uname -a; echo "GOFLAGS=$GOFLAGS GOTOOLCHAIN=$GOTOOLCHAIN"; shasum -a 256 "$(command -v gitleaks)"; } > "$L/identity.out" 2>&1
+{ echo "HEAD=$(git rev-parse HEAD)"; git status --short; go version; gitleaks version; python3 --version; uname -srm; echo "GOFLAGS=$GOFLAGS GOTOOLCHAIN=$GOTOOLCHAIN"; shasum -a 256 "$(command -v gitleaks)"; } > "$L/identity.out" 2>&1
 run merge-base git merge-base --is-ancestor $BASE HEAD
 run gateway-race go test -count=1 -race -v ./internal/gateway ./cmd/gateway
 run no-skips-in-gateway-race bash -c "! grep -q -e '--- SKIP' -e '^=== SKIP' '$L/02-gateway-race.out'"
@@ -45,6 +47,6 @@ run openapi-equal-apart-from-description go run agents/runs/P2-T2/openapi_compar
 rm -f "$L/baseline-openapi.yaml"
 run git-diff-check git diff --check $BASE HEAD
 run status-clean bash -c 'test -z "$(git status --short)"'
-fails=$(grep -c 'exit=' "$L/SUMMARY.txt"); bad=$(grep 'exit=' "$L/SUMMARY.txt" | grep -vc 'exit=0 ')
-echo "TALLY commands=$fails failing=$bad" | tee -a "$L/SUMMARY.txt"
-echo ACCEPTDONE >> "$L/SUMMARY.txt"
+. "$HERE/accept_status.sh"
+accept_finish "$L" 23
+exit $?

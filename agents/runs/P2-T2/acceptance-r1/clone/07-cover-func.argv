@@ -1,0 +1,4 @@
+go
+tool
+cover
+-func=/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp.gpXNXbKqga/gateway.cover
