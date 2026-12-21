@@ -1,0 +1,5 @@
+--- FAIL: TestIdentityReadinessStaysFalseWithAWorkingIdentityStage (0.00s)
+    identity_handler_test.go:160: /readyz = 200 "ready\n"
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.486s
+FAIL

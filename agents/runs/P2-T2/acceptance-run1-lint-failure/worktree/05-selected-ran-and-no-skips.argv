@@ -1,0 +1,3 @@
+bash
+-c
+test $(grep -c -e '^--- PASS: Test' '/private/tmp/p2t2-accept/worktree/04-selected-race-x3.out') -gt 100 && ! grep -q -e '--- SKIP' '/private/tmp/p2t2-accept/worktree/04-selected-race-x3.out'

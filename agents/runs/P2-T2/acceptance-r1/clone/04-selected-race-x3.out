@@ -1,0 +1,1012 @@
+=== RUN   TestInClusterWireSerializationCredentialSeparationAndTrace
+--- PASS: TestInClusterWireSerializationCredentialSeparationAndTrace (0.04s)
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/unauthenticated
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/default-only_audience
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/status_error
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/sa_uid_replaced
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/agent_missing_from_the_wire_(404)
+--- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies (0.08s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/unauthenticated (0.01s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/default-only_audience (0.01s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/status_error (0.01s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/sa_uid_replaced (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/agent_missing_from_the_wire_(404) (0.02s)
+=== RUN   TestInClusterHTTPFailuresAreUnavailableOnEveryOperation
+--- PASS: TestInClusterHTTPFailuresAreUnavailableOnEveryOperation (0.39s)
+=== RUN   TestInClusterMalformedResponseIsUnavailable
+--- PASS: TestInClusterMalformedResponseIsUnavailable (0.06s)
+=== RUN   TestInClusterUntrustedCAIsRefusedBeforeAnyRequestIsServed
+2026/12/21 12:43:43 http: TLS handshake error from 127.0.0.1:53989: remote error: tls: bad certificate
+--- PASS: TestInClusterUntrustedCAIsRefusedBeforeAnyRequestIsServed (0.01s)
+=== RUN   TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched
+--- PASS: TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched (0.11s)
+=== RUN   TestInClusterWarningHeadersAndErrorTextAreNeverLogged
+--- PASS: TestInClusterWarningHeadersAndErrorTextAreNeverLogged (0.03s)
+=== RUN   TestInClusterWholeOperationDeadlineAcrossTheLookupSequence
+--- PASS: TestInClusterWholeOperationDeadlineAcrossTheLookupSequence (1.54s)
+=== RUN   TestInClusterCallerCancellationStopsTheOperation
+--- PASS: TestInClusterCallerCancellationStopsTheOperation (0.03s)
+=== RUN   TestInClusterEarlierCallerDeadlineWinsOverTheDefault
+--- PASS: TestInClusterEarlierCallerDeadlineWinsOverTheDefault (0.16s)
+=== RUN   TestInClusterRetryAfterStaysInsideTheDeadline
+    client_test.go:503: SDK made 1 wire attempt(s) for the failed TokenReview inside the deadline
+--- PASS: TestInClusterRetryAfterStaysInsideTheDeadline (0.71s)
+=== RUN   TestInClusterCloseReleasesIdleConnections
+--- PASS: TestInClusterCloseReleasesIdleConnections (0.04s)
+=== RUN   TestInClusterEnvironmentProxyIsNeverUsed
+--- PASS: TestInClusterEnvironmentProxyIsNeverUsed (0.02s)
+=== RUN   TestInClusterConfigurationRequirements
+=== RUN   TestInClusterConfigurationRequirements/nil
+=== RUN   TestInClusterConfigurationRequirements/http_scheme
+=== RUN   TestInClusterConfigurationRequirements/no_scheme
+=== RUN   TestInClusterConfigurationRequirements/userinfo_in_host
+=== RUN   TestInClusterConfigurationRequirements/empty_host
+=== RUN   TestInClusterConfigurationRequirements/insecure
+=== RUN   TestInClusterConfigurationRequirements/no_CA_file
+=== RUN   TestInClusterConfigurationRequirements/missing_CA_file
+=== RUN   TestInClusterConfigurationRequirements/empty_CA_file
+=== RUN   TestInClusterConfigurationRequirements/garbage_CA_file
+=== RUN   TestInClusterConfigurationRequirements/CA_data_instead_of_file
+=== RUN   TestInClusterConfigurationRequirements/no_token_file
+=== RUN   TestInClusterConfigurationRequirements/missing_token_file
+=== RUN   TestInClusterConfigurationRequirements/empty_token_file
+=== RUN   TestInClusterConfigurationRequirements/whitespace_token_file
+=== RUN   TestInClusterConfigurationRequirements/static_token_only
+=== RUN   TestInClusterConfigurationRequirements/exec_plugin
+=== RUN   TestInClusterConfigurationRequirements/auth_provider
+=== RUN   TestInClusterConfigurationRequirements/basic_auth
+=== RUN   TestInClusterConfigurationRequirements/impersonation
+=== RUN   TestInClusterConfigurationRequirements/client_cert
+--- PASS: TestInClusterConfigurationRequirements (0.03s)
+    --- PASS: TestInClusterConfigurationRequirements/nil (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/http_scheme (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_scheme (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/userinfo_in_host (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_host (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/insecure (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/missing_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/garbage_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/CA_data_instead_of_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/missing_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/whitespace_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/static_token_only (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/exec_plugin (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/auth_provider (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/basic_auth (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/impersonation (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/client_cert (0.00s)
+=== RUN   TestInClusterLoaderFailureIsFixedAndPerformsNoNetwork
+--- PASS: TestInClusterLoaderFailureIsFixedAndPerformsNoNetwork (0.00s)
+=== RUN   TestInClusterUsesTheEstablishedLoader
+--- PASS: TestInClusterUsesTheEstablishedLoader (0.02s)
+=== RUN   TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline
+--- PASS: TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline (0.02s)
+=== RUN   TestIdentityLikeInputCannotChangeTheOutcome
+--- PASS: TestIdentityLikeInputCannotChangeTheOutcome (0.00s)
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/rejected_credential
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/not_mapped
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/wrapped_classification
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/rejected_credential
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/not_mapped
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/wrapped_classification
+--- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract (0.03s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/rejected_credential (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/not_mapped (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/wrapped_classification (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/rejected_credential (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/not_mapped (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/wrapped_classification (0.00s)
+=== RUN   TestIdentityHandlerOriginalCredentialReachesTheIdentifierUnchanged
+--- PASS: TestIdentityHandlerOriginalCredentialReachesTheIdentifierUnchanged (0.00s)
+=== RUN   TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier
+--- PASS: TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier (0.01s)
+=== RUN   TestIdentityReadinessStaysFalseWithAWorkingIdentityStage
+--- PASS: TestIdentityReadinessStaysFalseWithAWorkingIdentityStage (0.00s)
+=== RUN   TestIdentityNoRequestFieldEstablishesIdentity
+--- PASS: TestIdentityNoRequestFieldEstablishesIdentity (0.00s)
+=== RUN   TestIdentityRequestContextReachesTheIdentifier
+--- PASS: TestIdentityRequestContextReachesTheIdentifier (0.00s)
+=== RUN   TestIdentityRequestIDFailureStillFailsClosedAfterAValidIdentity
+--- PASS: TestIdentityRequestIDFailureStillFailsClosedAfterAValidIdentity (0.00s)
+=== RUN   TestIdentityOfflineModeIsUnchangedAndNeverAdmits
+--- PASS: TestIdentityOfflineModeIsUnchangedAndNeverAdmits (0.00s)
+=== RUN   TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching
+--- PASS: TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching (0.00s)
+=== RUN   TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed
+--- PASS: TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed (0.00s)
+=== RUN   TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse
+--- PASS: TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse (0.00s)
+=== RUN   TestIdentityValidMappingReturnsExactIdentityAndTrace
+--- PASS: TestIdentityValidMappingReturnsExactIdentityAndTrace (0.00s)
+=== RUN   TestIdentityNilAndEmptyInputsFailClosed
+--- PASS: TestIdentityNilAndEmptyInputsFailClosed (0.00s)
+=== RUN   TestTokenReviewClassification
+=== RUN   TestTokenReviewClassification/api_error
+=== RUN   TestTokenReviewClassification/api_forbidden
+=== RUN   TestTokenReviewClassification/nil_status
+=== RUN   TestTokenReviewClassification/status_error_beats_authenticated
+=== RUN   TestTokenReviewClassification/status_error_with_unauthenticated
+=== RUN   TestTokenReviewClassification/not_authenticated
+=== RUN   TestTokenReviewClassification/no_audiences
+=== RUN   TestTokenReviewClassification/empty_audiences
+=== RUN   TestTokenReviewClassification/api_default_audience_only
+=== RUN   TestTokenReviewClassification/unrelated_audience
+=== RUN   TestTokenReviewClassification/audience_prefix_not_accepted
+=== RUN   TestTokenReviewClassification/audience_among_others
+=== RUN   TestTokenReviewClassification/empty_username
+=== RUN   TestTokenReviewClassification/empty_uid
+--- PASS: TestTokenReviewClassification (0.00s)
+    --- PASS: TestTokenReviewClassification/api_error (0.00s)
+    --- PASS: TestTokenReviewClassification/api_forbidden (0.00s)
+    --- PASS: TestTokenReviewClassification/nil_status (0.00s)
+    --- PASS: TestTokenReviewClassification/status_error_beats_authenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/status_error_with_unauthenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/not_authenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/no_audiences (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_audiences (0.00s)
+    --- PASS: TestTokenReviewClassification/api_default_audience_only (0.00s)
+    --- PASS: TestTokenReviewClassification/unrelated_audience (0.00s)
+    --- PASS: TestTokenReviewClassification/audience_prefix_not_accepted (0.00s)
+    --- PASS: TestTokenReviewClassification/audience_among_others (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_username (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_uid (0.00s)
+=== RUN   TestTokenReviewDoesNotUseEchoedRequestAudience
+--- PASS: TestTokenReviewDoesNotUseEchoedRequestAudience (0.00s)
+=== RUN   TestIdentityPrincipalMustBeCanonical
+=== RUN   TestIdentityPrincipalMustBeCanonical/""
+=== RUN   TestIdentityPrincipalMustBeCanonical/"alice"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:node:n1"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount::planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner:extra"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"SYSTEM:serviceaccount:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:Team-A:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team_a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:Planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"_system:serviceaccount:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner_"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner\n"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccounts:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:pl/anner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:planner"
+--- PASS: TestIdentityPrincipalMustBeCanonical (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"alice" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:node:n1" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount::planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner:extra" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"SYSTEM:serviceaccount:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:Team-A:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team_a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:Planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"_system:serviceaccount:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner_" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner\n" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccounts:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:pl/anner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:planner" (0.00s)
+=== RUN   TestIdentityGroupsAndExtraDoNotChooseTheMapping
+--- PASS: TestIdentityGroupsAndExtraDoNotChooseTheMapping (0.00s)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_5xx
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_403
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_429
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_terminating_phase
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_empty_phase
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_empty
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_recreated_uid_differs_from_label
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_namespace
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_namespace
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_recreated_(uid_differs_from_token)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_uid_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_wrong_(agent_recreated)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_no_owner
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_not_controller
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_controller_false
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_kind
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_apiVersion
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_two_controller_owners
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_duplicate_identical_controller_owners
+--- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable (0.01s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_5xx (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_403 (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_429 (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_terminating_phase (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_empty_phase (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_empty (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_recreated_uid_differs_from_label (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_namespace (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_namespace (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_recreated_(uid_differs_from_token) (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_uid_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_wrong_(agent_recreated) (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_no_owner (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_not_controller (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_controller_false (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_kind (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_apiVersion (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_two_controller_owners (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_duplicate_identical_controller_owners (0.00s)
+=== RUN   TestMappingExtraLabelsAndNonControllerRefsDoNotConfer
+--- PASS: TestMappingExtraLabelsAndNonControllerRefsDoNotConfer (0.00s)
+=== RUN   TestMappingAgentAndTenantNeedNoChildLabels
+--- PASS: TestMappingAgentAndTenantNeedNoChildLabels (0.00s)
+=== RUN   TestIdentityNoCacheAcrossObjectChanges
+--- PASS: TestIdentityNoCacheAcrossObjectChanges (0.00s)
+=== RUN   TestIdentityContextReachesEveryOperation
+--- PASS: TestIdentityContextReachesEveryOperation (0.00s)
+=== RUN   TestInClusterWireSerializationCredentialSeparationAndTrace
+--- PASS: TestInClusterWireSerializationCredentialSeparationAndTrace (0.02s)
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/unauthenticated
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/default-only_audience
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/status_error
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/sa_uid_replaced
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/agent_missing_from_the_wire_(404)
+--- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies (0.10s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/unauthenticated (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/default-only_audience (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/status_error (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/sa_uid_replaced (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/agent_missing_from_the_wire_(404) (0.02s)
+=== RUN   TestInClusterHTTPFailuresAreUnavailableOnEveryOperation
+--- PASS: TestInClusterHTTPFailuresAreUnavailableOnEveryOperation (0.44s)
+=== RUN   TestInClusterMalformedResponseIsUnavailable
+--- PASS: TestInClusterMalformedResponseIsUnavailable (0.06s)
+=== RUN   TestInClusterUntrustedCAIsRefusedBeforeAnyRequestIsServed
+2026/12/21 12:43:46 http: TLS handshake error from 127.0.0.1:54109: remote error: tls: bad certificate
+--- PASS: TestInClusterUntrustedCAIsRefusedBeforeAnyRequestIsServed (0.01s)
+=== RUN   TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched
+--- PASS: TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched (0.12s)
+=== RUN   TestInClusterWarningHeadersAndErrorTextAreNeverLogged
+--- PASS: TestInClusterWarningHeadersAndErrorTextAreNeverLogged (0.05s)
+=== RUN   TestInClusterWholeOperationDeadlineAcrossTheLookupSequence
+--- PASS: TestInClusterWholeOperationDeadlineAcrossTheLookupSequence (1.53s)
+=== RUN   TestInClusterCallerCancellationStopsTheOperation
+--- PASS: TestInClusterCallerCancellationStopsTheOperation (0.02s)
+=== RUN   TestInClusterEarlierCallerDeadlineWinsOverTheDefault
+--- PASS: TestInClusterEarlierCallerDeadlineWinsOverTheDefault (0.16s)
+=== RUN   TestInClusterRetryAfterStaysInsideTheDeadline
+    client_test.go:503: SDK made 1 wire attempt(s) for the failed TokenReview inside the deadline
+--- PASS: TestInClusterRetryAfterStaysInsideTheDeadline (0.71s)
+=== RUN   TestInClusterCloseReleasesIdleConnections
+--- PASS: TestInClusterCloseReleasesIdleConnections (0.04s)
+=== RUN   TestInClusterEnvironmentProxyIsNeverUsed
+--- PASS: TestInClusterEnvironmentProxyIsNeverUsed (0.02s)
+=== RUN   TestInClusterConfigurationRequirements
+=== RUN   TestInClusterConfigurationRequirements/nil
+=== RUN   TestInClusterConfigurationRequirements/http_scheme
+=== RUN   TestInClusterConfigurationRequirements/no_scheme
+=== RUN   TestInClusterConfigurationRequirements/userinfo_in_host
+=== RUN   TestInClusterConfigurationRequirements/empty_host
+=== RUN   TestInClusterConfigurationRequirements/insecure
+=== RUN   TestInClusterConfigurationRequirements/no_CA_file
+=== RUN   TestInClusterConfigurationRequirements/missing_CA_file
+=== RUN   TestInClusterConfigurationRequirements/empty_CA_file
+=== RUN   TestInClusterConfigurationRequirements/garbage_CA_file
+=== RUN   TestInClusterConfigurationRequirements/CA_data_instead_of_file
+=== RUN   TestInClusterConfigurationRequirements/no_token_file
+=== RUN   TestInClusterConfigurationRequirements/missing_token_file
+=== RUN   TestInClusterConfigurationRequirements/empty_token_file
+=== RUN   TestInClusterConfigurationRequirements/whitespace_token_file
+=== RUN   TestInClusterConfigurationRequirements/static_token_only
+=== RUN   TestInClusterConfigurationRequirements/exec_plugin
+=== RUN   TestInClusterConfigurationRequirements/auth_provider
+=== RUN   TestInClusterConfigurationRequirements/basic_auth
+=== RUN   TestInClusterConfigurationRequirements/impersonation
+=== RUN   TestInClusterConfigurationRequirements/client_cert
+--- PASS: TestInClusterConfigurationRequirements (0.02s)
+    --- PASS: TestInClusterConfigurationRequirements/nil (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/http_scheme (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_scheme (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/userinfo_in_host (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_host (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/insecure (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/missing_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/garbage_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/CA_data_instead_of_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/missing_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/whitespace_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/static_token_only (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/exec_plugin (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/auth_provider (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/basic_auth (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/impersonation (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/client_cert (0.00s)
+=== RUN   TestInClusterLoaderFailureIsFixedAndPerformsNoNetwork
+--- PASS: TestInClusterLoaderFailureIsFixedAndPerformsNoNetwork (0.00s)
+=== RUN   TestInClusterUsesTheEstablishedLoader
+--- PASS: TestInClusterUsesTheEstablishedLoader (0.02s)
+=== RUN   TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline
+--- PASS: TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline (0.02s)
+=== RUN   TestIdentityLikeInputCannotChangeTheOutcome
+--- PASS: TestIdentityLikeInputCannotChangeTheOutcome (0.00s)
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/rejected_credential
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/not_mapped
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/wrapped_classification
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/rejected_credential
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/not_mapped
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/wrapped_classification
+--- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract (0.03s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/rejected_credential (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/not_mapped (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/wrapped_classification (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/rejected_credential (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/not_mapped (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/wrapped_classification (0.00s)
+=== RUN   TestIdentityHandlerOriginalCredentialReachesTheIdentifierUnchanged
+--- PASS: TestIdentityHandlerOriginalCredentialReachesTheIdentifierUnchanged (0.00s)
+=== RUN   TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier
+--- PASS: TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier (0.01s)
+=== RUN   TestIdentityReadinessStaysFalseWithAWorkingIdentityStage
+--- PASS: TestIdentityReadinessStaysFalseWithAWorkingIdentityStage (0.00s)
+=== RUN   TestIdentityNoRequestFieldEstablishesIdentity
+--- PASS: TestIdentityNoRequestFieldEstablishesIdentity (0.00s)
+=== RUN   TestIdentityRequestContextReachesTheIdentifier
+--- PASS: TestIdentityRequestContextReachesTheIdentifier (0.00s)
+=== RUN   TestIdentityRequestIDFailureStillFailsClosedAfterAValidIdentity
+--- PASS: TestIdentityRequestIDFailureStillFailsClosedAfterAValidIdentity (0.00s)
+=== RUN   TestIdentityOfflineModeIsUnchangedAndNeverAdmits
+--- PASS: TestIdentityOfflineModeIsUnchangedAndNeverAdmits (0.00s)
+=== RUN   TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching
+--- PASS: TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching (0.00s)
+=== RUN   TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed
+--- PASS: TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed (0.00s)
+=== RUN   TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse
+--- PASS: TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse (0.00s)
+=== RUN   TestIdentityValidMappingReturnsExactIdentityAndTrace
+--- PASS: TestIdentityValidMappingReturnsExactIdentityAndTrace (0.00s)
+=== RUN   TestIdentityNilAndEmptyInputsFailClosed
+--- PASS: TestIdentityNilAndEmptyInputsFailClosed (0.00s)
+=== RUN   TestTokenReviewClassification
+=== RUN   TestTokenReviewClassification/api_error
+=== RUN   TestTokenReviewClassification/api_forbidden
+=== RUN   TestTokenReviewClassification/nil_status
+=== RUN   TestTokenReviewClassification/status_error_beats_authenticated
+=== RUN   TestTokenReviewClassification/status_error_with_unauthenticated
+=== RUN   TestTokenReviewClassification/not_authenticated
+=== RUN   TestTokenReviewClassification/no_audiences
+=== RUN   TestTokenReviewClassification/empty_audiences
+=== RUN   TestTokenReviewClassification/api_default_audience_only
+=== RUN   TestTokenReviewClassification/unrelated_audience
+=== RUN   TestTokenReviewClassification/audience_prefix_not_accepted
+=== RUN   TestTokenReviewClassification/audience_among_others
+=== RUN   TestTokenReviewClassification/empty_username
+=== RUN   TestTokenReviewClassification/empty_uid
+--- PASS: TestTokenReviewClassification (0.00s)
+    --- PASS: TestTokenReviewClassification/api_error (0.00s)
+    --- PASS: TestTokenReviewClassification/api_forbidden (0.00s)
+    --- PASS: TestTokenReviewClassification/nil_status (0.00s)
+    --- PASS: TestTokenReviewClassification/status_error_beats_authenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/status_error_with_unauthenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/not_authenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/no_audiences (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_audiences (0.00s)
+    --- PASS: TestTokenReviewClassification/api_default_audience_only (0.00s)
+    --- PASS: TestTokenReviewClassification/unrelated_audience (0.00s)
+    --- PASS: TestTokenReviewClassification/audience_prefix_not_accepted (0.00s)
+    --- PASS: TestTokenReviewClassification/audience_among_others (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_username (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_uid (0.00s)
+=== RUN   TestTokenReviewDoesNotUseEchoedRequestAudience
+--- PASS: TestTokenReviewDoesNotUseEchoedRequestAudience (0.00s)
+=== RUN   TestIdentityPrincipalMustBeCanonical
+=== RUN   TestIdentityPrincipalMustBeCanonical/""
+=== RUN   TestIdentityPrincipalMustBeCanonical/"alice"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:node:n1"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount::planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner:extra"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"SYSTEM:serviceaccount:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:Team-A:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team_a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:Planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"_system:serviceaccount:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner_"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner\n"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccounts:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:pl/anner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:planner"
+--- PASS: TestIdentityPrincipalMustBeCanonical (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"alice" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:node:n1" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount::planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner:extra" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"SYSTEM:serviceaccount:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:Team-A:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team_a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:Planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"_system:serviceaccount:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner_" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner\n" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccounts:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:pl/anner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:planner" (0.00s)
+=== RUN   TestIdentityGroupsAndExtraDoNotChooseTheMapping
+--- PASS: TestIdentityGroupsAndExtraDoNotChooseTheMapping (0.00s)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_5xx
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_403
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_429
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_terminating_phase
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_empty_phase
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_empty
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_recreated_uid_differs_from_label
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_namespace
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_namespace
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_recreated_(uid_differs_from_token)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_uid_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_wrong_(agent_recreated)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_no_owner
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_not_controller
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_controller_false
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_kind
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_apiVersion
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_two_controller_owners
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_duplicate_identical_controller_owners
+--- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable (0.01s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_5xx (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_403 (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_429 (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_terminating_phase (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_empty_phase (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_empty (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_recreated_uid_differs_from_label (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_namespace (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_namespace (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_recreated_(uid_differs_from_token) (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_uid_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_wrong_(agent_recreated) (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_no_owner (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_not_controller (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_controller_false (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_kind (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_apiVersion (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_two_controller_owners (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_duplicate_identical_controller_owners (0.00s)
+=== RUN   TestMappingExtraLabelsAndNonControllerRefsDoNotConfer
+--- PASS: TestMappingExtraLabelsAndNonControllerRefsDoNotConfer (0.00s)
+=== RUN   TestMappingAgentAndTenantNeedNoChildLabels
+--- PASS: TestMappingAgentAndTenantNeedNoChildLabels (0.00s)
+=== RUN   TestIdentityNoCacheAcrossObjectChanges
+--- PASS: TestIdentityNoCacheAcrossObjectChanges (0.00s)
+=== RUN   TestIdentityContextReachesEveryOperation
+--- PASS: TestIdentityContextReachesEveryOperation (0.00s)
+=== RUN   TestInClusterWireSerializationCredentialSeparationAndTrace
+--- PASS: TestInClusterWireSerializationCredentialSeparationAndTrace (0.02s)
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/unauthenticated
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/default-only_audience
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/status_error
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/sa_uid_replaced
+=== RUN   TestInClusterRealClientDeniesWhatTheWorldDenies/agent_missing_from_the_wire_(404)
+--- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies (0.09s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/unauthenticated (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/default-only_audience (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/status_error (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/sa_uid_replaced (0.02s)
+    --- PASS: TestInClusterRealClientDeniesWhatTheWorldDenies/agent_missing_from_the_wire_(404) (0.02s)
+=== RUN   TestInClusterHTTPFailuresAreUnavailableOnEveryOperation
+--- PASS: TestInClusterHTTPFailuresAreUnavailableOnEveryOperation (0.44s)
+=== RUN   TestInClusterMalformedResponseIsUnavailable
+--- PASS: TestInClusterMalformedResponseIsUnavailable (0.10s)
+=== RUN   TestInClusterUntrustedCAIsRefusedBeforeAnyRequestIsServed
+2026/12/21 12:43:50 http: TLS handshake error from 127.0.0.1:54230: remote error: tls: bad certificate
+--- PASS: TestInClusterUntrustedCAIsRefusedBeforeAnyRequestIsServed (0.02s)
+=== RUN   TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched
+--- PASS: TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched (0.15s)
+=== RUN   TestInClusterWarningHeadersAndErrorTextAreNeverLogged
+--- PASS: TestInClusterWarningHeadersAndErrorTextAreNeverLogged (0.04s)
+=== RUN   TestInClusterWholeOperationDeadlineAcrossTheLookupSequence
+--- PASS: TestInClusterWholeOperationDeadlineAcrossTheLookupSequence (1.54s)
+=== RUN   TestInClusterCallerCancellationStopsTheOperation
+--- PASS: TestInClusterCallerCancellationStopsTheOperation (0.02s)
+=== RUN   TestInClusterEarlierCallerDeadlineWinsOverTheDefault
+--- PASS: TestInClusterEarlierCallerDeadlineWinsOverTheDefault (0.16s)
+=== RUN   TestInClusterRetryAfterStaysInsideTheDeadline
+    client_test.go:503: SDK made 1 wire attempt(s) for the failed TokenReview inside the deadline
+--- PASS: TestInClusterRetryAfterStaysInsideTheDeadline (0.71s)
+=== RUN   TestInClusterCloseReleasesIdleConnections
+--- PASS: TestInClusterCloseReleasesIdleConnections (0.03s)
+=== RUN   TestInClusterEnvironmentProxyIsNeverUsed
+--- PASS: TestInClusterEnvironmentProxyIsNeverUsed (0.02s)
+=== RUN   TestInClusterConfigurationRequirements
+=== RUN   TestInClusterConfigurationRequirements/nil
+=== RUN   TestInClusterConfigurationRequirements/http_scheme
+=== RUN   TestInClusterConfigurationRequirements/no_scheme
+=== RUN   TestInClusterConfigurationRequirements/userinfo_in_host
+=== RUN   TestInClusterConfigurationRequirements/empty_host
+=== RUN   TestInClusterConfigurationRequirements/insecure
+=== RUN   TestInClusterConfigurationRequirements/no_CA_file
+=== RUN   TestInClusterConfigurationRequirements/missing_CA_file
+=== RUN   TestInClusterConfigurationRequirements/empty_CA_file
+=== RUN   TestInClusterConfigurationRequirements/garbage_CA_file
+=== RUN   TestInClusterConfigurationRequirements/CA_data_instead_of_file
+=== RUN   TestInClusterConfigurationRequirements/no_token_file
+=== RUN   TestInClusterConfigurationRequirements/missing_token_file
+=== RUN   TestInClusterConfigurationRequirements/empty_token_file
+=== RUN   TestInClusterConfigurationRequirements/whitespace_token_file
+=== RUN   TestInClusterConfigurationRequirements/static_token_only
+=== RUN   TestInClusterConfigurationRequirements/exec_plugin
+=== RUN   TestInClusterConfigurationRequirements/auth_provider
+=== RUN   TestInClusterConfigurationRequirements/basic_auth
+=== RUN   TestInClusterConfigurationRequirements/impersonation
+=== RUN   TestInClusterConfigurationRequirements/client_cert
+--- PASS: TestInClusterConfigurationRequirements (0.02s)
+    --- PASS: TestInClusterConfigurationRequirements/nil (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/http_scheme (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_scheme (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/userinfo_in_host (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_host (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/insecure (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/missing_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/garbage_CA_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/CA_data_instead_of_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/no_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/missing_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/empty_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/whitespace_token_file (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/static_token_only (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/exec_plugin (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/auth_provider (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/basic_auth (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/impersonation (0.00s)
+    --- PASS: TestInClusterConfigurationRequirements/client_cert (0.00s)
+=== RUN   TestInClusterLoaderFailureIsFixedAndPerformsNoNetwork
+--- PASS: TestInClusterLoaderFailureIsFixedAndPerformsNoNetwork (0.00s)
+=== RUN   TestInClusterUsesTheEstablishedLoader
+--- PASS: TestInClusterUsesTheEstablishedLoader (0.02s)
+=== RUN   TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline
+--- PASS: TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline (0.02s)
+=== RUN   TestIdentityLikeInputCannotChangeTheOutcome
+--- PASS: TestIdentityLikeInputCannotChangeTheOutcome (0.00s)
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/rejected_credential
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/not_mapped
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/wrapped_classification
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/rejected_credential
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/not_mapped
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed
+=== RUN   TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/wrapped_classification
+--- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract (0.03s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/rejected_credential (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/not_mapped (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/wrapped_classification (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/rejected_credential (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/not_mapped (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed (0.00s)
+    --- PASS: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/wrapped_classification (0.00s)
+=== RUN   TestIdentityHandlerOriginalCredentialReachesTheIdentifierUnchanged
+--- PASS: TestIdentityHandlerOriginalCredentialReachesTheIdentifierUnchanged (0.00s)
+=== RUN   TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier
+--- PASS: TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier (0.01s)
+=== RUN   TestIdentityReadinessStaysFalseWithAWorkingIdentityStage
+--- PASS: TestIdentityReadinessStaysFalseWithAWorkingIdentityStage (0.00s)
+=== RUN   TestIdentityNoRequestFieldEstablishesIdentity
+--- PASS: TestIdentityNoRequestFieldEstablishesIdentity (0.00s)
+=== RUN   TestIdentityRequestContextReachesTheIdentifier
+--- PASS: TestIdentityRequestContextReachesTheIdentifier (0.00s)
+=== RUN   TestIdentityRequestIDFailureStillFailsClosedAfterAValidIdentity
+--- PASS: TestIdentityRequestIDFailureStillFailsClosedAfterAValidIdentity (0.00s)
+=== RUN   TestIdentityOfflineModeIsUnchangedAndNeverAdmits
+--- PASS: TestIdentityOfflineModeIsUnchangedAndNeverAdmits (0.00s)
+=== RUN   TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching
+--- PASS: TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching (0.00s)
+=== RUN   TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed
+--- PASS: TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed (0.00s)
+=== RUN   TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse
+--- PASS: TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse (0.00s)
+=== RUN   TestIdentityValidMappingReturnsExactIdentityAndTrace
+--- PASS: TestIdentityValidMappingReturnsExactIdentityAndTrace (0.00s)
+=== RUN   TestIdentityNilAndEmptyInputsFailClosed
+--- PASS: TestIdentityNilAndEmptyInputsFailClosed (0.00s)
+=== RUN   TestTokenReviewClassification
+=== RUN   TestTokenReviewClassification/api_error
+=== RUN   TestTokenReviewClassification/api_forbidden
+=== RUN   TestTokenReviewClassification/nil_status
+=== RUN   TestTokenReviewClassification/status_error_beats_authenticated
+=== RUN   TestTokenReviewClassification/status_error_with_unauthenticated
+=== RUN   TestTokenReviewClassification/not_authenticated
+=== RUN   TestTokenReviewClassification/no_audiences
+=== RUN   TestTokenReviewClassification/empty_audiences
+=== RUN   TestTokenReviewClassification/api_default_audience_only
+=== RUN   TestTokenReviewClassification/unrelated_audience
+=== RUN   TestTokenReviewClassification/audience_prefix_not_accepted
+=== RUN   TestTokenReviewClassification/audience_among_others
+=== RUN   TestTokenReviewClassification/empty_username
+=== RUN   TestTokenReviewClassification/empty_uid
+--- PASS: TestTokenReviewClassification (0.00s)
+    --- PASS: TestTokenReviewClassification/api_error (0.00s)
+    --- PASS: TestTokenReviewClassification/api_forbidden (0.00s)
+    --- PASS: TestTokenReviewClassification/nil_status (0.00s)
+    --- PASS: TestTokenReviewClassification/status_error_beats_authenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/status_error_with_unauthenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/not_authenticated (0.00s)
+    --- PASS: TestTokenReviewClassification/no_audiences (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_audiences (0.00s)
+    --- PASS: TestTokenReviewClassification/api_default_audience_only (0.00s)
+    --- PASS: TestTokenReviewClassification/unrelated_audience (0.00s)
+    --- PASS: TestTokenReviewClassification/audience_prefix_not_accepted (0.00s)
+    --- PASS: TestTokenReviewClassification/audience_among_others (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_username (0.00s)
+    --- PASS: TestTokenReviewClassification/empty_uid (0.00s)
+=== RUN   TestTokenReviewDoesNotUseEchoedRequestAudience
+--- PASS: TestTokenReviewDoesNotUseEchoedRequestAudience (0.00s)
+=== RUN   TestIdentityPrincipalMustBeCanonical
+=== RUN   TestIdentityPrincipalMustBeCanonical/""
+=== RUN   TestIdentityPrincipalMustBeCanonical/"alice"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:node:n1"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount::planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner:extra"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"SYSTEM:serviceaccount:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:Team-A:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team_a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:Planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"_system:serviceaccount:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner_"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner\n"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccounts:team-a:planner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:pl/anner"
+=== RUN   TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:planner"
+--- PASS: TestIdentityPrincipalMustBeCanonical (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"alice" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:node:n1" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount::planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner:extra" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"SYSTEM:serviceaccount:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:Team-A:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team_a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:Planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"_system:serviceaccount:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner_" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:planner\n" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccounts:team-a:planner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:team-a:pl/anner" (0.00s)
+    --- PASS: TestIdentityPrincipalMustBeCanonical/"system:serviceaccount:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:planner" (0.00s)
+=== RUN   TestIdentityGroupsAndExtraDoNotChooseTheMapping
+--- PASS: TestIdentityGroupsAndExtraDoNotChooseTheMapping (0.00s)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_5xx
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_403
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_429
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_terminating_phase
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_empty_phase
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_empty
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_recreated_uid_differs_from_label
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_namespace
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/agent_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_not_found
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_read_failure
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_nil
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_namespace
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_no_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_recreated_(uid_differs_from_token)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_deleting
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_uid_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_wrong
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_wrong_(agent_recreated)
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_missing
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_no_owner
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_not_controller
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_controller_false
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_uid
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_name
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_kind
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_apiVersion
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_two_controller_owners
+=== RUN   TestMappingEveryDefectIsForbiddenOrUnavailable/sa_duplicate_identical_controller_owners
+--- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable (0.01s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_5xx (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_403 (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_429 (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_terminating_phase (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_empty_phase (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_tenant_uid_label_empty (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_recreated_uid_differs_from_label (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_wrong_namespace (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_not_found (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_read_failure (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_nil (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_wrong_namespace (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_no_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_recreated_(uid_differs_from_token) (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_deleting (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_tenant_uid_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_wrong (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_wrong_(agent_recreated) (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_missing (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_no_owner (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_not_controller (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_controller_false (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_uid (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_name (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_kind (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_owner_wrong_apiVersion (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_two_controller_owners (0.00s)
+    --- PASS: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_duplicate_identical_controller_owners (0.00s)
+=== RUN   TestMappingExtraLabelsAndNonControllerRefsDoNotConfer
+--- PASS: TestMappingExtraLabelsAndNonControllerRefsDoNotConfer (0.00s)
+=== RUN   TestMappingAgentAndTenantNeedNoChildLabels
+--- PASS: TestMappingAgentAndTenantNeedNoChildLabels (0.00s)
+=== RUN   TestIdentityNoCacheAcrossObjectChanges
+--- PASS: TestIdentityNoCacheAcrossObjectChanges (0.00s)
+=== RUN   TestIdentityContextReachesEveryOperation
+--- PASS: TestIdentityContextReachesEveryOperation (0.00s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/internal/gateway	11.871s
+=== RUN   TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement
+--- PASS: TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement (0.00s)
+=== RUN   TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode
+--- PASS: TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode (0.00s)
+=== RUN   TestInClusterModeRejectsUnknownModesWithExit2
+--- PASS: TestInClusterModeRejectsUnknownModesWithExit2 (0.00s)
+=== RUN   TestInClusterModeHasNoEndpointTokenOrKubeconfigOptions
+--- PASS: TestInClusterModeHasNoEndpointTokenOrKubeconfigOptions (0.00s)
+=== RUN   TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt
+--- PASS: TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt (0.06s)
+=== RUN   TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement
+--- PASS: TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement (0.00s)
+=== RUN   TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode
+--- PASS: TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode (0.00s)
+=== RUN   TestInClusterModeRejectsUnknownModesWithExit2
+--- PASS: TestInClusterModeRejectsUnknownModesWithExit2 (0.00s)
+=== RUN   TestInClusterModeHasNoEndpointTokenOrKubeconfigOptions
+--- PASS: TestInClusterModeHasNoEndpointTokenOrKubeconfigOptions (0.00s)
+=== RUN   TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt
+--- PASS: TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt (0.04s)
+=== RUN   TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement
+--- PASS: TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement (0.00s)
+=== RUN   TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode
+--- PASS: TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode (0.00s)
+=== RUN   TestInClusterModeRejectsUnknownModesWithExit2
+--- PASS: TestInClusterModeRejectsUnknownModesWithExit2 (0.00s)
+=== RUN   TestInClusterModeHasNoEndpointTokenOrKubeconfigOptions
+--- PASS: TestInClusterModeHasNoEndpointTokenOrKubeconfigOptions (0.00s)
+=== RUN   TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt
+--- PASS: TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt (0.04s)
+PASS
+ok  	github.com/MenaceHecker/AgentPlane/cmd/gateway	2.257s

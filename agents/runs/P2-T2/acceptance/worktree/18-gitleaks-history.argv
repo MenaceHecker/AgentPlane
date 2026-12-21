@@ -1,0 +1,6 @@
+gitleaks
+git
+--redact
+--no-banner
+--log-opts=--all
+.

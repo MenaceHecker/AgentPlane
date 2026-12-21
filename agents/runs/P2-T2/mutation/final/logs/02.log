@@ -1,0 +1,10 @@
+--- FAIL: TestTokenReviewClassification (0.00s)
+    --- FAIL: TestTokenReviewClassification/no_audiences (0.00s)
+        identity_test.go:184: err = <nil>, want credential rejected
+    --- FAIL: TestTokenReviewClassification/empty_audiences (0.00s)
+        identity_test.go:184: err = <nil>, want credential rejected
+--- FAIL: TestTokenReviewDoesNotUseEchoedRequestAudience (0.00s)
+    identity_test.go:198: err = <nil>
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.502s
+FAIL

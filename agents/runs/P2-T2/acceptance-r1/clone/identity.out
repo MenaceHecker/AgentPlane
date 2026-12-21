@@ -1,0 +1,7 @@
+HEAD=ff78372cc9890134e43df0c682aca9d56777355a
+go version go1.27.5 darwin/arm64
+8.30.1
+Python 3.14.7
+Darwin 25.6.0 arm64
+GOFLAGS=-mod=readonly GOTOOLCHAIN=local
+93db8701802ccfc40a41970f816cedbd9cdd0cdd6bc9ee758166f4474acfa54b  /Users/tm2508/Dev/AgentPlane/bin/gitleaks

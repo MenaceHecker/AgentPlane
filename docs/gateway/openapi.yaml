@@ -9,8 +9,10 @@ info:
     **Status: Phase 0 contract, with a guarded bootstrap (P2-T1).** A
     bootstrap gateway process registers both routes and refuses every
     application request (`401 unauthenticated`, or `503 identity_unavailable`
-    for a bearer-shaped credential); it serves no successful response and is
-    never ready. Nothing else in this file is implemented, enforced or
+    for a bearer-shaped credential; with the explicit in-cluster identity mode
+    also `403 forbidden` for an unmapped identity and, for a verified one,
+    `503 audit_unavailable`); it serves no successful response and is never
+    ready. Nothing else in this file is implemented, enforced or
     measured. Runtime enforcement of authentication, budgets, rate limits,
     tool allowlists and audit is Phase 2 work, and the bootstrap's health and
     readiness probes are outside this API. Semantics come from ADR-004, ADR-005 and ADR-006 in `docs/adr/`;

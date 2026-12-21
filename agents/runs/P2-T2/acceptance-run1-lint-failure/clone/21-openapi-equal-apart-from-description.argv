@@ -1,0 +1,5 @@
+go
+run
+agents/runs/P2-T2/openapi_compare.go
+/private/tmp/p2t2-accept/clone/baseline-openapi.yaml
+docs/gateway/openapi.yaml

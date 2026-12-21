@@ -1,0 +1,7 @@
+--- FAIL: TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed (0.00s)
+    identity_handler_test.go:261: error = {Code:audit_unavailable Message:request admission is not available RequestID:66131a39b6564d6b219c0b397bce01b8}, want code "identity_unavailable" and a message
+--- FAIL: TestIdentityNilAndEmptyInputsFailClosed (0.00s)
+    identity_test.go:138: nil authenticator: <nil>
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.560s
+FAIL

@@ -1,0 +1,8 @@
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_wrong_(agent_recreated) (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/sa_agent_uid_label_missing (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.491s
+FAIL

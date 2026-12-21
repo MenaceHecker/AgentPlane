@@ -1,0 +1,11 @@
+--- FAIL: TestInClusterRealClientDeniesWhatTheWorldDenies (0.07s)
+    --- FAIL: TestInClusterRealClientDeniesWhatTheWorldDenies/sa_uid_replaced (0.01s)
+        client_test.go:238: err = <nil>, want identity is not mapped
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_recreated_(uid_differs_from_token) (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+--- FAIL: TestIdentityNoCacheAcrossObjectChanges (0.00s)
+    identity_test.go:360: UID replacement: <nil>
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.566s
+FAIL

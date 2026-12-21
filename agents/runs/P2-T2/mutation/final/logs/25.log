@@ -1,0 +1,32 @@
+--- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract (0.02s)
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/rejected_credential (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/not_mapped (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/verifier_unavailable (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/unclassified_error_fails_closed (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/wrapped_classification (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/rejected_credential (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/not_mapped (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/verifier_unavailable (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/unclassified_error_fails_closed (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/wrapped_classification (0.00s)
+        identity_handler_test.go:83: the request body was read before the refusal
+--- FAIL: TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier (0.00s)
+    identity_handler_test.go:125: body read
+--- FAIL: TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching (0.00s)
+    identity_handler_test.go:230: trace [review namespace/team-a tenant/team-a agent/team-a/planner serviceaccount/team-a/planner] reads 1
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.516s
+FAIL

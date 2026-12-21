@@ -1,0 +1,8 @@
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_no_uid (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_no_uid (0.00s)
+        identity_test.go:322: last operation = "serviceaccount/team-a/planner", want "agent/team-a/planner" (nothing after a failed check may run); trace [review namespace/team-a tenant/team-a agent/team-a/planner serviceaccount/team-a/planner]
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.482s
+FAIL

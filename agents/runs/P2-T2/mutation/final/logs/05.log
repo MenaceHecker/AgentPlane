@@ -1,0 +1,6 @@
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_recreated_uid_differs_from_label (0.00s)
+        identity_test.go:322: last operation = "serviceaccount/team-a/planner", want "tenant/team-a" (nothing after a failed check may run); trace [review namespace/team-a tenant/team-a agent/team-a/planner serviceaccount/team-a/planner]
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.535s
+FAIL

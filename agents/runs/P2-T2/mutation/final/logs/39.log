@@ -1,0 +1,5 @@
+--- FAIL: TestInClusterCloseReleasesIdleConnections (3.04s)
+    client_test.go:524: Close did not release the owned idle connection
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	3.585s
+FAIL

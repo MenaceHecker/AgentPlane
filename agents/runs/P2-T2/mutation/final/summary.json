@@ -1,0 +1,605 @@
+{
+  "after": [
+    {
+      "path": "cmd/gateway/main.go",
+      "sha256": "12d8341253a9c11c297f90b13ee13006c231d3e990141763f416f5395e8b380c"
+    },
+    {
+      "path": "internal/gateway/client.go",
+      "sha256": "501e7917be6ba32e289c198d950d3b1054e734b763293d83cb988989b23eee6f"
+    },
+    {
+      "path": "internal/gateway/config.go",
+      "sha256": "b716c6a1f973e1a7197083d105f6d7e98835b471353c18dc82981cb1fe925875"
+    },
+    {
+      "path": "internal/gateway/handler.go",
+      "sha256": "6699b43e1c438e166972048c90ec2c8e4dbeac8cb94b6345a4db8c74f45b10f8"
+    },
+    {
+      "path": "internal/gateway/identity.go",
+      "sha256": "5badc5d9b694bba3c11278ba9a9e735e47c1e757b53ee1ba37db8567f89ec855"
+    }
+  ],
+  "baseline": {
+    "after": {
+      "exit": 0,
+      "hung": false
+    },
+    "before": {
+      "exit": 0,
+      "hung": false
+    }
+  },
+  "before": [
+    {
+      "path": "cmd/gateway/main.go",
+      "sha256": "12d8341253a9c11c297f90b13ee13006c231d3e990141763f416f5395e8b380c"
+    },
+    {
+      "path": "internal/gateway/client.go",
+      "sha256": "501e7917be6ba32e289c198d950d3b1054e734b763293d83cb988989b23eee6f"
+    },
+    {
+      "path": "internal/gateway/config.go",
+      "sha256": "b716c6a1f973e1a7197083d105f6d7e98835b471353c18dc82981cb1fe925875"
+    },
+    {
+      "path": "internal/gateway/handler.go",
+      "sha256": "6699b43e1c438e166972048c90ec2c8e4dbeac8cb94b6345a4db8c74f45b10f8"
+    },
+    {
+      "path": "internal/gateway/identity.go",
+      "sha256": "5badc5d9b694bba3c11278ba9a9e735e47c1e757b53ee1ba37db8567f89ec855"
+    }
+  ],
+  "mutants": [
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestTokenReviewClassification",
+        "TestTokenReviewDoesNotUseEchoedRequestAudience"
+      ],
+      "hung": false,
+      "n": 1,
+      "name": "omit response-audience validation",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestTokenReviewClassification|TestTokenReviewDoesNotUseEchoedRequestAudience"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestTokenReviewClassification",
+        "TestTokenReviewDoesNotUseEchoedRequestAudience"
+      ],
+      "hung": false,
+      "n": 2,
+      "name": "accept empty audiences",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestTokenReviewClassification|TestTokenReviewDoesNotUseEchoedRequestAudience"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterRealClientDeniesWhatTheWorldDenies",
+        "TestTokenReviewClassification"
+      ],
+      "hung": false,
+      "n": 3,
+      "name": "ignore TokenReview status.error",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestTokenReviewClassification|TestInClusterRealClientDeniesWhatTheWorldDenies"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityNoCacheAcrossObjectChanges",
+        "TestInClusterRealClientDeniesWhatTheWorldDenies",
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 4,
+      "name": "omit ServiceAccount UID comparison",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable|TestIdentityNoCacheAcrossObjectChanges|TestInClusterRealClientDeniesWhatTheWorldDenies"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 5,
+      "name": "omit Tenant UID check against the namespace label",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 6,
+      "name": "omit namespace tenant-uid label requirement",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 7,
+      "name": "omit ServiceAccount controller-owner check",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable|TestMappingExtraLabelsAndNonControllerRefsDoNotConfer"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable",
+        "TestMappingExtraLabelsAndNonControllerRefsDoNotConfer"
+      ],
+      "hung": false,
+      "n": 8,
+      "name": "omit ServiceAccount child-label check",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable|TestMappingExtraLabelsAndNonControllerRefsDoNotConfer"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 9,
+      "name": "omit only the agent-uid label comparison",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 10,
+      "name": "accept ambiguous controller owners",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 11,
+      "name": "omit namespace Active-phase check",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 12,
+      "name": "omit deletion check on every object",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 13,
+      "name": "omit empty-UID check on every object",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityPrincipalMustBeCanonical"
+      ],
+      "hung": false,
+      "n": 14,
+      "name": "accept a non-canonical principal (extra components)",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityPrincipalMustBeCanonical"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestTokenReviewClassification"
+      ],
+      "hung": false,
+      "n": 15,
+      "name": "accept an empty TokenReview user UID",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestTokenReviewClassification"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterRealClientDeniesWhatTheWorldDenies",
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 16,
+      "name": "NotFound is unavailable instead of forbidden",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable|TestInClusterRealClientDeniesWhatTheWorldDenies"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterHTTPFailuresAreUnavailableOnEveryOperation",
+        "TestMappingEveryDefectIsForbiddenOrUnavailable"
+      ],
+      "hung": false,
+      "n": 17,
+      "name": "every read failure is forbidden",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestMappingEveryDefectIsForbiddenOrUnavailable|TestInClusterHTTPFailuresAreUnavailableOnEveryOperation"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityNoRequestFieldEstablishesIdentity"
+      ],
+      "hung": false,
+      "n": 18,
+      "name": "trust a request header as identity",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityNoRequestFieldEstablishesIdentity"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching",
+        "TestIdentityNoCacheAcrossObjectChanges"
+      ],
+      "hung": false,
+      "n": 19,
+      "name": "reuse a prior positive mapping (cache by token)",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityNoCacheAcrossObjectChanges|TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterEarlierCallerDeadlineWinsOverTheDefault"
+      ],
+      "hung": false,
+      "n": 20,
+      "name": "ignore caller cancellation and deadline",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterCallerCancellationStopsTheOperation|TestInClusterEarlierCallerDeadlineWinsOverTheDefault"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterWholeOperationDeadlineAcrossTheLookupSequence"
+      ],
+      "hung": false,
+      "n": 21,
+      "name": "no whole-operation timeout",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterWholeOperationDeadlineAcrossTheLookupSequence|TestInClusterRetryAfterStaysInsideTheDeadline"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline"
+      ],
+      "hung": false,
+      "n": 22,
+      "name": "grant a result that completed after the deadline",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterBoundedIdentifierNeverGrantsAfterTheDeadline"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityNilAndEmptyInputsFailClosed",
+        "TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed"
+      ],
+      "hung": false,
+      "n": 23,
+      "name": "nil authenticator or API is permissive",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityNilAndEmptyInputsFailClosed|TestIdentityNilAuthenticatorBehindTheHandlerFailsClosed"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract"
+      ],
+      "hung": false,
+      "n": 24,
+      "name": "an unclassified identity error is admitted",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching",
+        "TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract",
+        "TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier"
+      ],
+      "hung": false,
+      "n": 25,
+      "name": "read the body before refusing",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract|TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier|TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityReadinessStaysFalseWithAWorkingIdentityStage"
+      ],
+      "hung": false,
+      "n": 26,
+      "name": "readiness becomes true with a working identity stage",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityReadinessStaysFalseWithAWorkingIdentityStage"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching",
+        "TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract"
+      ],
+      "hung": false,
+      "n": 27,
+      "name": "admit a successful response for a mapped identity",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract|TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier"
+      ],
+      "hung": false,
+      "n": 28,
+      "name": "call the identifier for a malformed credential",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentitySyntaxRoutesMethodsAndProbesNeverReachTheIdentifier"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterWireSerializationCredentialSeparationAndTrace"
+      ],
+      "hung": false,
+      "n": 29,
+      "name": "send the TokenReview without an audience",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterWireSerializationCredentialSeparationAndTrace"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterWireSerializationCredentialSeparationAndTrace"
+      ],
+      "hung": false,
+      "n": 30,
+      "name": "send a different audience",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterWireSerializationCredentialSeparationAndTrace"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched"
+      ],
+      "hung": false,
+      "n": 31,
+      "name": "follow redirects",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterEnvironmentProxyIsNeverUsed"
+      ],
+      "hung": false,
+      "n": 32,
+      "name": "use the environment proxy",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterEnvironmentProxyIsNeverUsed"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterConfigurationRequirements"
+      ],
+      "hung": false,
+      "n": 33,
+      "name": "allow a plaintext API host",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterConfigurationRequirements"
+    },
+    {
+      "exit": 0,
+      "failing_tests": [],
+      "hung": false,
+      "n": 34,
+      "name": "allow insecure TLS",
+      "package": "./internal/gateway",
+      "redundant_reason": "client-go's own HTTPClientFor rejects Insecure together with a root CA file, and the CA-file requirement is checked separately, so removing the Insecure term in validateConfig is defense in depth only (the 'insecure' and 'tls insecure' controls still pass because client-go refuses them).",
+      "result": "SURVIVED",
+      "run": "TestInClusterConfigurationRequirements"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterConfigurationRequirements"
+      ],
+      "hung": false,
+      "n": 35,
+      "name": "do not require a usable CA",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterConfigurationRequirements"
+    },
+    {
+      "exit": 0,
+      "failing_tests": [],
+      "hung": false,
+      "n": 36,
+      "name": "do not require a nonempty token file",
+      "package": "./internal/gateway",
+      "redundant_reason": "client-go reads the token file eagerly while building the transport and rejects an empty or whitespace-only token itself ('read empty token from file'), so the explicit check is defense in depth: with it removed the empty-file and whitespace-file controls still observe ErrClientConfig from NewAPIFromConfig.",
+      "result": "SURVIVED",
+      "run": "TestInClusterConfigurationRequirements"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterConfigurationRequirements"
+      ],
+      "hung": false,
+      "n": 37,
+      "name": "allow an exec credential plugin",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterConfigurationRequirements"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterWarningHeadersAndErrorTextAreNeverLogged"
+      ],
+      "hung": false,
+      "n": 38,
+      "name": "print API warning headers",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterWarningHeadersAndErrorTextAreNeverLogged"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterCloseReleasesIdleConnections"
+      ],
+      "hung": false,
+      "n": 39,
+      "name": "never close the owned idle connections",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterCloseReleasesIdleConnections"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterUsesTheEstablishedLoader"
+      ],
+      "hung": false,
+      "n": 40,
+      "name": "bypass the established in-cluster loader",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterUsesTheEstablishedLoader"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse"
+      ],
+      "hung": false,
+      "n": 41,
+      "name": "accept any identity mode",
+      "package": "./internal/gateway",
+      "result": "DETECTED",
+      "run": "TestIdentityModeFlagDefaultsToUnavailableAndRejectsEverythingElse"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestBinaryInClusterModeWithoutMountedConfigurationExits1AndInvalidModeExits2",
+        "TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode",
+        "TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement"
+      ],
+      "hung": false,
+      "n": 42,
+      "name": "in-cluster failure falls back to the offline mode",
+      "package": "./cmd/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement|TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode|TestBinaryInClusterModeWithoutMountedConfigurationExits1AndInvalidModeExits2"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt"
+      ],
+      "hung": false,
+      "n": 43,
+      "name": "the in-cluster client is never closed",
+      "package": "./cmd/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterModeServesTheIdentityStageThroughTheRealClientAndClosesIt"
+    },
+    {
+      "exit": 1,
+      "failing_tests": [
+        "TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement"
+      ],
+      "hung": false,
+      "n": 44,
+      "name": "announce the listener before identity construction",
+      "package": "./cmd/gateway",
+      "result": "DETECTED",
+      "run": "TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement"
+    }
+  ],
+  "source_hashes_unchanged": true,
+  "totals": {
+    "detected": 42,
+    "mutants": 44,
+    "redundant": 2
+  }
+}

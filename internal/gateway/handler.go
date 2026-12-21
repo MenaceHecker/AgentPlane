@@ -4,17 +4,23 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"k8s.io/client-go/rest"
 )
 
 // Fixed, nonsensitive messages. They never contain input from the request.
 const (
 	msgUnauthenticated = "missing or malformed bearer credential"
 	msgIdentity        = "identity verification is not available"
+	msgRejected        = "bearer credential was not accepted"
+	msgForbidden       = "identity is not permitted"
+	msgAudit           = "request admission is not available"
 	msgNoRoute         = "no such route"
 	msgMethod          = "method not allowed"
 
@@ -34,16 +40,40 @@ type errorDetail struct {
 	RequestID string `json:"request_id"`
 }
 
-// Handler is the bootstrap handler. newID is the only seam: tests replace it to
-// prove that a failing random source fails closed. There is no other option.
+// Handler refuses every application request. newID is a test seam proving that a failing random source
+// fails closed. ident is nil in the default unavailable mode; otherwise it is the production identity
+// stage (NewInClusterHandler) or, inside this package only, a test double. No configuration of the
+// process can make a nil ident succeed.
 type Handler struct {
 	newID func() (string, error)
+	ident Identifier
 }
 
-// NewHandler returns the bootstrap handler. Every application request is
-// refused; readiness is always false.
+// NewHandler returns the offline handler (identity mode "unavailable"): a bearer-shaped credential is
+// answered 503 identity_unavailable and nothing is ever admitted. Readiness is always false.
 func NewHandler() http.Handler {
 	return &Handler{newID: newRequestID}
+}
+
+// NewInClusterHandler returns the handler whose identity stage is the real in-cluster TokenReview client,
+// and the closer of the client it owns. It fails, with a fixed error, when the in-cluster configuration is
+// absent or unusable; it never falls back to another mode.
+func NewInClusterHandler() (http.Handler, io.Closer, error) {
+	id, closer, err := NewInClusterIdentity()
+	if err != nil {
+		return nil, nil, err
+	}
+	return &Handler{newID: newRequestID, ident: id}, closer, nil
+}
+
+// NewHandlerFromConfig is NewInClusterHandler over an explicit configuration, validated identically. It
+// exists so a command test can aim the real client at a synthetic loopback server.
+func NewHandlerFromConfig(cfg *rest.Config) (http.Handler, io.Closer, error) {
+	id, closer, err := NewIdentityFromConfig(cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &Handler{newID: newRequestID, ident: id}, closer, nil
 }
 
 // newRequestID returns 128 bits from the operating system's secure random
@@ -95,18 +125,36 @@ func (h *Handler) probe(w http.ResponseWriter, r *http.Request, status int, body
 
 // application is the single refusal boundary for both application routes. It
 // never reads the request body, never decodes a credential and never forwards:
-// the only outcomes are 401 and 503.
+// the only outcomes are 401, 403 and 503. Without an identity stage a well-formed
+// credential is 503 identity_unavailable. With one, a validated and mapped
+// identity is still refused with 503 audit_unavailable, because no admission
+// gate (budget, audit) exists yet.
 func (h *Handler) application(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		h.errorResponse(w, r, http.StatusMethodNotAllowed, "invalid_request", msgMethod, "POST")
 		return
 	}
-	if !bearerShaped(r.Header.Values("Authorization")) {
+	token, ok := bearerCredential(r.Header.Values("Authorization"))
+	if !ok {
 		h.errorResponse(w, r, http.StatusUnauthorized, "unauthenticated", msgUnauthenticated, "")
 		return
 	}
-	// A well-formed credential is syntax only. There is no validator, so nothing is admitted.
-	h.errorResponse(w, r, http.StatusServiceUnavailable, "identity_unavailable", msgIdentity, "")
+	if h.ident == nil {
+		h.errorResponse(w, r, http.StatusServiceUnavailable, "identity_unavailable", msgIdentity, "")
+		return
+	}
+	_, err := h.ident.Identify(r.Context(), token)
+	switch {
+	case err == nil:
+		// A proven identity is not admission: nothing else is checked, read or forwarded.
+		h.errorResponse(w, r, http.StatusServiceUnavailable, "audit_unavailable", msgAudit, "")
+	case errors.Is(err, ErrUnauthenticated):
+		h.errorResponse(w, r, http.StatusUnauthorized, "unauthenticated", msgRejected, "")
+	case errors.Is(err, ErrForbidden):
+		h.errorResponse(w, r, http.StatusForbidden, "forbidden", msgForbidden, "")
+	default: // ErrUnavailable and anything unclassified fail closed as unavailable
+		h.errorResponse(w, r, http.StatusServiceUnavailable, "identity_unavailable", msgIdentity, "")
+	}
 }
 
 func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
@@ -155,13 +203,19 @@ func (h *Handler) errorResponse(w http.ResponseWriter, r *http.Request, status i
 // only embedded whitespace is refused on the wire. This is
 // syntax only: the credential is never decoded, logged or compared.
 func bearerShaped(values []string) bool {
+	_, ok := bearerCredential(values)
+	return ok
+}
+
+// bearerCredential applies the bearerShaped syntax and returns the opaque credential exactly as sent.
+func bearerCredential(values []string) (string, bool) {
 	if len(values) != 1 {
-		return false
+		return "", false
 	}
 	v := values[0]
 	const scheme = "bearer"
 	if len(v) <= len(scheme) || !strings.EqualFold(v[:len(scheme)], scheme) {
-		return false
+		return "", false
 	}
 	rest := v[len(scheme):]
 	spaces := 0
@@ -169,22 +223,22 @@ func bearerShaped(values []string) bool {
 		spaces++
 	}
 	if spaces == 0 {
-		return false
+		return "", false
 	}
 	cred := rest[spaces:]
 	if cred == "" {
-		return false
+		return "", false
 	}
 	body := strings.TrimRight(cred, "=")
 	if body == "" {
-		return false
+		return "", false
 	}
 	for i := 0; i < len(body); i++ {
 		if !tokenChar(body[i]) {
-			return false
+			return "", false
 		}
 	}
-	return true
+	return cred, true
 }
 
 func tokenChar(c byte) bool {

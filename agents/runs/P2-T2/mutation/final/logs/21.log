@@ -1,0 +1,9 @@
+--- FAIL: TestInClusterWholeOperationDeadlineAcrossTheLookupSequence (10.12s)
+    client_test.go:422: blocked after 0: returned after 2.001971916s, the deadline was not enforced
+    client_test.go:422: blocked after 1: returned after 2.023341709s, the deadline was not enforced
+    client_test.go:422: blocked after 2: returned after 2.020342709s, the deadline was not enforced
+    client_test.go:422: blocked after 3: returned after 2.022112292s, the deadline was not enforced
+    client_test.go:422: blocked after 4: returned after 2.025146416s, the deadline was not enforced
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	12.695s
+FAIL

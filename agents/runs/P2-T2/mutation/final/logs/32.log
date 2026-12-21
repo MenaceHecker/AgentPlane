@@ -1,0 +1,6 @@
+2026/12/20 14:00:02 http: TLS handshake error from 127.0.0.1:60216: tls: first record does not look like a TLS handshake
+--- FAIL: TestInClusterEnvironmentProxyIsNeverUsed (0.00s)
+    client_test.go:566: Identify = identity verification unavailable
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.474s
+FAIL

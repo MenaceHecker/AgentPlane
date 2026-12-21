@@ -1,0 +1,5 @@
+--- FAIL: TestIdentityNoRequestFieldEstablishesIdentity (0.00s)
+    identity_handler_test.go:175: status = 503, want 401 ({"error":{"code":"audit_unavailable","message":"request admission is not available","request_id":"8421c777ed0381902836a9066aa2dcb3"}})
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.484s
+FAIL

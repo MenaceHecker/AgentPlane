@@ -1,0 +1,37 @@
+--- FAIL: TestInClusterHTTPFailuresAreUnavailableOnEveryOperation (0.28s)
+    client_test.go:268: status 401 on /namespaces/team-a: err = identity is not mapped, want unavailable
+    client_test.go:268: status 401 on /tenants/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 401 on /agents/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 401 on /serviceaccounts/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 403 on /namespaces/team-a: err = identity is not mapped, want unavailable
+    client_test.go:268: status 403 on /tenants/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 403 on /agents/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 403 on /serviceaccounts/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 429 on /namespaces/team-a: err = identity is not mapped, want unavailable
+    client_test.go:268: status 429 on /tenants/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 429 on /agents/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 429 on /serviceaccounts/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 500 on /namespaces/team-a: err = identity is not mapped, want unavailable
+    client_test.go:268: status 500 on /tenants/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 500 on /agents/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 500 on /serviceaccounts/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 503 on /namespaces/team-a: err = identity is not mapped, want unavailable
+    client_test.go:268: status 503 on /tenants/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 503 on /agents/: err = identity is not mapped, want unavailable
+    client_test.go:268: status 503 on /serviceaccounts/: err = identity is not mapped, want unavailable
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_5xx (0.00s)
+        identity_test.go:316: err = identity is not mapped, want identity verification unavailable
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_403 (0.00s)
+        identity_test.go:316: err = identity is not mapped, want identity verification unavailable
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_read_429 (0.00s)
+        identity_test.go:316: err = identity is not mapped, want identity verification unavailable
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/tenant_read_failure (0.00s)
+        identity_test.go:316: err = identity is not mapped, want identity verification unavailable
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/agent_read_failure (0.00s)
+        identity_test.go:316: err = identity is not mapped, want identity verification unavailable
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/serviceaccount_read_failure (0.00s)
+        identity_test.go:316: err = identity is not mapped, want identity verification unavailable
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.811s
+FAIL

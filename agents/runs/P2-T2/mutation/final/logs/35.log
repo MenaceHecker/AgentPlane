@@ -1,0 +1,6 @@
+--- FAIL: TestInClusterConfigurationRequirements (0.02s)
+    --- FAIL: TestInClusterConfigurationRequirements/empty_CA_file (0.00s)
+        client_test.go:620: api=&{0xc000350c40 0xc0003f2fa0 0xc00047aab0} err=<nil>: an unusable configuration must be refused with the fixed error
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.513s
+FAIL

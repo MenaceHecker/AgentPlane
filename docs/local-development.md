@@ -138,7 +138,7 @@ result; `manager.log` is the manager's own output. No kubeconfig content is writ
 to the evidence.
 
 ### Gateway bootstrap (P2-T1, ADR-011)
-`cmd/gateway` is a guarded bootstrap, not a working gateway: it listens on loopback only, refuses every chat and tool request (`401` without a bearer-shaped credential, `503 identity_unavailable` with one), answers `/healthz` with `200` and `/readyz` with `503` for the whole bootstrap stage, and forwards nothing. See [`docs/gateway/README.md`](gateway/README.md).
+`cmd/gateway` is a guarded bootstrap, not a working gateway: it listens on loopback only, refuses every chat and tool request (`401` without a bearer-shaped credential, `503 identity_unavailable` with one in the default `--identity-mode=unavailable`), answers `/healthz` with `200` and `/readyz` with `503`, and forwards nothing. `--identity-mode=in-cluster` is meant for a Pod with a mounted ServiceAccount token and CA: it uses TokenReview and still ends in `503 audit_unavailable`; outside a cluster it exits 1 before binding, so do not use it locally. See [`docs/gateway/README.md`](gateway/README.md).
 
     go build -trimpath -o bin/gateway ./cmd/gateway
     bin/gateway --listen 127.0.0.1:0        # prints: gateway listening on 127.0.0.1:<port>

@@ -1,0 +1,9 @@
+--- FAIL: TestInClusterModeWithoutConfigurationExits1BeforeBindOrAnnouncement (5.00s)
+    identity_test.go:46: exit = 0, want 1 (stderr "gateway: in-cluster identity is not available: check the mounted ServiceAccount token and CA\n")
+--- FAIL: TestInClusterModeFactoryFailureNeverFallsBackToAnotherMode (3.00s)
+    identity_test.go:66: exit 0 stdout "gateway listening on 127.0.0.1:60236\n"
+--- FAIL: TestBinaryInClusterModeWithoutMountedConfigurationExits1AndInvalidModeExits2 (22.60s)
+    identity_test.go:295: the child did not exit
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/cmd/gateway	31.075s
+FAIL

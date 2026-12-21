@@ -1,0 +1,10 @@
+--- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract (0.02s)
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/chat/completions/valid_mapped_identity (0.00s)
+        identity_handler_test.go:81: status = 200, want 503 ()
+    --- FAIL: TestIdentityHandlerOutcomesOnBothOperationsValidateAgainstTheContract//v1/tools/search/valid_mapped_identity (0.00s)
+        identity_handler_test.go:81: status = 200, want 503 ()
+--- FAIL: TestIdentityEndToEndThroughTheAuthenticatorWithoutCaching (0.00s)
+    identity_handler_test.go:228: status = 200, want 503 ()
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.506s
+FAIL

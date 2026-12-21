@@ -1,0 +1,5 @@
+--- FAIL: TestInClusterRedirectsAreRefusedAndTheDestinationIsUntouched (0.14s)
+    client_test.go:349: a redirect was followed 8 times
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.606s
+FAIL

@@ -1,0 +1,5 @@
+--- FAIL: TestInClusterUsesTheEstablishedLoader (0.00s)
+    client_test.go:662: err=in-cluster identity configuration is not available called=0
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.511s
+FAIL

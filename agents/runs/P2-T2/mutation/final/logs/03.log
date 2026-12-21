@@ -1,0 +1,11 @@
+--- FAIL: TestInClusterRealClientDeniesWhatTheWorldDenies (0.07s)
+    --- FAIL: TestInClusterRealClientDeniesWhatTheWorldDenies/status_error (0.01s)
+        client_test.go:238: err = <nil>, want identity verification unavailable
+--- FAIL: TestTokenReviewClassification (0.00s)
+    --- FAIL: TestTokenReviewClassification/status_error_beats_authenticated (0.00s)
+        identity_test.go:184: err = <nil>, want identity verification unavailable
+    --- FAIL: TestTokenReviewClassification/status_error_with_unauthenticated (0.00s)
+        identity_test.go:184: err = credential rejected, want identity verification unavailable
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.553s
+FAIL

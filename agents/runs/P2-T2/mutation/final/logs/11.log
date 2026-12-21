@@ -1,0 +1,8 @@
+--- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable (0.00s)
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_terminating_phase (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+    --- FAIL: TestMappingEveryDefectIsForbiddenOrUnavailable/namespace_empty_phase (0.00s)
+        identity_test.go:316: err = <nil>, want identity is not mapped
+FAIL
+FAIL	github.com/MenaceHecker/AgentPlane/internal/gateway	0.487s
+FAIL

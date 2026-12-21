@@ -4,7 +4,7 @@
 // every application request (401 without a bearer-shaped credential, 503
 // identity_unavailable with one, because no identity validator exists), answers
 // /healthz with 200 and /readyz with 503 for the whole bootstrap stage, and
-// forwards nothing. The only option is --listen.
+// forwards nothing. Options: --listen and --identity-mode (unavailable|in-cluster, ADR-012).
 package main
 
 import (
@@ -21,9 +21,13 @@ import (
 	"github.com/MenaceHecker/AgentPlane/internal/gateway"
 )
 
-// serve is the only seam: tests replace it to prove that a serving failure becomes a nonzero
-// exit. There is no flag, environment variable or build option that changes it.
-var serve = gateway.Serve
+// serve and newInClusterHandler are the only seams: tests replace them to prove that a serving failure
+// becomes a nonzero exit and to aim the real client at a synthetic loopback server. There is no flag,
+// environment variable or build option that changes either, and no seam yields a fake identity in production.
+var (
+	serve               = gateway.Serve
+	newInClusterHandler = gateway.NewInClusterHandler
+)
 
 // Exit codes (ADR-011 decision 7).
 const (
@@ -50,6 +54,18 @@ func runMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "gateway: %v\n", err)
 		return exitConfig
 	}
+	// Identity mode is decided before anything is bound or announced: a missing or unusable in-cluster
+	// configuration is a runtime failure with a fixed message, never a fallback to another mode.
+	handler := gateway.NewHandler()
+	if cfg.IdentityMode == gateway.IdentityInCluster {
+		h, closer, err := newInClusterHandler()
+		if err != nil {
+			_, _ = fmt.Fprintln(stderr, "gateway: in-cluster identity is not available: check the mounted ServiceAccount token and CA")
+			return exitRuntime
+		}
+		defer func() { _ = closer.Close() }()
+		handler = h
+	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "gateway: cannot listen: %v\n", err)
@@ -61,7 +77,7 @@ func runMain(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "gateway: cannot report the listen address: %v\n", err)
 		return exitRuntime
 	}
-	srv := gateway.NewServer(gateway.NewHandler())
+	srv := gateway.NewServer(handler)
 	if err := serve(ctx, srv, ln, gateway.ShutdownTimeout); err != nil {
 		_, _ = fmt.Fprintf(stderr, "gateway: %v\n", err)
 		return exitRuntime
