@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: [P2-T3 Revision 3](../agents/plans/P2-T3.md) decisions 1-3 were owner-approved at 2c31369; Stage A is implemented offline (commits ec14bf8, 4812a5a, 379d939, 46d3148; 106 offline harness controls pass; no real PostgreSQL SQL has run; 0 of 2 local lifecycles used). The image gate is NOT passed or waived and the runtime pin/disposition are unchanged. The single six-pair native scan-only evaluation is requested next; after it, work stops for Codex review and a separate owner image selection. Stage B is not authorized. P2-T3 remains CHANGES_REQUESTED / BLOCKED; not READY_FOR_REVIEW.
+Current work: [P2-T3 Revision 3](../agents/plans/P2-T3.md) decisions 1-3 were owner-approved at 2c31369; Stage A is implemented offline (commits ec14bf8, 4812a5a, 379d939, 46d3148; 106 offline harness controls pass; no real PostgreSQL SQL has run; 0 of 2 local lifecycles used). The image gate is NOT passed or waived and the runtime pin/disposition are unchanged. The six-pair native scan-only evaluation ran (run 51117305842): all six attempts completed with full evidence and FAILED the unchanged gate (fixable HIGH/CRITICAL: 30 current, 30 bookworm, 33 alpine per platform). No passing image exists; work stops for Codex review and an owner decision. Stage B is not authorized. P2-T3 remains CHANGES_REQUESTED / BLOCKED; not READY_FOR_REVIEW.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
