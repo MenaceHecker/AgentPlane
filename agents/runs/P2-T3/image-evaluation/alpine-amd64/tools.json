@@ -1,0 +1,16 @@
+{
+  "binaries": {
+    "docker": {
+      "sha256": "6435ff9214bf8e0931078fb0980809728cac0a54a526d4f28a26d3e48132b58d"
+    },
+    "trivy": {
+      "sha256": "6a972c69606c7b3ea4c6bdcc6fc9332ea9ad38381624310c1e85cc77345909f3"
+    }
+  },
+  "docker_client": "28.0.4",
+  "docker_platform": "linux/amd64",
+  "docker_server": "28.0.4",
+  "python": "3.12.16",
+  "trivy": "Version: 0.76.2",
+  "uname": "Linux 7.0.0-1018-aws x86_64"
+}

@@ -1,0 +1,20 @@
+{
+  "baseline": "d61d20c1029f36276e1c531a03f73503e580e05b",
+  "baseline_ancestor": true,
+  "clean": true,
+  "files": {
+    ".github/workflows/ci.yml": "28a620b5eb35c2182a2409630b1a5aa981ccb1d566781a5f33e59e39f1090318",
+    "go.mod": "b534964402bfecf4a8cf0b6e0f03b3c3f30b9e5113e59fde230494dc9fec9902",
+    "go.sum": "cb3113c5d0188a0ffbd0cb714447facc6e369632e58dec47584f7f6a679787fb",
+    "scripts/budget-image-candidates.json": "6fcc17082468cdb7a804be1a37deff20fb8e9dd39a0497e381fc94c896910953",
+    "scripts/budget-store-pins.json": "4b5a22467f607889b83c910505bcc17c330aab0ee98e69802777cb0b5585972b",
+    "scripts/lib/evaluate_trivy.py": "9c963436c544b7d1211e394b645edefae3357def34ae416ba7dfcd9238ee0894",
+    "scripts/lib/owned_process.py": "b57b55bf5039e81afc50b309454243d1d5193b0bbea171a48fc2d309e5dc4d3a",
+    "scripts/lib/owned_workdir.py": "e0369b925e4353b3546546e9673033a7a7281015a9e6d7e625804ba9a0594a26",
+    "scripts/scan-mock-image.sh": "75d30b6855db1c225ca89566f91838fdccb5380bc9de8920e179d662f1328909",
+    "scripts/test-budget-store.py": "063d1c1475ed2780137aa0a097c49cc1d8b07b50a46554e99a285d0ab718e350"
+  },
+  "head": "ecafac05c5234772cd6b305b1b40536f56a9edf4",
+  "pins_sha256": "4b5a22467f607889b83c910505bcc17c330aab0ee98e69802777cb0b5585972b",
+  "tree": "e28db513d76c573214ef2ead88e0396c9265604e"
+}

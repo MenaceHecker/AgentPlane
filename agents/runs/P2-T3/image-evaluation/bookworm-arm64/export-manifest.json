@@ -1,0 +1,138 @@
+{
+  "complete": true,
+  "evidence_directory_present": true,
+  "excluded": [],
+  "files": [
+    {
+      "bytes": 3562,
+      "path": "INDEX.json",
+      "sha256": "9474297ee7acb09ccca855b16612adf33355ec7f98f58a1fb22e52859afed4dd"
+    },
+    {
+      "bytes": 1468,
+      "path": "RESULT.json",
+      "sha256": "fcc448b1b9b5e736bb8b76cebcdeaf72b212fbb5d50cafdeb337755f036df6cd"
+    },
+    {
+      "bytes": 799,
+      "path": "candidate-observed.json",
+      "sha256": "93617e9069338d5e8f1287d2ee86c60692a935c754fbad909fb16abae768c769"
+    },
+    {
+      "bytes": 6794,
+      "path": "commands.json",
+      "sha256": "068eb8c0139a001a1b25a26f2e056075c9fbc243be5edfaebb71e1485c7878fd"
+    },
+    {
+      "bytes": 41,
+      "path": "commands/01-source-head.log",
+      "sha256": "6e44db5a15664be607f3fd9e329c752d93b15312f52259bd31b17fadfab55899"
+    },
+    {
+      "bytes": 41,
+      "path": "commands/02-source-tree.log",
+      "sha256": "b23946ab05910562030a1b5fc9a06426604f093402b9cdd349b7a4dfc2d67cac"
+    },
+    {
+      "bytes": 0,
+      "path": "commands/03-source-status.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 0,
+      "path": "commands/04-source-baseline.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 16,
+      "path": "commands/05-tool-trivy.log",
+      "sha256": "13b9af18ad5820c1fcfef7cf01b67ea74239fe905c0571822df31e88c16aabc9"
+    },
+    {
+      "bytes": 31,
+      "path": "commands/06-tool-uname.log",
+      "sha256": "8498c5202a212d4d91066eb94134413f3d46e21995f73acfe3d6f0b9ebb0e20c"
+    },
+    {
+      "bytes": 28,
+      "path": "commands/07-docker-context.log",
+      "sha256": "90fd61af222a5cb6b9722773acfbb263a1012cf715ccc33a10b900f415c44d2b"
+    },
+    {
+      "bytes": 66,
+      "path": "commands/08-tool-docker.log",
+      "sha256": "83e1b253ea5567de7c3b400e03874419d0ce79d3ff7e0f05869932c5dd947528"
+    },
+    {
+      "bytes": 2151,
+      "path": "commands/09-image-pull.log",
+      "sha256": "cbd7380699e1e2e42a656d72ae9b968fc4d13ffd56fd7ccae5d1cf655368c9db"
+    },
+    {
+      "bytes": 209,
+      "path": "commands/10-image-inspect.log",
+      "sha256": "b31c7b7b845d8b9d7c6dc8d6044cf1ae762aaa690ad2f73b476018345ce71bae"
+    },
+    {
+      "bytes": 3169,
+      "path": "commands/11-image-manifest-index.log",
+      "sha256": "d2f30175bf0d85ad3f62d2fa6d88668d3aa0de8b15621d83f155e5b9a19a1459"
+    },
+    {
+      "bytes": 3257,
+      "path": "commands/12-image-manifest-child.log",
+      "sha256": "e44602def6a8ba0dfdaf6d850803adbd5f5c3a3efd393175b3b6705138ca9038"
+    },
+    {
+      "bytes": 104931,
+      "path": "commands/13-image-scan.log",
+      "sha256": "e0c95962eea49bd87c17559e4e294a2224a981b7d0a25c8d9b83ebd4746dc58f"
+    },
+    {
+      "bytes": 73,
+      "path": "image-gate.json",
+      "sha256": "43b002dc43d9af51743f69f47e0ba427846bfe5c387013f32e1a8588db60ff0b"
+    },
+    {
+      "bytes": 1047,
+      "path": "scan/scan.log",
+      "sha256": "9a09eef7b2404c7106cae86197b5b4a3d43bba25bee00f30336cc6719cd1bfde"
+    },
+    {
+      "bytes": 3456796,
+      "path": "scan/trivy-report.json",
+      "sha256": "628191d67629256cad444f51b96128416abfcccbee73338e0e199efd4ee48ee1"
+    },
+    {
+      "bytes": 191,
+      "path": "scan/trivy-version.json",
+      "sha256": "ea02ff9468efffdf9faf74923194251f5fb545fd02976df865a89fe4a4acfcf9"
+    },
+    {
+      "bytes": 1318,
+      "path": "source.json",
+      "sha256": "0b34688dd8b048ce3ed507d069c340dc598e6f305b0f0b3d1be98cd7a70de93f"
+    },
+    {
+      "bytes": 426,
+      "path": "tools.json",
+      "sha256": "6c70735b6eb3b77a6792634be1315367a8b01ab5997afffed158090097a69666"
+    }
+  ],
+  "kind": "scan-only",
+  "label": "bookworm-arm64",
+  "missing_expected": [],
+  "note": "complete=false means required evidence is absent or withheld: it is not a pass and the gate is not waived",
+  "run": {
+    "GITHUB_JOB": "evaluate",
+    "GITHUB_REF": "refs/heads/phase-2/budget-accounting",
+    "GITHUB_RUN_ATTEMPT": "1",
+    "GITHUB_RUN_ID": "51117305842",
+    "GITHUB_SHA": "ecafac05c5234772cd6b305b1b40536f56a9edf4",
+    "GITHUB_WORKFLOW": "budget-image-evaluation",
+    "RUNNER_ARCH": "ARM64",
+    "RUNNER_OS": "Linux"
+  },
+  "schema": 1,
+  "withheld": []
+}

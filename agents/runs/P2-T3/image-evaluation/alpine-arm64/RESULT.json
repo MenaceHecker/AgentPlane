@@ -1,0 +1,31 @@
+{
+  "acceptance_eligible": false,
+  "candidate": "alpine",
+  "candidates_sha256": "6fcc17082468cdb7a804be1a37deff20fb8e9dd39a0497e381fc94c896910953",
+  "database_created": false,
+  "failures": [
+    "the image vulnerability gate did not pass (exit 1); no database was created: 25.1)]\nimage-scan: finding LOW      CVE-2025-60876 ssl_client 1.38.0-r9 -> 1.38.0-r11 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]\nimage-scan: finding LOW      CVE-2026-27139 stdlib v1.24.6 -> 1.25.8, 1.26.1 [usr/local/bin/gosu]\nimage-scan: finding LOW      CVE-2026-39824 golang.org/x/sys v0.1.0 -> 0.44.0 [usr/local/bin/gosu]\nimage-scan: finding LOW      CVE-2026-56857 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]\nimage-scan: finding UNKNOWN  CVE-2026-155441 krb5-libs 1.22.4-r0 -> 1.22.5-r0 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]"
+  ],
+  "finished_utc": "2026-12-22T17:04:02Z",
+  "lifecycle": "no local database lifecycle is consumed: this mode cannot create a container",
+  "missing_scan_files": [],
+  "platform": "linux/arm64",
+  "run_id": "20261222170335-069bdc73",
+  "schema": 1,
+  "scope": "scan-only",
+  "status": "GATE-FAIL",
+  "steps_completed": [
+    "source-head",
+    "source-tree",
+    "source-status",
+    "source-baseline",
+    "tool-trivy",
+    "tool-uname",
+    "docker-context",
+    "tool-docker",
+    "image-pull",
+    "image-inspect",
+    "image-manifest-index",
+    "image-manifest-child"
+  ]
+}

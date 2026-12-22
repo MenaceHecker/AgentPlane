@@ -1,0 +1,62 @@
+docker.io/library/postgres@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8: Pulling from library/postgres
+e8aec582d974: Pulling fs layer
+3321d3a22815: Pulling fs layer
+dcb6acf1b3ee: Pulling fs layer
+802befafc5af: Pulling fs layer
+4263c2fa9f68: Pulling fs layer
+1001c1925a24: Pulling fs layer
+f05972c1e49c: Pulling fs layer
+77a8e1fe1413: Pulling fs layer
+6b1cf2d92dc0: Pulling fs layer
+8a545a12ae2d: Pulling fs layer
+25639b714be6: Pulling fs layer
+ba4e78462414: Pulling fs layer
+f9b5e010207f: Pulling fs layer
+802befafc5af: Waiting
+1001c1925a24: Waiting
+4263c2fa9f68: Waiting
+f05972c1e49c: Waiting
+25639b714be6: Waiting
+77a8e1fe1413: Waiting
+ba4e78462414: Waiting
+f9b5e010207f: Waiting
+6b1cf2d92dc0: Waiting
+3321d3a22815: Verifying Checksum
+3321d3a22815: Download complete
+dcb6acf1b3ee: Verifying Checksum
+dcb6acf1b3ee: Download complete
+802befafc5af: Download complete
+e8aec582d974: Download complete
+4263c2fa9f68: Verifying Checksum
+4263c2fa9f68: Download complete
+f05972c1e49c: Verifying Checksum
+f05972c1e49c: Download complete
+1001c1925a24: Verifying Checksum
+1001c1925a24: Download complete
+77a8e1fe1413: Verifying Checksum
+77a8e1fe1413: Download complete
+8a545a12ae2d: Verifying Checksum
+8a545a12ae2d: Download complete
+25639b714be6: Verifying Checksum
+25639b714be6: Download complete
+ba4e78462414: Verifying Checksum
+ba4e78462414: Download complete
+f9b5e010207f: Download complete
+e8aec582d974: Pull complete
+3321d3a22815: Pull complete
+6b1cf2d92dc0: Verifying Checksum
+6b1cf2d92dc0: Download complete
+dcb6acf1b3ee: Pull complete
+802befafc5af: Pull complete
+4263c2fa9f68: Pull complete
+1001c1925a24: Pull complete
+f05972c1e49c: Pull complete
+77a8e1fe1413: Pull complete
+6b1cf2d92dc0: Pull complete
+8a545a12ae2d: Pull complete
+25639b714be6: Pull complete
+ba4e78462414: Pull complete
+f9b5e010207f: Pull complete
+Digest: sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+Status: Downloaded newer image for postgres@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+docker.io/library/postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8

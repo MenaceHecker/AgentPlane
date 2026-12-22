@@ -1,0 +1,262 @@
+{
+  "commands": [
+    {
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD"
+      ],
+      "bytes": 41,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/01-source-head.log",
+      "name": "source-head",
+      "seq": 1,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "git",
+        "rev-parse",
+        "HEAD^{tree}"
+      ],
+      "bytes": 41,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/02-source-tree.log",
+      "name": "source-tree",
+      "seq": 2,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "git",
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all"
+      ],
+      "bytes": 0,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/03-source-status.log",
+      "name": "source-status",
+      "seq": 3,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "git",
+        "merge-base",
+        "--is-ancestor",
+        "d61d20c1029f36276e1c531a03f73503e580e05b",
+        "HEAD"
+      ],
+      "bytes": 0,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/04-source-baseline.log",
+      "name": "source-baseline",
+      "seq": 4,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "trivy",
+        "--version"
+      ],
+      "bytes": 16,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/05-tool-trivy.log",
+      "name": "tool-trivy",
+      "seq": 5,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "uname",
+        "-srm"
+      ],
+      "bytes": 31,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/06-tool-uname.log",
+      "name": "tool-uname",
+      "seq": 6,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "docker",
+        "context",
+        "inspect",
+        "--format",
+        "{{.Endpoints.docker.Host}}"
+      ],
+      "bytes": 28,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/07-docker-context.log",
+      "name": "docker-context",
+      "seq": 7,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "docker",
+        "version",
+        "--format",
+        "{\"client\":{{json .Client.Version}},\"server\":{{json .Server.Version}},\"os\":{{json .Server.Os}},\"arch\":{{json .Server.Arch}}}"
+      ],
+      "bytes": 66,
+      "ended_utc": "2026-12-22T17:03:35Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/08-tool-docker.log",
+      "name": "tool-docker",
+      "seq": 8,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "docker",
+        "pull",
+        "--platform",
+        "linux/arm64",
+        "docker.io/library/postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
+      ],
+      "bytes": 1686,
+      "ended_utc": "2026-12-22T17:03:43Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/09-image-pull.log",
+      "name": "image-pull",
+      "seq": 9,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:35Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "docker",
+        "image",
+        "inspect",
+        "--format",
+        "{\"id\":{{json .Id}},\"os\":{{json .Os}},\"arch\":{{json .Architecture}},\"repo_digests\":{{json .RepoDigests}}}",
+        "docker.io/library/postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
+      ],
+      "bytes": 209,
+      "ended_utc": "2026-12-22T17:03:43Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/10-image-inspect.log",
+      "name": "image-inspect",
+      "seq": 10,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:43Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "docker",
+        "manifest",
+        "inspect",
+        "docker.io/library/postgres@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
+      ],
+      "bytes": 5001,
+      "ended_utc": "2026-12-22T17:03:52Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/11-image-manifest-index.log",
+      "name": "image-manifest-index",
+      "seq": 11,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:43Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "docker",
+        "manifest",
+        "inspect",
+        "docker.io/library/postgres@sha256:9124959a4a853dcfc415b43f7f57ba1b40cb44358498014d61bcc5dfc44e0767"
+      ],
+      "bytes": 2535,
+      "ended_utc": "2026-12-22T17:03:53Z",
+      "escalated": false,
+      "exit_code": 0,
+      "interrupted": false,
+      "log": "commands/12-image-manifest-child.log",
+      "name": "image-manifest-child",
+      "seq": 12,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:52Z",
+      "state": "REAPED",
+      "timed_out": false
+    },
+    {
+      "argv": [
+        "/home/runner/work/AgentPlane/AgentPlane/scripts/scan-mock-image.sh",
+        "sha256:3ad001d39dd71a345308556d144cc818fd2c208cc734de66563d3853069616a2"
+      ],
+      "bytes": 10198,
+      "ended_utc": "2026-12-22T17:04:02Z",
+      "escalated": false,
+      "exit_code": 1,
+      "interrupted": false,
+      "log": "commands/13-image-scan.log",
+      "name": "image-scan",
+      "seq": 13,
+      "signal": null,
+      "started_utc": "2026-12-22T17:03:53Z",
+      "state": "REAPED",
+      "timed_out": false
+    }
+  ],
+  "schema": 1
+}

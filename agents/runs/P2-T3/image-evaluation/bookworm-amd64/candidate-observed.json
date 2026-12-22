@@ -1,0 +1,14 @@
+{
+  "candidate": "bookworm",
+  "child_digest": "sha256:c971265bf9c7e0a53d124a8d1d08ec8ced4d51476eba8ae119301a925f8b83f5",
+  "config_digest": "sha256:41bd62b1c39c6fc5d2d7d29f684f5a0039f7ffecd215e31a92a807494c201b09",
+  "image_id": "sha256:41bd62b1c39c6fc5d2d7d29f684f5a0039f7ffecd215e31a92a807494c201b09",
+  "image_id_matches": "config-digest",
+  "manifest_digest": "sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8",
+  "pins_sha256": "4b5a22467f607889b83c910505bcc17c330aab0ee98e69802777cb0b5585972b",
+  "platform": "linux/amd64",
+  "reference": "docker.io/library/postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8",
+  "repo_digests": [
+    "postgres@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8"
+  ]
+}

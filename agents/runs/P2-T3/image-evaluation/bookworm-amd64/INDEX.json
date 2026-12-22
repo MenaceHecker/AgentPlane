@@ -1,0 +1,117 @@
+{
+  "file_count": 22,
+  "files": [
+    {
+      "bytes": 1468,
+      "path": "RESULT.json",
+      "sha256": "1ce5727c8a859a362ffec01c4ae67d9c9b7d1f15183ef87c43d62cfc6c7b7017"
+    },
+    {
+      "bytes": 799,
+      "path": "candidate-observed.json",
+      "sha256": "afd6a495b4d0458504f439fd19d99498381699090c34d2ff72b0d207c1eed78f"
+    },
+    {
+      "bytes": 6794,
+      "path": "commands.json",
+      "sha256": "8eded20437a80e94b8de83cf8151d8731fb42e0097e4934752b67c2d3d95e9b2"
+    },
+    {
+      "bytes": 41,
+      "path": "commands/01-source-head.log",
+      "sha256": "6e44db5a15664be607f3fd9e329c752d93b15312f52259bd31b17fadfab55899"
+    },
+    {
+      "bytes": 41,
+      "path": "commands/02-source-tree.log",
+      "sha256": "b23946ab05910562030a1b5fc9a06426604f093402b9cdd349b7a4dfc2d67cac"
+    },
+    {
+      "bytes": 0,
+      "path": "commands/03-source-status.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 0,
+      "path": "commands/04-source-baseline.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "bytes": 16,
+      "path": "commands/05-tool-trivy.log",
+      "sha256": "13b9af18ad5820c1fcfef7cf01b67ea74239fe905c0571822df31e88c16aabc9"
+    },
+    {
+      "bytes": 30,
+      "path": "commands/06-tool-uname.log",
+      "sha256": "6d8693eb2b27df6e699158519670eb26fa419e6b307ed3105841dc073a87bd9c"
+    },
+    {
+      "bytes": 28,
+      "path": "commands/07-docker-context.log",
+      "sha256": "90fd61af222a5cb6b9722773acfbb263a1012cf715ccc33a10b900f415c44d2b"
+    },
+    {
+      "bytes": 66,
+      "path": "commands/08-tool-docker.log",
+      "sha256": "b2f253f6d91bafdb809e574f91ceafa7d1a32ffb7f639d5f4fbc5d8a7586acb2"
+    },
+    {
+      "bytes": 2206,
+      "path": "commands/09-image-pull.log",
+      "sha256": "f1f560517cb64a368be78de06e472d9d7a67a1db670d12bd716ad66f0f458d56"
+    },
+    {
+      "bytes": 209,
+      "path": "commands/10-image-inspect.log",
+      "sha256": "10488c8ad9c54b6593221fcf676305576949696117a3993135443b85be334f5c"
+    },
+    {
+      "bytes": 3169,
+      "path": "commands/11-image-manifest-index.log",
+      "sha256": "d2f30175bf0d85ad3f62d2fa6d88668d3aa0de8b15621d83f155e5b9a19a1459"
+    },
+    {
+      "bytes": 3255,
+      "path": "commands/12-image-manifest-child.log",
+      "sha256": "6c6760f72a1717589d353ccd719773ba30eca72f56f9b61de15bfbbf66ffc5bd"
+    },
+    {
+      "bytes": 104932,
+      "path": "commands/13-image-scan.log",
+      "sha256": "310c492a31f19cc69acb241c1d4cc0cfaaa274eb75c18f9fd9226532065853cb"
+    },
+    {
+      "bytes": 73,
+      "path": "image-gate.json",
+      "sha256": "43b002dc43d9af51743f69f47e0ba427846bfe5c387013f32e1a8588db60ff0b"
+    },
+    {
+      "bytes": 1047,
+      "path": "scan/scan.log",
+      "sha256": "1602c5c1c6e560156c330d05fe64f69123d043d2f3bd5e803712965d99725ad3"
+    },
+    {
+      "bytes": 3454899,
+      "path": "scan/trivy-report.json",
+      "sha256": "7ce47dddd32a049d93d9ad242f15043a2dd6c89e6e33382e280cc9d64c03fd3d"
+    },
+    {
+      "bytes": 192,
+      "path": "scan/trivy-version.json",
+      "sha256": "cc86d62831f81a5e769f5744ac91adb2783741a5a34d622275226968a7ff77f4"
+    },
+    {
+      "bytes": 1318,
+      "path": "source.json",
+      "sha256": "0b34688dd8b048ce3ed507d069c340dc598e6f305b0f0b3d1be98cd7a70de93f"
+    },
+    {
+      "bytes": 425,
+      "path": "tools.json",
+      "sha256": "c5ac763bc158adbc079dd8d1dab8e917c2ce178d37f546f11909eb291769aa9d"
+    }
+  ],
+  "run_id": "20261222170250-1464ff40",
+  "schema": 1
+}
