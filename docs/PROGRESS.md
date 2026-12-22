@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: [P2-T3 Revision 3](../agents/plans/P2-T3.md) is DRAFT for owner review on implementation/review base 43d7c99, with [verified pin provenance](../agents/plans/P2-T3-pins.md) and ADR-013 section 2.8 Proposed. P2-T3 remains CHANGES_REQUESTED / BLOCKED. The owner expressly withholds approval until reading this revision; no earlier generic approval accepts this new text or waives the image gate. Proposed Stage A covers one six-pair native scan-only evaluation, full evidence retention, Tenant-wide overflow/unresolved-slot rules and exact module selections; a later specific passing-image selection is still required before runtime pin change/fixture creation. Findings 3, 5, 7 and r2-1/4's offline implementation remain addressed; real SQL verification is unexecuted. Two local database lifecycles remain mandatory and recorded unused. No execution, merge or phase completion is approved by this draft.
+Current work: [P2-T3 Revision 3](../agents/plans/P2-T3.md) decisions 1-3 were owner-approved at 2c31369; Stage A is implemented offline (commits ec14bf8, 4812a5a, 379d939, 46d3148; 106 offline harness controls pass; no real PostgreSQL SQL has run; 0 of 2 local lifecycles used). The image gate is NOT passed or waived and the runtime pin/disposition are unchanged. The single six-pair native scan-only evaluation is requested next; after it, work stops for Codex review and a separate owner image selection. Stage B is not authorized. P2-T3 remains CHANGES_REQUESTED / BLOCKED; not READY_FOR_REVIEW.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED; Revision 3 DRAFT awaiting owner approval for findings 1, 2, 6. R2-1/4 offline fixes accepted; real SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-22 |
+| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED; Revision 3 decisions 1-3 approved; Stage A implemented offline, evaluation pending; Stage B not authorized. R2-1/4 offline fixes accepted; real SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-22 |
 
 ## Task evidence and notes
 
