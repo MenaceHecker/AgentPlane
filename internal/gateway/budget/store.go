@@ -3,6 +3,7 @@ package budget
 import (
 	"context"
 	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -80,29 +81,95 @@ func (c Connection) validate() error {
 	return nil
 }
 
-// connConfig builds the pgx configuration from explicit fields only.
-func (c Connection) connConfig() (*pgx.ConnConfig, error) {
-	if err := c.validate(); err != nil {
-		return nil, err
+// isolatedServiceName names the section of a private, otherwise empty service file that replaces any
+// PGSERVICE/PGSERVICEFILE selection. pgx cannot be told to ignore PG* variables, but explicit
+// connection-string keys outrank them, so every environment-overridable key is pinned here.
+const isolatedServiceName = "agentplane-budget"
+
+// isolatedConnString renders every setting pgx would otherwise take from PG* environment variables,
+// ~/.pg_service.conf, ~/.pgpass or ~/.postgresql, so none of them can influence the connection. The returned
+// cleanup removes the private service file and must be called after parsing.
+func (c Connection) isolatedConnString() (string, func(), error) {
+	f, err := os.CreateTemp("", "agentplane-budget-svc-*")
+	if err != nil {
+		return "", nil, newErr(KindInvalid, "invalid database configuration")
+	}
+	name := f.Name()
+	cleanup := func() { _ = os.Remove(name) }
+	if _, err := f.WriteString("[" + isolatedServiceName + "]\n"); err != nil {
+		_ = f.Close()
+		cleanup()
+		return "", nil, newErr(KindInvalid, "invalid database configuration")
+	}
+	if err := f.Close(); err != nil {
+		cleanup()
+		return "", nil, newErr(KindInvalid, "invalid database configuration")
 	}
 	kv := []string{
 		"host=" + quoteKV(c.Host), "port=" + strconv.Itoa(int(c.Port)), "user=" + quoteKV(c.User),
 		"password=" + quoteKV(c.Password), "dbname=" + quoteKV(c.Database),
 		"connect_timeout=2", "application_name=agentplane-budget",
+		"service=" + isolatedServiceName, "servicefile=" + quoteKV(name), "passfile=" + quoteKV(name),
+		"sslcertmode=disable", "sslcert=''", "sslkey=''", "sslpassword=''", "sslsni=1", "sslnegotiation=postgres",
+		"target_session_attrs=any", "min_protocol_version=3.0", "max_protocol_version=3.0",
+		"channel_binding=prefer", "require_auth=''", "options=''", "timezone=UTC",
 	}
 	if c.loopbackPlain {
-		kv = append(kv, "sslmode=disable")
+		kv = append(kv, "sslmode=disable", "sslrootcert=''")
 	} else {
 		kv = append(kv, "sslmode=verify-full", "sslrootcert="+quoteKV(c.TLSCAFile))
 	}
-	cc, err := pgx.ParseConfig(strings.Join(kv, " "))
-	if err != nil {
-		return nil, newErr(KindInvalid, "invalid database configuration")
-	}
+	return strings.Join(kv, " "), cleanup, nil
+}
+
+// harden applies the fixed post-parse settings shared by single connections and the pool.
+func harden(cc *pgx.ConnConfig) {
 	cc.Fallbacks = nil
 	cc.RuntimeParams = map[string]string{"application_name": "agentplane-budget"}
 	cc.ConnectTimeout = OperationTimeout
+}
+
+// connConfig builds the pgx configuration from explicit fields only.
+func (c Connection) connConfig() (*pgx.ConnConfig, error) {
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	dsn, cleanup, err := c.isolatedConnString()
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	cc, err := pgx.ParseConfig(dsn)
+	if err != nil {
+		return nil, newErr(KindInvalid, "invalid database configuration")
+	}
+	harden(cc)
 	return cc, nil
+}
+
+// poolConfig builds the pool configuration from the same isolated settings; pgxpool.ParseConfig("") would
+// consult the environment again.
+func (c Connection) poolConfig(maxConns int32) (*pgxpool.Config, error) {
+	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	dsn, cleanup, err := c.isolatedConnString()
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	pc, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, newErr(KindInvalid, "invalid database configuration")
+	}
+	harden(pc.ConnConfig)
+	pc.MaxConns = maxConns
+	if pc.MaxConns <= 0 {
+		pc.MaxConns = 8
+	}
+	pc.MinConns = 0
+	pc.MaxConnLifetime = 30 * time.Minute
+	return pc, nil
 }
 
 func connect(ctx context.Context, c Connection) (*pgx.Conn, error) {
@@ -142,21 +209,10 @@ FROM pg_roles r WHERE r.rolname = current_user`
 // Open connects the runtime store and refuses an elevated, migration-owner or over-privileged role.
 // It performs no migration and no ambient discovery.
 func Open(ctx context.Context, cfg Config) (*Store, error) {
-	cc, err := cfg.connConfig()
+	pc, err := cfg.poolConfig(cfg.MaxConns)
 	if err != nil {
 		return nil, err
 	}
-	pc, err := pgxpool.ParseConfig("")
-	if err != nil {
-		return nil, unavailable("database configuration failed", err)
-	}
-	pc.ConnConfig = cc
-	pc.MaxConns = cfg.MaxConns
-	if pc.MaxConns <= 0 {
-		pc.MaxConns = 8
-	}
-	pc.MinConns = 0
-	pc.MaxConnLifetime = 30 * time.Minute
 	ctx, cancel := boundedContext(ctx)
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, pc)

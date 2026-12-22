@@ -437,3 +437,64 @@ func writeTestCA(t *testing.T) string {
 	}
 	return path
 }
+
+// poisonPGEnvironment points every libpq-style variable at something that would break or redirect a
+// connection if the driver consulted it.
+func poisonPGEnvironment(t *testing.T) {
+	t.Helper()
+	missing := filepath.Join(t.TempDir(), "absent")
+	for k, v := range map[string]string{
+		"PGSERVICE": "codex_missing_service", "PGSERVICEFILE": missing, "PGPASSFILE": missing,
+		"PGHOST": "evil.invalid", "PGPORT": "1", "PGUSER": "evil", "PGPASSWORD": "evil", "PGDATABASE": "evil",
+		"PGSSLMODE": "disable", "PGSSLROOTCERT": missing, "PGSSLCERT": missing, "PGSSLKEY": missing,
+		"PGSSLCERTMODE": "require", "PGSSLPASSWORD": "x", "PGSSLSNI": "0", "PGSSLNEGOTIATION": "direct",
+		"PGCONNECT_TIMEOUT": "999", "PGTARGETSESSIONATTRS": "bogus", "PGOPTIONS": "-c search_path=evil",
+		"PGTZ": "bogus", "PGAPPNAME": "evil", "PGMINPROTOCOLVERSION": "bogus", "PGMAXPROTOCOLVERSION": "bogus",
+		"PGCHANNELBINDING": "bogus", "PGREQUIREAUTH": "bogus", "HOME": t.TempDir(),
+	} {
+		t.Setenv(k, v)
+	}
+}
+
+func TestBudgetConnectionIgnoresAmbientPostgresDiscovery(t *testing.T) {
+	poisonPGEnvironment(t)
+	ca := writeTestCA(t)
+	remote := Connection{Host: "db.example", Port: 5432, Database: "ledger", User: "budget_rt", Password: "pw", TLSCAFile: ca}
+	loop := Connection{Host: "127.0.0.1", Port: 55432, Database: "ledger", User: "budget_rt", Password: "pw", loopbackPlain: true}
+	for name, c := range map[string]Connection{"remote": remote, "loopback": loop} {
+		cc, err := c.connConfig()
+		if err != nil {
+			t.Fatalf("%s: explicit configuration rejected under poisoned environment: %v", name, err)
+		}
+		pc, err := c.poolConfig(0)
+		if err != nil {
+			t.Fatalf("%s: pool configuration rejected under poisoned environment: %v", name, err)
+		}
+		for what, got := range map[string]*pgx.ConnConfig{"conn": cc, "pool": pc.ConnConfig} {
+			if got.Host != c.Host || got.Port != c.Port || got.User != c.User || got.Password != "pw" || got.Database != c.Database {
+				t.Errorf("%s/%s: endpoint or identity taken from the environment: %s:%d %s/%s", name, what, got.Host, got.Port, got.User, got.Database)
+			}
+			if len(got.Fallbacks) != 0 || len(got.RuntimeParams) != 1 || got.RuntimeParams["application_name"] != "agentplane-budget" {
+				t.Errorf("%s/%s: fallbacks or runtime parameters leaked: %v %v", name, what, got.Fallbacks, got.RuntimeParams)
+			}
+			if got.ConnectTimeout != OperationTimeout {
+				t.Errorf("%s/%s: connect timeout %v", what, name, got.ConnectTimeout)
+			}
+			if name == "remote" && (got.TLSConfig == nil || got.TLSConfig.RootCAs == nil || got.TLSConfig.InsecureSkipVerify || got.TLSConfig.ServerName != c.Host || len(got.TLSConfig.Certificates) != 0) {
+				t.Errorf("%s/%s: verified TLS with the explicit CA was not preserved", name, what)
+			}
+			if name == "loopback" && got.TLSConfig != nil {
+				t.Errorf("%s/%s: loopback fixture must stay plaintext", name, what)
+			}
+		}
+		if pc.MaxConns != 8 {
+			t.Errorf("%s: default pool size %d", name, pc.MaxConns)
+		}
+	}
+	if pc, _ := remote.poolConfig(3); pc == nil || pc.MaxConns != 3 {
+		t.Error("explicit pool size lost")
+	}
+	if matches, _ := filepath.Glob(filepath.Join(os.TempDir(), "agentplane-budget-svc-*")); len(matches) != 0 {
+		t.Errorf("private service files were not removed: %v", matches)
+	}
+}
