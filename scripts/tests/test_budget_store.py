@@ -1899,38 +1899,49 @@ class ExportTests(Base):
 
 
 class RequestValidationTests(Base):
-    def repo_with_request(self, mutate=None, extra_file=None, machine="x86_64"):
+    def new_repo(self):
         repo = os.path.join(self.tmp, "rq%d" % self.n)
         self.n += 1
         os.makedirs(repo)
         sh("git", "init", "-q", cwd=repo)
         sh("git", "config", "user.email", "t@example.invalid", cwd=repo)
         sh("git", "config", "user.name", "t", cwd=repo)
-        write(os.path.join(repo, "a"), "1\n")
-        sh("git", "add", "a", cwd=repo); sh("git", "commit", "-q", "-m", "plan", cwd=repo)
-        plan = sh("git", "rev-parse", "HEAD", cwd=repo)
-        write(os.path.join(repo, "a"), "2\n")
-        sh("git", "add", "a", cwd=repo); sh("git", "commit", "-q", "-m", "source", cwd=repo)
-        src = sh("git", "rev-parse", "HEAD", cwd=repo)
+        return repo
+
+    def commit(self, repo, name, text, msg):
+        write(os.path.join(repo, name), text)
+        sh("git", "add", name, cwd=repo)
+        sh("git", "commit", "-q", "-m", msg, cwd=repo)
+        return sh("git", "rev-parse", "HEAD", cwd=repo)
+
+    def request_body(self, plan, src, mutate=None):
         req = {"schema": 1, "task": "P2-T3", "revision": 3, "plan_commit": plan, "source_sha": src, "scope": "scan-only", "retries_permitted": False,
                "pairs": [{"candidate": c, "platform": p} for c in ("current", "bookworm", "alpine") for p in ("linux/amd64", "linux/arm64")]}
         if mutate:
             mutate(req)
-        write(os.path.join(repo, REQUESTV.REQUEST), json.dumps(req))
+        return json.dumps(req)
+
+    def repo_with_request(self, mutate=None, extra_file=None, machine="x86_64", plan_override=None):
+        """plan -> source -> request, the approved single-use shape."""
+        repo = self.new_repo()
+        plan = self.commit(repo, "a", "1\n", "plan")
+        src = self.commit(repo, "a", "2\n", "source")
+        write(os.path.join(repo, REQUESTV.REQUEST), self.request_body(plan_override or plan, src, mutate))
         sh("git", "add", REQUESTV.REQUEST, cwd=repo)
         if extra_file:
             write(os.path.join(repo, extra_file), "x")
             sh("git", "add", extra_file, cwd=repo)
         sh("git", "commit", "-q", "-m", "request", cwd=repo)
+        self.plan = plan
         return repo, sh("git", "rev-parse", "HEAD", cwd=repo), machine
 
-    def env(self, head, attempt="1", ref=REQUESTV.BRANCH):
-        return {"GITHUB_SHA": head, "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REF": ref}
+    def env(self, head, attempt="1", ref=REQUESTV.BRANCH, number="1", event="push"):
+        return {"GITHUB_SHA": head, "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REF": ref, "GITHUB_RUN_NUMBER": number, "GITHUB_EVENT_NAME": event}
 
     def check(self, cand="current", plat="linux/amd64", **kw):
-        env_kw = {k: kw.pop(k) for k in ("attempt", "ref") if k in kw}
+        env_kw = {k: kw.pop(k) for k in ("attempt", "ref", "number", "event") if k in kw}
         repo, head, machine = self.repo_with_request(**kw)
-        return REQUESTV.problems(self.env(head, **env_kw), cand, plat, repo=repo, machine=machine)
+        return REQUESTV.problems(self.env(head, **env_kw), cand, plat, repo=repo, machine=machine, approved_plan=self.plan)
 
     def test_the_approved_request_is_accepted_for_each_pair_on_its_native_runner(self):
         for cand in ("current", "bookworm", "alpine"):
@@ -1943,6 +1954,12 @@ class RequestValidationTests(Base):
         self.assertTrue(any("not the native" in x for x in self.check(plat="linux/arm64")))
         self.assertTrue(any("not the native" in x for x in self.check(plat="linux/amd64", machine="aarch64")))
         self.assertTrue(any("not one of the six" in x for x in self.check("latest")))
+
+    def test_only_the_first_run_of_a_push_event_may_use_the_request(self):
+        self.assertTrue(any("run number" in x for x in self.check(number="2")))
+        self.assertTrue(any("run number" in x for x in self.check(number="")))
+        self.assertTrue(any("event" in x for x in self.check(event="workflow_dispatch")))
+        self.assertTrue(any("event" in x for x in self.check(event="pull_request")))
 
     def test_an_altered_request_or_extra_change_is_refused(self):
         bad = {
@@ -1961,14 +1978,75 @@ class RequestValidationTests(Base):
                 self.assertNotEqual(self.check(mutate=fn), [], name)
         self.assertTrue(any("only" in x and "may change" in x for x in self.check(extra_file="sneaky.sh")))
 
+    def test_the_request_must_name_the_exact_approved_authorization(self):
+        repo, head, machine = self.repo_with_request()
+        found = REQUESTV.problems(self.env(head), "current", "linux/amd64", repo=repo, machine=machine, approved_plan="3" * 40)
+        self.assertTrue(any("exact approved authorization" in x for x in found), found)
+        # the shipped constant is the owner-approved Revision 3 plan commit
+        self.assertEqual(REQUESTV.APPROVED_PLAN_COMMIT, "2c31369881a865a7de0601010c628514eb24c265")
+
+    def test_a_second_fresh_request_is_refused_even_as_run_one_attempt_one(self):
+        repo, head1, machine = self.repo_with_request()
+        self.assertEqual(REQUESTV.problems(self.env(head1), "current", "linux/amd64", repo=repo, machine=machine, approved_plan=self.plan), [])
+        # a new commit re-points the request at the consumed request commit and keeps every other field valid
+        write(os.path.join(repo, REQUESTV.REQUEST), self.request_body(self.plan, head1))
+        sh("git", "add", REQUESTV.REQUEST, cwd=repo); sh("git", "commit", "-q", "-m", "second request", cwd=repo)
+        head2 = sh("git", "rev-parse", "HEAD", cwd=repo)
+        found = REQUESTV.problems(self.env(head2), "current", "linux/amd64", repo=repo, machine=machine, approved_plan=self.plan)
+        self.assertTrue(any("changed by 1 other commit" in x for x in found), found)
+
+    def test_deleting_and_recreating_the_request_is_refused(self):
+        repo, head1, machine = self.repo_with_request()
+        sh("git", "rm", "-q", REQUESTV.REQUEST, cwd=repo); sh("git", "commit", "-q", "-m", "delete", cwd=repo)
+        gone = sh("git", "rev-parse", "HEAD", cwd=repo)
+        write(os.path.join(repo, REQUESTV.REQUEST), self.request_body(self.plan, gone))
+        sh("git", "add", REQUESTV.REQUEST, cwd=repo); sh("git", "commit", "-q", "-m", "recreate", cwd=repo)
+        head3 = sh("git", "rev-parse", "HEAD", cwd=repo)
+        found = REQUESTV.problems(self.env(head3), "current", "linux/amd64", repo=repo, machine=machine, approved_plan=self.plan)
+        self.assertTrue(any("changed by 2 other commit" in x for x in found), found)
+
+    def test_replaying_or_reordering_the_request_onto_another_base_is_refused(self):
+        repo, head, machine = self.repo_with_request()
+        src = sh("git", "rev-parse", "HEAD~1", cwd=repo)
+        # an unrelated commit lands between the named source and the request commit
+        sh("git", "reset", "-q", "--hard", src, cwd=repo)
+        other = self.commit(repo, "other", "x\n", "unrelated commit")
+        write(os.path.join(repo, REQUESTV.REQUEST), self.request_body(self.plan, src))
+        sh("git", "add", REQUESTV.REQUEST, cwd=repo); sh("git", "commit", "-q", "-m", "replayed request", cwd=repo)
+        replay = sh("git", "rev-parse", "HEAD", cwd=repo)
+        found = REQUESTV.problems(self.env(replay), "current", "linux/amd64", repo=repo, machine=machine, approved_plan=self.plan)
+        self.assertTrue(any("single parent must be the request source" in x for x in found), found)
+        # a merge commit that carries the request is not the intended immediate relationship either
+        sh("git", "checkout", "-q", "-b", "side", src, cwd=repo)
+        self.commit(repo, "side", "s\n", "side work")
+        sh("git", "checkout", "-q", "-", cwd=repo)
+        sh("git", "merge", "-q", "--no-ff", "-m", "merge", "side", cwd=repo)
+        merged = sh("git", "rev-parse", "HEAD", cwd=repo)
+        found = REQUESTV.problems(self.env(merged), "current", "linux/amd64", repo=repo, machine=machine, approved_plan=self.plan)
+        self.assertNotEqual(found, [])
+        self.assertNotEqual(other, src)
+
     def test_the_checkout_must_be_the_triggering_commit(self):
         repo, head, machine = self.repo_with_request()
-        self.assertTrue(any("triggering commit" in x for x in REQUESTV.problems(self.env("0" * 40), "current", "linux/amd64", repo=repo, machine=machine)))
+        self.assertTrue(any("triggering commit" in x for x in REQUESTV.problems(self.env("0" * 40), "current", "linux/amd64", repo=repo, machine=machine, approved_plan=self.plan)))
 
     def test_missing_request_record_is_refused(self):
         repo, head, machine = self.repo_with_request()
         os.unlink(os.path.join(repo, REQUESTV.REQUEST))
-        self.assertTrue(any("cannot be read" in x for x in REQUESTV.problems(self.env(head), "current", "linux/amd64", repo=repo, machine=machine)))
+        self.assertTrue(any("cannot be read" in x for x in REQUESTV.problems(self.env(head), "current", "linux/amd64", repo=repo, machine=machine, approved_plan=self.plan)))
+
+    def test_the_real_repository_has_consumed_its_single_request(self):
+        """The approved request was introduced once, by the commit that triggered hosted run 51117305842, directly on its source."""
+        touched = sh("git", "log", "--full-history", "--format=%H", "--", REQUESTV.REQUEST, cwd=REPO).split()
+        self.assertEqual(touched[-1], "ecafac05c5234772cd6b305b1b40536f56a9edf4", touched)
+        record = json.loads(slurp(os.path.join(REPO, REQUESTV.REQUEST)))
+        self.assertEqual(sh("git", "rev-parse", touched[-1] + "~1", cwd=REPO), record["source_sha"])
+        self.assertEqual(record["plan_commit"], REQUESTV.APPROVED_PLAN_COMMIT)
+        # so a fresh attempt-1 run of any later HEAD is refused on the real history, whatever its run number says
+        head = sh("git", "rev-parse", "HEAD", cwd=REPO)
+        if head != touched[-1]:
+            found = REQUESTV.problems(self.env(head), "current", "linux/arm64", repo=REPO, machine="arm64")
+            self.assertTrue(any("changed by" in x or "single parent" in x for x in found), found)
 
 
 class WorkflowControlTests(unittest.TestCase):
