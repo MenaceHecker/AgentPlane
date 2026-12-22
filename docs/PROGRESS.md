@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | PLANNED (Revision 2 owner-approved) | — | 2026-12-21 |
+| P2-T3 | `phase-2/budget-accounting` | IN_PROGRESS (BLOCKED: pinned PostgreSQL image fails the image gate; see run report) | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-21 |
 
 ## Task evidence and notes
 
