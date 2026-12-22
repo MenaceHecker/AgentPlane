@@ -1053,6 +1053,15 @@ class CancellationTests(Base):
         self.assertEqual(r.summary()["workdir"], "RETAINED")
         self.assertNotEqual(r.rc, 0)
 
+    def test_a_reported_leak_has_no_proof_and_retains_everything(self):
+        # The real binary prints LEAK and exits 1 without the marker when a helper or budget session remains.
+        r = self.go({"binary": {"helper": True, "no_marker": True, "rc": 1, "lines": ["--- PASS: TestBudgetX (0.1s)", "LEAK: runtime budget connections remain open"]}})
+        self.assertFailed(r, "RETAINED")
+        self.assertEqual(len(r.containers()), 1)
+        self.assertNotEqual(self.workdir_left(r), [])
+        self.assertNotIn("stop", r.subs())
+        self.assertNotIn("rm", r.subs())
+
     def test_failing_tests_with_collected_helpers_still_clean_up(self):
         r = self.go({"binary": {"helper": True, "rc": 1, "lines": ["--- FAIL: TestBudgetX (0.1s)", "FAIL"]}})
         self.assertFailed(r)
