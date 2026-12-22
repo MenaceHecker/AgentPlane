@@ -1634,6 +1634,10 @@ class ScanEvidenceControlTests(Base):
         self.assertEqual(H.check_scan_evidence(d, cfg)[0], 2, "losing the report turns a gate failure into incomplete evidence")
 
 
+# Built at run time so no literal key-header marker is committed (the detect-private-key hook stays unchanged).
+SYNTHETIC_KEY_HEADER = b"-----BEGIN " + b"RSA PRIV" + b"ATE KEY-----"
+
+
 def _load_script(name, filename):
     spec = importlib.util.spec_from_file_location(name, os.path.join(REPO, "scripts", filename))
     mod = importlib.util.module_from_spec(spec)
@@ -1697,7 +1701,7 @@ class ExportTests(Base):
     def test_credentials_links_and_unlisted_files_are_never_published(self):
         ev = self.make({"RESULT.json": b"{}", "scan/scan.log": b"fine\n", "fixture.env": b"POSTGRES_PASSWORD=x\n", "admin.pw": b"x\n",
                         "config.json": b"{}", "image.tar": b"tar", "budget.test": b"bin", "leak.log": b"dsn postgres://postgres:hunter2@127.0.0.1/x\n",
-                        "pw.txt": b"password=hunter2\n", "key.json": b"-----BEGIN RSA PRIVATE KEY-----\n"})
+                        "pw.txt": b"password=hunter2\n", "key.json": SYNTHETIC_KEY_HEADER + b"\n"})
         os.symlink("/etc/hosts", os.path.join(ev, "link.log"))
         m, dest = self.export(ev)
         exported = {e["path"] for e in m["files"]}
@@ -1859,6 +1863,31 @@ class WorkflowControlTests(unittest.TestCase):
         self.assertRegex(job, r"(?m)^    timeout-minutes: 15$")
         total = sum(int(x) for x in re.findall(r"timeout-minutes: (\d+)", job[job.index("    steps:"):]))
         self.assertLessEqual(total, 15, "the per-step bounds must fit in the job bound so the export steps can still run")
+
+
+class PrivateKeyHookControlTests(unittest.TestCase):
+    """The unchanged detect-private-key hook must not be triggered by synthetic fixtures: no committed literal marker."""
+    MARKERS = tuple((a + b).encode() for a, b in (("BEGIN RSA ", "PRIVATE KEY"), ("BEGIN DSA ", "PRIVATE KEY"), ("BEGIN EC ", "PRIVATE KEY"),
+                    ("BEGIN OPENSSH ", "PRIVATE KEY"), ("BEGIN ", "PRIVATE KEY"), ("BEGIN PGP ", "PRIVATE KEY BLOCK"),
+                    ("BEGIN ENCRYPTED ", "PRIVATE KEY"), ("PuTTY-User-", "Key-File")))
+
+    def test_no_tracked_budget_script_or_workflow_contains_a_hook_marker(self):
+        roots = [os.path.join(REPO, "scripts"), os.path.join(REPO, ".github"), os.path.join(REPO, "agents", "runs")]
+        found = []
+        for root in roots:
+            for base, dirs, names in os.walk(root):
+                dirs[:] = [d for d in dirs if d != "__pycache__"]
+                for n in names:
+                    path = os.path.join(base, n)
+                    if os.path.islink(path):
+                        continue
+                    data = slurp(path, "rb")
+                    found += [(os.path.relpath(path, REPO), m.decode()) for m in self.MARKERS if m in data]
+        self.assertEqual(found, [])
+
+    def test_the_export_withholding_control_builds_its_synthetic_header_at_run_time(self):
+        self.assertEqual(SYNTHETIC_KEY_HEADER, b"-----".join([b"", b"BEGIN RSA " + b"PRIVATE KEY", b""]))
+        self.assertTrue(any(p.search(SYNTHETIC_KEY_HEADER) for p in EXPORT.CREDENTIAL_PATTERNS))
 
 
 class MetaTests(unittest.TestCase):
