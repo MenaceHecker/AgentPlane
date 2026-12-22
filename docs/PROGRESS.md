@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED (BLOCKED; review r2). Findings 3, 5, 7 resolved; 4 remains open with r2-1 collection-query defect. Findings 1, 2, 6 await plan revision/owner approval | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-22 |
+| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED (BLOCKED; review r2). Findings 3, 5, 7 resolved; 4 remains open: the r2-1 collection-query defect is fixed offline at `71a79d1`/`d897277` (real-PostgreSQL verification pending, no SQL has run). Findings 1, 2, 6 await plan revision/owner approval | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-22 |
 
 ## Task evidence and notes
 
