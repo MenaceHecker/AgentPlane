@@ -75,7 +75,7 @@ func TestMain(m *testing.M) {
 			code = 1
 		} else {
 			// Positive proof for the harness: every owned helper was collected and no budget backend remains.
-			fmt.Fprintln(os.Stderr, "BUDGET-IT-COLLECTED: helpers=all backends=0")
+			fmt.Fprintln(os.Stderr, proofLine(nil))
 		}
 	}
 	os.Exit(code)
@@ -111,16 +111,19 @@ func connectPG(ctx context.Context, c Connection) (*pgx.Conn, error) {
 	return pgx.ConnectConfig(ctx, cc)
 }
 
-// leakCheck proves every runtime pool and owned child was collected: no budget backend remains.
+// leakCheck proves every owned child was collected and no budget session other than this inspection session remains.
 func leakCheck() error {
 	childMu.Lock()
+	uncollected := 0
 	for _, c := range childList {
 		if !c.waited.Load() {
-			childMu.Unlock()
-			return fmt.Errorf("an owned test child was not collected")
+			uncollected++
 		}
 	}
 	childMu.Unlock()
+	if uncollected > 0 {
+		return leakVerdict(uncollected, nil, 0, nil)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	conn, err := connectPG(ctx, theFixture.conn("postgres", theFixture.adminUser, theFixture.adminPass))
@@ -128,17 +131,11 @@ func leakCheck() error {
 		return fmt.Errorf("leak check could not connect")
 	}
 	defer conn.Close(ctx)
-	for i := 0; i < 100; i++ {
+	return leakVerdict(0, func() (int, error) {
 		var n int
-		if err := conn.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = 'agentplane-budget'`).Scan(&n); err != nil {
-			return fmt.Errorf("leak check query failed")
-		}
-		if n == 0 {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return fmt.Errorf("runtime budget connections remain open")
+		err := conn.QueryRow(ctx, otherBudgetSessionsSQL).Scan(&n)
+		return n, err
+	}, 100, func() { time.Sleep(100 * time.Millisecond) })
 }
 
 // ledger is one isolated database with its own roles.
