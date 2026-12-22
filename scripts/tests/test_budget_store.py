@@ -258,8 +258,11 @@ if rc == 0 and sc.get("scan_incomplete"):
     sys.exit(0)
 if rc in (0, 1):
     json.dump({"SchemaVersion": 2, "ArtifactType": "container_image", "ArtifactName": "x", "Metadata": {"ImageID": sys.argv[1]},
-               "Trivy": {"Version": "0.76.2"}, "Results": [{"Target": "t", "Class": "os-pkgs", "Type": "debian"}]}, open(os.path.join(d, "trivy-report.json"), "w"))
-    json.dump({"Version": sc.get("scan_version", "0.76.2"), "VulnerabilityDB": {"Version": 2, "UpdatedAt": "x"}}, open(os.path.join(d, "trivy-version.json"), "w"))
+               "Trivy": {"Version": "0.76.2"}, "Results": [{"Target": "t", "Class": "os-pkgs", "Type": "debian", "Vulnerabilities": (
+                   [{"VulnerabilityID": "CVE-0000-0001", "PkgName": "libfoo", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "HIGH"},
+                    {"VulnerabilityID": "CVE-0000-0002", "PkgName": "libbar", "InstalledVersion": "1", "Severity": "CRITICAL"}] if rc == 1 else [])}]},
+              open(os.path.join(d, "trivy-report.json"), "w"))
+    json.dump({"Version": sc.get("scan_version", "0.76.2"), "VulnerabilityDB": {"Version": 2, "UpdatedAt": "x", "DownloadedAt": "y"}}, open(os.path.join(d, "trivy-version.json"), "w"))
     open(os.path.join(d, "scan.log"), "w").write("scan log\n")
 print("image-scan: stub gate %%s" %% ("passed" if rc == 0 else "FAILED"))
 sys.exit(rc)
@@ -306,6 +309,8 @@ def make_template(root):
     os.makedirs(os.path.join(repo, "scripts", "lib"))
     for name in ("owned_process.py", "owned_workdir.py", "evaluate_trivy.py"):
         shutil.copy(os.path.join(REPO, "scripts", "lib", name), os.path.join(repo, "scripts", "lib", name))
+    os.makedirs(os.path.join(repo, "scripts"), exist_ok=True)
+    shutil.copy(os.path.join(REPO, "scripts", "budget-image-candidates.json"), os.path.join(repo, "scripts", "budget-image-candidates.json"))
     write(os.path.join(repo, "agents", "plans", "P2-T3-image-disposition.json"), json.dumps(approved_disposition(), indent=2) + "\n")
     write(os.path.join(repo, "scripts", "scan-mock-image.sh"), SCANNER % {"py": sys.executable}, 0o755)
     mods = [dict(module=PINS["pgx"]["module"], version=PINS["pgx"]["version"])] + PINS["go_modules"]
@@ -414,7 +419,7 @@ class Base(unittest.TestCase):
         self.addCleanup(srv.close)
         return path
 
-    def go(self, scenario=None, env=None, evidence=None, tweak=None, pins_file=None, stubs=None, repo=None, drop_docker_host=False, mutate_repo=None):
+    def go(self, scenario=None, env=None, evidence=None, tweak=None, pins_file=None, stubs=None, repo=None, drop_docker_host=False, mutate_repo=None, scan=None):
         self.n += 1
         scenario = dict(scenario or {})
         scenario.setdefault("binary", {})
@@ -441,7 +446,7 @@ class Base(unittest.TestCase):
         if tweak:
             tweak(cfg)
         cfg.evidence = ev
-        rc = H.run_lifecycle(cfg)
+        rc = H.run_scan_only(cfg, scan) if scan else H.run_lifecycle(cfg)
         r = Run(rc, cfg.out.getvalue(), ev, stubs, None)
         r.wd, r.repo, r.cfg, r.sock = wd, repo, cfg, sockpath
         return r
@@ -1366,6 +1371,267 @@ class CheckModeTests(Base):
         self.assertIn("pgx", out)
         self.assertEqual(self.run_check({"go_version": "1.20.0"})[0], 1)
         self.assertEqual(self.run_check({"trivy_version": "0.1.0"})[0], 1)
+
+
+CANDS = jload(os.path.join(REPO, "scripts", "budget-image-candidates.json"))
+SCAN_SUBS = {"context inspect", "version", "pull", "image inspect", "manifest inspect"}
+
+
+def do_scan(case, cid="current", plat="arm64", scenario=None, **kw):
+    """Run the scan-only evaluation of one candidate on one native platform inside any Base test case."""
+    pg, config = H.candidate_pg(CANDS, cid, "linux/" + plat)
+    pins = copy.deepcopy(PINS)
+    pins["postgres"] = pg
+    sc = {"daemon_arch": plat, "image_id": config, "config_digest": config, "image_platform": ["linux", plat]}
+    sc.update(scenario or {})
+    case.n += 1
+    stubs = case.stubs(sc, pins)
+    tweak = kw.pop("tweak", None)
+
+    def t(cfg):
+        cfg.machine = plat
+        if tweak:
+            tweak(cfg)
+    return case.go(sc, stubs=stubs, tweak=t, scan=cid, **kw)
+
+
+class ScanOnlyTests(Base):
+    """Stage A bounded, scan-only evaluation: native platform, candidate identity, unchanged gate, no container ever."""
+
+    def scan(self, *args, **kw):
+        return do_scan(self, *args, **kw)
+
+    def assertScanOnly(self, r):
+        self.assertTrue(set(r.subs()) <= SCAN_SUBS, r.subs())
+        self.assertEqual([c for c in r.calls if c["tool"] == "go"], [], "scan-only never builds or runs a test binary")
+        self.assertEqual(r.containers(), {})
+        res = r.result()
+        self.assertEqual((res["scope"], res["database_created"], res["acceptance_eligible"]), ("scan-only", False, False))
+        self.assertFalse(os.path.exists(os.path.join(r.ev, "fixture.json")))
+        self.assertFalse(os.path.exists(os.path.join(r.ev, "integration")))
+
+    def test_each_approved_candidate_and_native_platform_scans_and_verifies(self):
+        for cid in H.CANDIDATE_IDS:
+            for plat in ("amd64", "arm64"):
+                with self.subTest("%s %s" % (cid, plat)):
+                    r = self.scan(cid, plat)
+                    self.assertEqual(r.rc, 0, r.out)
+                    self.assertScanOnly(r)
+                    self.assertEqual(H.check_scan_evidence(r.ev, r.cfg), (0, []))
+                    obs = jload(os.path.join(r.ev, "candidate-observed.json"))
+                    pg, config = H.candidate_pg(CANDS, cid, "linux/" + plat)
+                    self.assertEqual((obs["reference"], obs["child_digest"], obs["config_digest"], obs["platform"]), (pg["reference"], pg["children"]["linux/" + plat], config, "linux/" + plat))
+                    self.assertIn("scope=scan-only database_created=false acceptance_eligible=false", r.out)
+                    pulls = [a for a in r.docker() if a[:1] == ["pull"]]
+                    self.assertEqual(pulls, [["pull", "--platform", "linux/" + plat, pg["reference"]]], "only the approved immutable reference is pulled")
+                    self.assertEqual(self.workdir_left(r), [], "private files are removed")
+
+    def test_the_pending_disposition_does_not_matter_to_a_scan_only_run_but_still_blocks_the_full_run(self):
+        pending = commit_edit("agents/plans/P2-T3-image-disposition.json", lambda t: slurp(os.path.join(REPO, "agents", "plans", "P2-T3-image-disposition.json")))
+        r = self.scan("current", "arm64", mutate_repo=pending)
+        self.assertEqual(r.rc, 0, r.out)
+        self.n += 1
+        full = self.go(mutate_repo=pending)
+        self.assertFailed(full, "owner image disposition")
+        self.assertNoCreate(full)
+
+    def test_a_failing_gate_is_exit_one_with_every_byte_retained(self):
+        r = self.scan("current", "amd64", {"scan_rc": 1})
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertScanOnly(r)
+        self.assertEqual(H.check_scan_evidence(r.ev, r.cfg), (1, []))
+        for name in ("trivy-report.json", "trivy-version.json", "scan.log"):
+            self.assertTrue(os.path.getsize(os.path.join(r.ev, "scan", name)) > 0, name)
+        rep = jload(os.path.join(r.ev, "scan", "trivy-report.json"))
+        ids = [v["VulnerabilityID"] for res in rep["Results"] for v in res["Vulnerabilities"]]
+        self.assertEqual(ids, ["CVE-0000-0001", "CVE-0000-0002"], "every finding, fixable or not, is retained")
+        self.assertEqual(r.result()["status"], "GATE-FAIL")
+        self.assertIn("did not pass", r.out)
+        self.assertNotEqual(H.run_check_scan_evidence(H.Config(repo=r.repo, pins_path=r.cfg.pins_path, out=io.StringIO()), r.ev), 0)
+
+    def test_an_incomplete_scan_is_exit_two_and_keeps_partial_evidence(self):
+        for name, sc in (("scanner could not finish", {"scan_rc": 2}), ("exit zero but no report", {"scan_incomplete": True})):
+            with self.subTest(name):
+                r = self.scan("bookworm", "arm64", sc)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertScanOnly(r)
+                self.assertEqual(r.result()["status"], "INCOMPLETE")
+                self.assertEqual(H.check_scan_evidence(r.ev, r.cfg)[0], 2)
+                self.assertTrue(os.path.exists(os.path.join(r.ev, "commands", "12-image-scan.log")), "the scanner log is kept")
+                self.assertTrue(r.result()["missing_scan_files"] or name == "scanner could not finish")
+
+    def test_identity_mismatches_never_scan_and_are_incomplete(self):
+        other = "sha256:" + "9" * 64
+        cases = {
+            "wrong native child": {"child_override": {"linux/arm64": other}},
+            "wrong config": {"config_digest": other, "image_id": other},
+            "image ID matches nothing pinned": {"image_id": other},
+            "wrong index digest in the pulled image": {"repo_digests": ["docker.io/library/postgres@" + other]},
+            "wrong object platform": {"image_platform": ["linux", "amd64"]},
+            "daemon is not native": {"daemon_arch": "amd64"},
+            "pull fails": {"actions": {"docker pull": {"rc": 1}}},
+            "no docker socket answer": {"actions": {"docker version": {"rc": 1}}},
+        }
+        for name, sc in cases.items():
+            with self.subTest(name):
+                r = self.scan("alpine", "arm64", sc)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertScanOnly(r)
+                self.assertEqual([c for c in r.calls if c["tool"] == "scan-mock-image.sh"], [], "a mismatched image is never scanned")
+                self.assertEqual(H.check_scan_evidence(r.ev, r.cfg)[0], 2)
+
+    def test_unapproved_candidate_or_corrupt_manifest_refuses_before_any_docker_call(self):
+        r = self.go(scan="mutable-latest")
+        self.assertEqual(r.rc, 2)
+        self.assertEqual(r.docker(), [])
+        for name, fn in {"extra candidate": lambda d: d["candidates"].update(extra=d["candidates"]["alpine"]),
+                         "tag moved": lambda d: d["candidates"]["alpine"].update(tag="17.12-alpine3.99"),
+                         "current differs from the runtime pin": lambda d: d["candidates"]["current"].update(index="sha256:" + "7" * 64),
+                         "missing platform": lambda d: d["candidates"]["bookworm"]["platforms"].pop("linux/arm64"),
+                         "shared digest": lambda d: d["candidates"]["alpine"].update(index=d["candidates"]["bookworm"]["index"])}.items():
+            with self.subTest(name):
+                doc = copy.deepcopy(CANDS)
+                fn(doc)
+                self.assertNotEqual(H.validate_candidates(doc, PINS), [])
+                self.n += 1
+                r = self.go(scan="current", mutate_repo=commit_edit("scripts/budget-image-candidates.json", lambda t, d=doc: json.dumps(d)))
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual(r.docker(), [])
+        self.assertEqual(H.validate_candidates(CANDS, PINS), [])
+
+    def test_the_absolute_deadline_bounds_a_slow_pull(self):
+        r = self.scan("current", "arm64", {"actions": {"docker pull": {"sleep": 5}}}, tweak=lambda c: setattr(c, "scan_deadline", 1.0))
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertScanOnly(r)
+        self.assertEqual([c for c in r.calls if c["tool"] == "scan-mock-image.sh"], [])
+
+    def test_no_create_run_start_exec_stop_rm_or_build_is_reachable(self):
+        life = H.ScanOnly.__new__(H.ScanOnly)
+        for argv in (["docker", "create", "x"], ["docker", "run", "x"], ["docker", "start", "c"], ["docker", "exec", "c", "true"], ["docker", "stop", "c"],
+                     ["docker", "rm", "c"], ["docker", "container", "rm", "c"], ["docker", "rmi", "i"], ["docker", "system", "prune"], ["docker", "save", "i"],
+                     ["docker", "ps"], ["docker", "port", "c"], ["go", "test", "./..."], ["sh", "-c", "true"], ["python3", "x.py"], []):
+            with self.subTest(argv):
+                with self.assertRaises(H.StepFailure):
+                    life.refuse_unlisted(argv)
+        for argv in (["docker", "pull", "--platform", "linux/amd64", "r"], ["docker", "image", "inspect", "i"], ["docker", "manifest", "inspect", "m"],
+                     ["docker", "version"], ["docker", "context", "inspect"], ["git", "rev-parse", "HEAD"], ["trivy", "--version"], ["uname", "-srm"],
+                     ["/x/scripts/scan-mock-image.sh", "sha256:" + "a" * 64]):
+            life.refuse_unlisted(argv)
+
+    def test_scan_only_evidence_can_never_satisfy_the_full_acceptance(self):
+        r = self.scan("current", "arm64")
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertNotEqual(H.check_evidence(r.ev, r.cfg), [])
+        self.assertNotEqual(H.run_check_evidence(H.Config(repo=r.repo, pins_path=r.cfg.pins_path, out=io.StringIO()), r.ev), 0)
+        full = self.ok_run()
+        self.assertEqual(H.check_scan_evidence(full.ev, full.cfg)[0], 2, "full-run evidence is not scan-only evidence either")
+
+    def test_cli_rules(self):
+        for argv in (["--scan-only", "--evidence", "/x"], ["--scan-only", "--candidate", "current"], ["--candidate", "current", "--check"],
+                     ["--scan-only", "--candidate", "latest", "--evidence", "/x"], ["--scan-only", "--run", "--candidate", "current", "--evidence", "/x"],
+                     ["--check-scan-evidence"], ["--check", "--evidence", "/x"]):
+            with self.subTest(argv):
+                with self.assertRaises(SystemExit) as cm, contextlib_redirect_stderr():
+                    H.main(argv, cfg=H.Config(out=io.StringIO()))
+                self.assertEqual(cm.exception.code, 2)
+
+
+class contextlib_redirect_stderr:
+    def __enter__(self):
+        self.old, sys.stderr = sys.stderr, io.StringIO()
+
+    def __exit__(self, *a):
+        sys.stderr = self.old
+
+
+class ScanEvidenceControlTests(Base):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.probe = cls("test_the_generated_scan_evidence_passes")
+        cls.probe.setUp()
+        cls.good = cls.probe.scan("current", "arm64")
+        if cls.good.rc != 0:
+            raise AssertionError(cls.good.out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.probe.doCleanups()
+        super().tearDownClass()
+
+    def scan(self, *args, **kw):
+        return do_scan(self, *args, **kw)
+
+    copy = EvidenceControlTests.copy
+    reindex = EvidenceControlTests.reindex
+    edit_json = EvidenceControlTests.edit_json
+
+    def check(self, d):
+        return H.check_scan_evidence(d, H.Config(repo=self.good.repo, pins_path=self.good.cfg.pins_path, out=io.StringIO()))
+
+    def bad(self, d, text=None):
+        code, problems = self.check(d)
+        self.assertEqual(code, 2, problems)
+        if text:
+            self.assertTrue(any(text in p for p in problems), problems)
+
+    def test_the_generated_scan_evidence_passes(self):
+        self.assertEqual(self.check(self.good.ev), (0, []))
+
+    def test_every_tamper_is_incomplete_or_invalid_never_a_pass(self):
+        ev = self.good.ev
+        d = self.copy("trunc"); w = open(os.path.join(d, "scan", "trivy-report.json"), "ab"); w.write(b" "); w.close()
+        self.bad(d, "bytes")
+        d = self.copy("missing"); os.unlink(os.path.join(d, "scan", "scan.log")); self.reindex(d)
+        self.bad(d, "scan/scan.log")
+        d = self.copy("extra"); write(os.path.join(d, "extra.json"), "{}")
+        self.bad(d, "not in INDEX")
+        d = self.copy("badext"); write(os.path.join(d, "x.out"), "x")
+        self.bad(d)
+        d = self.copy("nodb"); self.edit_json(d, "scan/trivy-version.json", lambda o: o.pop("VulnerabilityDB")); self.reindex(d)
+        self.bad(d, "vulnerability database")
+        d = self.copy("nodl"); self.edit_json(d, "scan/trivy-version.json", lambda o: o["VulnerabilityDB"].pop("DownloadedAt")); self.reindex(d)
+        self.bad(d, "vulnerability database")
+        d = self.copy("ver"); self.edit_json(d, "scan/trivy-version.json", lambda o: o.update(Version="0.76.1")); self.reindex(d)
+        self.bad(d, "pinned Trivy")
+        d = self.copy("emptyrep"); write(os.path.join(d, "scan", "trivy-report.json"), "{}"); self.reindex(d)
+        self.bad(d)
+        d = self.copy("otherimage"); self.edit_json(d, "scan/trivy-report.json", lambda o: o["Metadata"].update(ImageID="sha256:" + "5" * 64)); self.reindex(d)
+        self.bad(d, "different image")
+        d = self.copy("verdict"); self.edit_json(d, "image-gate.json", lambda o: o.update(scanner_exit=1)); self.reindex(d)
+        self.bad(d, "disagree")
+        d = self.copy("flags"); self.edit_json(d, "RESULT.json", lambda o: o.update(database_created=True)); self.reindex(d)
+        self.bad(d, "scope=scan-only")
+        d = self.copy("elig"); self.edit_json(d, "RESULT.json", lambda o: o.update(acceptance_eligible=True)); self.reindex(d)
+        self.bad(d, "scope=scan-only")
+        d = self.copy("cand"); self.edit_json(d, "RESULT.json", lambda o: o.update(candidate="alpine")); self.reindex(d)
+        self.bad(d, "candidate-observed.json")
+        d = self.copy("child"); self.edit_json(d, "candidate-observed.json", lambda o: o.update(child_digest="sha256:" + "4" * 64)); self.reindex(d)
+        self.bad(d, "child_digest")
+        d = self.copy("plat"); self.edit_json(d, "tools.json", lambda o: o.update(docker_platform="linux/amd64")); self.reindex(d)
+        self.bad(d, "platform")
+        d = self.copy("candsha"); self.edit_json(d, "RESULT.json", lambda o: o.update(candidates_sha256="0" * 64)); self.reindex(d)
+        self.bad(d, "different candidate manifest")
+        d = self.copy("create"); self.edit_json(d, "commands.json", lambda o: o["commands"][7].update(argv=["docker", "create", "x"])); self.reindex(d)
+        self.bad(d, "create or change a container")
+        d = self.copy("tool"); self.edit_json(d, "commands.json", lambda o: o["commands"][7].update(argv=["go", "test"])); self.reindex(d)
+        self.bad(d, "never runs")
+        d = self.copy("exit"); self.edit_json(d, "commands.json", lambda o: o["commands"][7].update(exit_code=1)); self.reindex(d)
+        self.bad(d, "exited")
+        d = self.copy("step"); self.edit_json(d, "commands.json", lambda o: o["commands"].pop(8)); self.reindex(d)
+        self.bad(d)
+        d = self.copy("cred"); write(os.path.join(d, "scan", "scan.log"), "POSTGRES_PASSWORD=hunter2\n"); self.reindex(d)
+        self.bad(d, "credential")
+
+    def test_a_gate_failure_is_exit_one_only_with_complete_evidence(self):
+        r = self.scan("current", "arm64", {"scan_rc": 1})
+        d = os.path.join(self.tmp, "gate-copy")
+        shutil.copytree(r.ev, d)
+        cfg = H.Config(repo=r.repo, pins_path=r.cfg.pins_path, out=io.StringIO())
+        self.assertEqual(H.check_scan_evidence(d, cfg), (1, []))
+        os.unlink(os.path.join(d, "scan", "trivy-report.json"))
+        self.reindex(d)
+        self.assertEqual(H.check_scan_evidence(d, cfg)[0], 2, "losing the report turns a gate failure into incomplete evidence")
 
 
 class MetaTests(unittest.TestCase):

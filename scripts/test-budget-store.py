@@ -75,6 +75,19 @@ SOURCE_FILES = (
     "go.mod", "go.sum", ".github/workflows/ci.yml", "agents/plans/P2-T3-image-disposition.json",
 )
 DISPOSITION_FILE = "agents/plans/P2-T3-image-disposition.json"
+CANDIDATES_FILE = "scripts/budget-image-candidates.json"
+CANDIDATE_IDS = ("current", "bookworm", "alpine")
+CANDIDATE_TAGS = {"current": "17.12", "bookworm": "17.12-bookworm", "alpine": "17.12-alpine"}
+PLATFORMS = ("linux/amd64", "linux/arm64")
+# Scan-only: every command the harness itself may issue. No create/run/start/exec/stop/rm and no go build/test.
+SCAN_ONLY_TOOLS = ("git", "trivy", "uname", "docker", "scan-mock-image.sh")
+SCAN_ONLY_DOCKER = (("context", "inspect"), ("version",), ("pull",), ("image", "inspect"), ("manifest", "inspect"))
+FORBIDDEN_DOCKER = ("create", "run", "start", "exec", "stop", "rm", "kill", "restart", "rmi", "prune", "cp", "commit", "build", "load", "save")
+SCAN_STEPS = ("source-head", "source-tree", "source-status", "source-baseline", "tool-trivy", "tool-uname", "tool-docker",
+              "image-pull", "image-inspect", "image-manifest-index", "image-manifest-child", "image-scan")
+SCAN_REQUIRED_FILES = ("RESULT.json", "commands.json", "source.json", "tools.json", "candidate-observed.json", "image-gate.json",
+                       "scan/trivy-report.json", "scan/trivy-version.json", "scan/scan.log")
+SCAN_DEADLINE_SECONDS = 480    # the whole scan-only command: pull <= 120 s, scanner <= 300 s, rest inside it
 EVIDENCE_SUFFIXES = (".log", ".json", ".txt")
 BASE_ENV = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL")
 NET_ENV = ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR")
@@ -330,6 +343,68 @@ def disposition_problems(raw, pins, plat):
     return p
 
 
+def load_candidates(path):
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    doc = load_json_bytes(raw)
+    if not isinstance(doc, dict):
+        raise ValueError("%s is not a JSON object" % path)
+    return doc, sha256_bytes(raw)
+
+
+def validate_candidates(doc, pins):
+    """Return problems with the approved candidate manifest (empty means exactly the three approved candidates)."""
+    p = []
+    if not isinstance(doc, dict) or set(doc) != {"schema", "scope", "candidates"} or doc.get("schema") != 1 or doc.get("scope") != "scan-only":
+        return ["the candidate manifest must have exactly schema 1, scope scan-only and candidates"]
+    cands = doc["candidates"]
+    if not isinstance(cands, dict) or set(cands) != set(CANDIDATE_IDS):
+        return ["the candidate manifest must contain exactly the candidates %s" % ", ".join(CANDIDATE_IDS)]
+    seen = set()
+    for cid in CANDIDATE_IDS:
+        c = cands[cid]
+        if not isinstance(c, dict) or set(c) != {"repository", "tag", "index", "platforms"}:
+            p.append("candidate %s has the wrong keys" % cid)
+            continue
+        if c["repository"] != "docker.io/library/postgres" or c["tag"] != CANDIDATE_TAGS[cid]:
+            p.append("candidate %s is not the approved official tag" % cid)
+        if not DIGEST.fullmatch(str(c["index"])):
+            p.append("candidate %s index digest is malformed" % cid)
+        plats = c["platforms"]
+        if not isinstance(plats, dict) or set(plats) != set(PLATFORMS):
+            p.append("candidate %s must name exactly linux/amd64 and linux/arm64" % cid)
+            continue
+        ids = [c["index"]]
+        for plat in PLATFORMS:
+            d = plats[plat]
+            if not isinstance(d, dict) or set(d) != {"child", "config"} or not DIGEST.fullmatch(str(d["child"])) or not DIGEST.fullmatch(str(d["config"])):
+                p.append("candidate %s %s needs well-formed child and config digests" % (cid, plat))
+                continue
+            ids += [d["child"], d["config"]]
+        if len(set(ids)) != len(ids):
+            p.append("candidate %s reuses a digest for different objects" % cid)
+        if seen & set(ids):
+            p.append("candidate %s shares a digest with another candidate" % cid)
+        seen |= set(ids)
+    cur = cands.get("current") or {}
+    pg = pins["postgres"]
+    if isinstance(cur, dict) and isinstance(cur.get("platforms"), dict):
+        same = (cur.get("index") == pg["manifest_digest"] and all(
+            (cur["platforms"].get(plat) or {}).get("child") == pg["children"].get(plat) for plat in PLATFORMS))
+        if not same:
+            p.append("candidate current must be exactly the pinned runtime image")
+    return p
+
+
+def candidate_pg(doc, cid, plat):
+    """The postgres pin section and pinned config digest describing one candidate on one platform."""
+    c = doc["candidates"][cid]
+    pg = {"repository": c["repository"], "tag": c["tag"], "manifest_digest": c["index"],
+          "children": {pl: c["platforms"][pl]["child"] for pl in PLATFORMS},
+          "reference": "%s:%s@%s" % (c["repository"], c["tag"], c["index"]), "data_path": "/var/lib/postgresql/data"}
+    return pg, c["platforms"][plat]["config"]
+
+
 def go_version_ok(text, want):
     return re.search(r"\bgo%s\b" % re.escape(want), text) is not None
 
@@ -508,7 +583,7 @@ def coverage_of(profile, suffix):
 # ======================================================================================================
 # Evidence directory
 # ======================================================================================================
-def prepare_evidence_dir(path, repo):
+def prepare_evidence_dir(path, repo, subdirs=("commands", "scan", "integration")):
     if not isinstance(path, str) or not os.path.isabs(path) or path != os.path.normpath(path):
         raise Refused("the evidence directory must be an absolute, normalized path")
     parent = os.path.dirname(path)
@@ -534,7 +609,7 @@ def prepare_evidence_dir(path, repo):
             raise Refused("the evidence directory is not empty; a new run needs a fresh private destination")
     else:
         os.mkdir(path, 0o700)
-    for sub in ("commands", "scan", "integration"):
+    for sub in subdirs:
         os.mkdir(os.path.join(path, sub), 0o700)
     return real
 
@@ -599,6 +674,7 @@ class Config:
         self.out = out or sys.stdout
         self.term = op.DEFAULT_TERM_SECONDS
         self.kill = op.DEFAULT_KILL_SECONDS
+        self.scan_deadline = SCAN_DEADLINE_SECONDS
         self.t = {"git": 60, "tool": 60, "docker": 120, "pull": 900, "manifest": 180, "scan": 1500, "build": 1200,
                   "test": 600, "create": 120, "ready_interval": 2.0, "ready_tries": 45, "ready_each": 20, "stop": 90}
 
@@ -625,6 +701,7 @@ class Lifecycle:
         self.container = None            # recorded 64-hex container ID
         self.container_name = "%s%s" % (pins["fixture"]["name_prefix"], self.run_id)
         self.created_ambiguous = False
+        self.deadline = None
         self.port = None
         self.test_child = None
         self.test_started = False
@@ -647,8 +724,15 @@ class Lifecycle:
         if self.owner.interrupted is not None:
             raise Interrupted()
 
+    source_files = SOURCE_FILES
+
     def cmd(self, name, argv, timeout, env, cwd=None, honor=True):
         self.check_interrupt() if honor else None
+        if self.deadline is not None:
+            remaining = self.deadline - time.monotonic()
+            if remaining <= 0:
+                self.fail("the absolute deadline passed before %s; the evidence is incomplete" % name)
+            timeout = min(timeout, remaining)
         res = self.runner.run(name, argv, timeout, env, cwd=cwd, honor_interrupt=honor)
         return res
 
@@ -676,7 +760,7 @@ class Lifecycle:
         self.must("source-baseline", ["git", "merge-base", "--is-ancestor", base, "HEAD"], t, env, c.repo)
         if not re.fullmatch(r"[0-9a-f]{40}", head) or not re.fullmatch(r"[0-9a-f]{40}", tree):
             self.fail("git returned a malformed head or tree identity")
-        files = {rel: sha256_file(os.path.join(c.repo, rel)) for rel in SOURCE_FILES}
+        files = {rel: sha256_file(os.path.join(c.repo, rel)) for rel in self.source_files}
         self.obs["source"] = {"head": head, "tree": tree, "clean": True, "baseline": base, "baseline_ancestor": True,
                               "pins_sha256": self.pins_sha, "files": files}
 
@@ -751,7 +835,14 @@ class Lifecycle:
         self.obs["tools"]["docker_platform"] = "linux/%s" % arch
 
     def image_stage(self):
-        c, d, pg = self.cfg, self.docker_env, self.pins["postgres"]
+        plat = self.resolve_image(self.pins["postgres"])
+        self.scan_image()
+        self.disposition_guard(plat)
+
+    def resolve_image(self, pg, configs=None):
+        """Pull the pinned reference for this native platform and verify its index, native child and config identity.
+        Returns the platform. `configs`, when given, maps a platform to the config digest it must have."""
+        c, d = self.cfg, self.docker_env
         ref, plat = pg["reference"], "linux/%s" % self.arch
         self.must("image-pull", ["docker", "pull", "--platform", plat, ref], c.t["pull"], d)
         rec = load_json_bytes(self.must("image-inspect", ["docker", "image", "inspect", "--format", IMG_FMT, ref], c.t["docker"], d).output)
@@ -778,12 +869,13 @@ class Lifecycle:
         kind = {config_digest: "config-digest", child: "child-manifest-digest", pg["manifest_digest"]: "index-digest"}.get(rec["id"])
         if not DIGEST.fullmatch(str(config_digest)) or kind is None:
             self.fail("the local image ID %s matches neither the pinned config, child nor manifest identity" % rec["id"])
+        if configs is not None and config_digest != configs.get(plat):
+            self.fail("the registry's %s config is %s, pinned %s" % (plat, config_digest, configs.get(plat)))
         self.image_id = rec["id"]
         self.obs["pins"] = {"reference": ref, "manifest_digest": pg["manifest_digest"], "platform": plat, "child_digest": child,
                             "config_digest": config_digest, "image_id": rec["id"], "image_id_matches": kind,
                             "repo_digests": digests, "pins_sha256": self.pins_sha}
-        self.scan_image()
-        self.disposition_guard(plat)
+        return plat
 
     def disposition_guard(self, plat):
         """After the unchanged gate passed and before ANYTHING (build, container, database) is created, require the
@@ -1136,24 +1228,24 @@ class Lifecycle:
 # ======================================================================================================
 # Evidence verification
 # ======================================================================================================
-def check_evidence(root, cfg=None, require_head=True):
-    cfg = cfg or Config()
-    pins, pins_sha = load_pins(cfg.pins_path)
+def read_indexed(root, required):
+    """Verify an evidence directory against its INDEX.json (path, byte length, sha256 of every file; no missing, extra,
+    duplicate, truncated or disallowed file; no credential-shaped content) and return ({path: bytes}, problems)."""
     problems = []
 
     def bad(msg):
         problems.append(msg)
 
     if not os.path.isabs(root) or not os.path.isdir(root) or os.path.islink(root):
-        return ["the evidence directory %r is not an absolute real directory" % root]
+        return {}, ["the evidence directory %r is not an absolute real directory" % root]
     files, walk_problems = walk_files(root)
     problems.extend(walk_problems)
     idx_path = os.path.join(root, "INDEX.json")
     if "INDEX.json" not in files:
-        return problems + ["INDEX.json is missing: the evidence is incomplete"]
+        return {}, problems + ["INDEX.json is missing: the evidence is incomplete"]
     index = load_json_bytes(read_bytes(idx_path))
     if not isinstance(index, dict) or index.get("schema") != 1 or not isinstance(index.get("files"), list):
-        return problems + ["INDEX.json is malformed"]
+        return {}, problems + ["INDEX.json is malformed"]
     indexed, seen = {}, set()
     for e in index["files"]:
         if not isinstance(e, dict) or set(e) != {"path", "bytes", "sha256"} or not isinstance(e["path"], str):
@@ -1187,9 +1279,21 @@ def check_evidence(root, cfg=None, require_head=True):
         for pat in CREDENTIAL_PATTERNS:
             if pat.search(raw):
                 bad("%s contains credential-shaped content" % path)
-    for rel in REQUIRED_FILES:
+    for rel in required:
         if rel not in data:
             bad("required evidence file %s is missing" % rel)
+    return data, problems
+
+
+def check_evidence(root, cfg=None, require_head=True):
+    cfg = cfg or Config()
+    pins, pins_sha = load_pins(cfg.pins_path)
+    problems = []
+
+    def bad(msg):
+        problems.append(msg)
+
+    data, problems = read_indexed(root, REQUIRED_FILES)
     if problems:
         return problems
 
@@ -1203,6 +1307,7 @@ def check_evidence(root, cfg=None, require_head=True):
     result, cmds = js("RESULT.json"), js("commands.json")
     if result.get("status") != "PASS" or result.get("failures"):
         bad("RESULT.json status is %r with failures %r" % (result.get("status"), result.get("failures")))
+    index = load_json_bytes(read_bytes(os.path.join(root, "INDEX.json"))) or {}
     if index.get("run_id") != result.get("run_id"):
         bad("INDEX.json and RESULT.json disagree about the run")
     ledger = cmds.get("commands")
@@ -1430,6 +1535,261 @@ def run_lifecycle(cfg):
         life.owner.restore_signal_handlers()
 
 
+
+# ======================================================================================================
+# Scan-only image evaluation (plan P2-T3 Revision 3, Stage A): resolve ONE approved candidate on the NATIVE platform,
+# verify its identity, scan it with the unchanged gate, keep every byte. It can never create a container.
+# ======================================================================================================
+class ScanOnly(Lifecycle):
+    source_files = tuple(f for f in SOURCE_FILES if f != DISPOSITION_FILE) + (CANDIDATES_FILE,)
+
+    def __init__(self, cfg, pins, pins_sha, doc, cand_id, cand_sha):
+        super().__init__(cfg, pins, pins_sha)
+        self.doc, self.cand_id, self.cand_sha = doc, cand_id, cand_sha
+        self.platform = None
+
+    def cmd(self, name, argv, timeout, env, cwd=None, honor=True):
+        self.refuse_unlisted(argv)
+        return super().cmd(name, argv, timeout, env, cwd, honor)
+
+    def refuse_unlisted(self, argv):
+        tool = os.path.basename(argv[0]) if argv else ""
+        if tool not in SCAN_ONLY_TOOLS:
+            raise StepFailure("scan-only mode refuses to run %r" % tool)
+        if tool == "docker":
+            rest = tuple(argv[1:])
+            if not any(rest[:len(a)] == a for a in SCAN_ONLY_DOCKER) or any(x in FORBIDDEN_DOCKER for x in rest[:2]):
+                raise StepFailure("scan-only mode refuses the docker command %r: it can never create or change a container" % (" ".join(rest[:2]),))
+
+    def scan_tool_identity(self):
+        c, env, t = self.cfg, self.base_env(), self.cfg.t["tool"]
+        for tool in ("trivy", "docker"):
+            if shutil.which(tool, path=env.get("PATH")) is None:
+                self.fail("required tool %r was not found on PATH" % tool)
+        tv = self.must("tool-trivy", ["trivy", "--version"], t, env).text()
+        if not re.search(r"^Version:\s*%s\s*$" % re.escape(self.pins["trivy"]["version"]), tv, re.M):
+            self.fail("trivy identity does not match the pinned %s" % self.pins["trivy"]["version"])
+        un = self.must("tool-uname", ["uname", "-srm"], t, env).text().strip()
+        bins = {tool: {"sha256": sha256_file(shutil.which(tool, path=env.get("PATH")))} for tool in ("trivy", "docker")}
+        self.obs["tools"] = {"trivy": tv.strip().splitlines()[0] if tv.strip() else "", "uname": un, "python": sys.version.split()[0], "binaries": bins}
+
+    def scan_private_files(self):
+        fd = self.wd.create_file("config.json")        # an empty registry configuration: no credential helper, no auth
+        try:
+            os.write(fd, b"{}\n")
+        finally:
+            os.close(fd)
+        self.docker_env = dict(self.base_env(), DOCKER_HOST=self.endpoint, DOCKER_CONFIG=self.wd.path)
+        self.docker_env.pop("DOCKER_CONTEXT", None)
+
+    def sequence(self):
+        self.source_identity()
+        self.scan_tool_identity()
+        self.docker_endpoint()
+        self.scan_private_files()
+        self.platform_check()
+        pg, config = candidate_pg(self.doc, self.cand_id, "linux/%s" % self.arch)
+        self.pins = dict(self.pins, postgres=pg)
+        self.platform = self.resolve_image(pg, {"linux/%s" % self.arch: config})
+        self.obs["pins"]["candidate"] = self.cand_id
+        self.scan_image()
+
+    def finish(self, interrupted):
+        if interrupted:
+            self.failures.append("interrupted by signal %s" % self.owner.interrupted)
+        try:
+            self.write_scan_evidence()
+        except BaseException as exc:
+            self.say("FAIL: could not write the evidence: %s: %s" % (type(exc).__name__, exc))
+            return self.owner.interrupt_exit_code if interrupted and self.owner.interrupt_exit_code else 2
+        code, problems = check_scan_evidence(self.root, self.cfg)
+        for pr in problems:
+            self.say("evidence check: " + pr)
+        if interrupted:
+            code = self.owner.interrupt_exit_code or 2
+        elif self.failures and code == 0:
+            code = 2
+        self.say("scope=scan-only database_created=false acceptance_eligible=false candidate=%s platform=%s gate_exit=%s result=%s" % (
+            self.cand_id, self.platform, self.obs["gate"].get("scanner_exit"), {0: "PASS", 1: "GATE-FAIL", 2: "INCOMPLETE"}.get(code, code)))
+        for f in self.failures:
+            self.say("FAIL: " + f)
+        return code
+
+    def write_scan_evidence(self):
+        root = self.root
+        have = {rel for rel in SCAN_REQUIRED_FILES if os.path.isfile(os.path.join(root, rel))}
+        write_json(root, "source.json", self.obs["source"])
+        write_json(root, "tools.json", self.obs["tools"])
+        write_json(root, "candidate-observed.json", self.obs["pins"])
+        write_json(root, "image-gate.json", self.obs["gate"])
+        write_json(root, "commands.json", {"schema": 1, "commands": self.runner.ledger})
+        gate = self.obs["gate"].get("scanner_exit")
+        status = "PASS" if not self.failures else ("GATE-FAIL" if gate == 1 and self.obs["gate"].get("status") == "fail" else "INCOMPLETE")
+        missing = [rel for rel in SCAN_REQUIRED_FILES if rel not in have and rel not in ("RESULT.json", "commands.json", "source.json", "tools.json", "candidate-observed.json", "image-gate.json")]
+        write_json(root, "RESULT.json", {"schema": 1, "scope": "scan-only", "database_created": False, "acceptance_eligible": False,
+                                        "run_id": self.run_id, "candidate": self.cand_id, "platform": self.platform or ("linux/%s" % self.arch if self.arch else None),
+                                        "candidates_sha256": self.cand_sha, "status": status, "failures": self.failures,
+                                        "missing_scan_files": missing, "steps_completed": self.steps_done, "finished_utc": utc_now(),
+                                        "lifecycle": "no local database lifecycle is consumed: this mode cannot create a container"})
+        write_json(root, "INDEX.json", build_index(root, self.run_id))
+
+
+def check_scan_evidence(root, cfg=None):
+    """Re-derive a scan-only evidence directory. Returns (code, problems): 0 complete and passing, 1 complete and the
+    unchanged gate failed, 2 incomplete or invalid (never a pass)."""
+    cfg = cfg or Config()
+    data, problems = read_indexed(root, SCAN_REQUIRED_FILES)
+
+    def bad(msg):
+        problems.append(msg)
+
+    if not data and problems:
+        return 2, problems
+
+    def js(rel):
+        v = load_json_bytes(data[rel]) if rel in data else None
+        if not isinstance(v, dict):
+            bad("%s is missing or not a JSON object" % rel)
+            return {}
+        return v
+
+    result, tools, obs, gate, source = js("RESULT.json"), js("tools.json"), js("candidate-observed.json"), js("image-gate.json"), js("source.json")
+    ledger = (js("commands.json").get("commands") or [])
+    if result.get("scope") != "scan-only" or result.get("database_created") is not False or result.get("acceptance_eligible") is not False:
+        bad("RESULT.json does not declare scope=scan-only database_created=false acceptance_eligible=false")
+    try:
+        pins, _ = load_pins(cfg.pins_path)
+        doc, cand_sha = load_candidates(os.path.join(cfg.repo, CANDIDATES_FILE))
+    except (OSError, ValueError) as exc:
+        return 2, problems + ["cannot read the pins or the candidate manifest: %s" % exc]
+    bad_cands = validate_candidates(doc, pins)
+    problems.extend(bad_cands)
+    cid, plat = result.get("candidate"), result.get("platform")
+    if bad_cands or cid not in CANDIDATE_IDS or plat not in PLATFORMS:
+        return 2, problems + ["the candidate or platform in RESULT.json is not an approved pair"]
+    if result.get("candidates_sha256") != cand_sha or (source.get("files") or {}).get(CANDIDATES_FILE) != cand_sha:
+        bad("the evidence was produced against a different candidate manifest")
+    pg, config = candidate_pg(doc, cid, plat)
+    want = {"reference": pg["reference"], "manifest_digest": pg["manifest_digest"], "platform": plat, "child_digest": pg["children"][plat],
+            "config_digest": config, "candidate": cid}
+    for k, v in want.items():
+        if obs.get(k) != v:
+            bad("candidate-observed.json %s is %r, the approved candidate has %r" % (k, obs.get(k), v))
+    if not DIGEST.fullmatch(str(obs.get("image_id"))):
+        bad("candidate-observed.json lacks the image ID")
+    if tools.get("docker_platform") != plat or not tools.get("uname"):
+        bad("tools.json lacks the uname or records a different native platform than the evidence")
+    if pins["trivy"]["version"] not in str(tools.get("trivy")):
+        bad("tools.json trivy identity does not match the pin")
+    names = [c.get("name") for c in ledger]
+    if len(set(names)) != len(names) or [c.get("seq") for c in ledger] != list(range(1, len(ledger) + 1)):
+        bad("commands.json repeats a step or has non-contiguous sequence numbers")
+    by = {c.get("name"): c for c in ledger}
+    for step in SCAN_STEPS:
+        if step not in by:
+            bad("required step %s is missing" % step)
+    for c in ledger:
+        argv = c.get("argv") or []
+        if os.path.basename(str(argv[0])) not in SCAN_ONLY_TOOLS:
+            bad("step %s ran %r, which scan-only mode never runs" % (c.get("name"), argv[:1]))
+        if argv and os.path.basename(str(argv[0])) == "docker" and any(x in FORBIDDEN_DOCKER for x in argv[1:3]):
+            bad("step %s ran a docker command that can create or change a container" % c.get("name"))
+        log = c.get("log")
+        if log not in data:
+            bad("the log %r for step %s is not indexed" % (log, c.get("name")))
+        elif len(data[log]) != c.get("bytes"):
+            bad("the log for step %s has %d bytes, the ledger says %r" % (c.get("name"), len(data[log]), c.get("bytes")))
+        if c.get("state") != "REAPED" or c.get("escalated") or c.get("timed_out") or c.get("interrupted"):
+            bad("step %s did not end cleanly (state %s)" % (c.get("name"), c.get("state")))
+        if c.get("name") != "image-scan" and c.get("exit_code") != 0:
+            bad("step %s exited %r" % (c.get("name"), c.get("exit_code")))
+    if str(by.get("image-scan", {}).get("exit_code")) not in ("0", "1"):
+        bad("the scanner did not finish with a gate verdict (exit %r): incomplete scan" % by.get("image-scan", {}).get("exit_code"))
+    ver = load_json_bytes(data.get("scan/trivy-version.json", b""))
+    db = (ver or {}).get("VulnerabilityDB") if isinstance(ver, dict) else None
+    if not isinstance(ver, dict) or ver.get("Version") != pins["trivy"]["version"]:
+        bad("scan/trivy-version.json does not record the pinned Trivy")
+    elif not isinstance(db, dict) or not db.get("UpdatedAt") or not db.get("DownloadedAt"):
+        bad("scan/trivy-version.json lacks the vulnerability database metadata")
+    rep = load_json_bytes(data.get("scan/trivy-report.json", b""))
+    if not isinstance(rep, dict) or not rep.get("Results") or (rep.get("Metadata") or {}).get("ImageID") != obs.get("image_id"):
+        bad("scan/trivy-report.json is missing, empty or for a different image")
+    # Re-derive the verdict with the UNCHANGED evaluator from the retained bytes.
+    derived = 2
+    if "scan/trivy-report.json" in data:
+        evaluator = os.path.join(cfg.repo, "scripts", "lib", "evaluate_trivy.py")
+        tmp = os.path.join(root, "scan", "trivy-report.json")
+        try:
+            r = subprocess.run([sys.executable, "-I", evaluator, tmp, pins["trivy"]["version"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+            derived = r.returncode
+        except (OSError, subprocess.SubprocessError):
+            derived = 2
+    if derived not in (0, 1):
+        bad("the unchanged evaluator did not accept the report as valid scan evidence")
+    if gate.get("scanner_exit") not in (0, 1) or gate.get("scanner_exit") != derived or by.get("image-scan", {}).get("exit_code") != derived:
+        bad("the recorded scanner exit %r and the step exit %r disagree with the re-derived verdict %r" % (
+            gate.get("scanner_exit"), by.get("image-scan", {}).get("exit_code"), derived))
+    if problems:
+        return 2, problems
+    return derived, []
+
+
+def run_scan_only(cfg, cand_id):
+    if not cfg.evidence:
+        print("budget-store: --scan-only needs --evidence", file=sys.stderr)
+        return 2
+    try:
+        pins, pins_sha = load_pins(cfg.pins_path)
+        doc, cand_sha = load_candidates(os.path.join(cfg.repo, CANDIDATES_FILE))
+    except (OSError, ValueError) as exc:
+        print("budget-store: FAIL: cannot read the pins or the candidate manifest: %s" % exc, file=cfg.out)
+        return 2
+    problems = validate_pins(pins, cfg.repo) + validate_candidates(doc, pins)
+    if cand_id not in CANDIDATE_IDS:
+        problems.append("%r is not an approved candidate" % cand_id)
+    if problems:
+        for pr in problems:
+            print("budget-store: FAIL: " + pr, file=cfg.out)
+        return 2
+    try:
+        root = prepare_evidence_dir(cfg.evidence, cfg.repo, subdirs=("commands", "scan"))
+    except (Refused, OSError) as exc:
+        print("budget-store: FAIL: refused: %s" % exc, file=cfg.out)
+        return 2
+    for key, cap in (("pull", 120), ("scan", 300), ("docker", 120), ("manifest", 120)):
+        cfg.t[key] = min(cfg.t[key], cap)
+    life = ScanOnly(cfg, pins, pins_sha, doc, cand_id, cand_sha)
+    life.root = root
+    try:
+        life.wd = ow.Workdir.create("budget-store-scan", cfg.tmpdir)
+    except (ow.WorkdirError, OSError) as exc:
+        print("budget-store: FAIL: cannot create the private workdir: %s" % exc, file=cfg.out)
+        return 2
+    try:
+        life.owner = op.Owner()
+    except BaseException:
+        life.wd.cleanup()
+        raise
+    life.runner = Runner(life.owner, logdir=root, term=cfg.term, kill=cfg.kill)
+    life.deadline = time.monotonic() + cfg.scan_deadline
+    life.owner.install_signal_handlers()
+    try:
+        return life.run()
+    finally:
+        life.owner.restore_signal_handlers()
+
+
+def run_check_scan_evidence(cfg, root):
+    try:
+        code, problems = check_scan_evidence(root, cfg)
+    except (OSError, ValueError) as exc:
+        code, problems = 2, ["cannot verify the evidence: %s" % exc]
+    for pr in problems:
+        print("budget-store: FAIL: " + pr, file=cfg.out)
+    print("budget-store: scan evidence %s: %s" % ({0: "complete and passing", 1: "complete, the unchanged gate FAILED", 2: "INCOMPLETE or invalid"}[code], root), file=cfg.out)
+    return code
+
+
 def run_check_evidence(cfg, root):
     try:
         problems = check_evidence(root, cfg)
@@ -1448,17 +1808,26 @@ def main(argv=None, cfg=None):
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--check", action="store_true")
     g.add_argument("--run", action="store_true")
+    g.add_argument("--scan-only", action="store_true")
     g.add_argument("--check-evidence", metavar="DIR")
+    g.add_argument("--check-scan-evidence", metavar="DIR")
     p.add_argument("--evidence", metavar="DIR")
+    p.add_argument("--candidate", choices=CANDIDATE_IDS)
     args = p.parse_args(sys.argv[1:] if argv is None else argv)
-    if (args.evidence is not None) != args.run:
-        p.error("--evidence is required with --run and not allowed otherwise")
+    if (args.evidence is not None) != (args.run or args.scan_only):
+        p.error("--evidence is required with --run or --scan-only and not allowed otherwise")
+    if (args.candidate is not None) != args.scan_only:
+        p.error("--candidate is required with --scan-only and not allowed otherwise")
     cfg = cfg or Config()
     cfg.evidence = args.evidence
     if args.check:
         return run_check(cfg)
     if args.run:
         return run_lifecycle(cfg)
+    if args.scan_only:
+        return run_scan_only(cfg, args.candidate)
+    if args.check_scan_evidence:
+        return run_check_scan_evidence(cfg, args.check_scan_evidence)
     return run_check_evidence(cfg, args.check_evidence)
 
 
