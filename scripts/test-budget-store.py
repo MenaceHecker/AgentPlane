@@ -1228,9 +1228,58 @@ class Lifecycle:
 # ======================================================================================================
 # Evidence verification
 # ======================================================================================================
-def read_indexed(root, required):
+EXPORT_WRAPPER = "export-manifest.json"
+EXPORT_SECRET_CHECK_FIELDS = {"tool", "version", "status"}
+
+
+def verify_export_wrapper(root, files, kind):
+    """The one permitted wrapper around a raw evidence directory is export-manifest.json written by
+    scripts/export-budget-evidence.py. It must describe a complete export of this kind, and its inventory must name
+    exactly the other files on disk with their byte lengths and SHA-256 values (strict: no extra, missing, duplicate or
+    altered file, no withheld or excluded entry). Schema 1 is the historical layout (no secret-check record); schema 2
+    must also record a passed secret check. Returns problems."""
+    problems = []
+    m = load_json_bytes(read_bytes(files[EXPORT_WRAPPER]))
+    if not isinstance(m, dict):
+        return ["%s is not a JSON object" % EXPORT_WRAPPER]
+    if m.get("schema") not in (1, 2) or m.get("kind") != kind:
+        problems.append("%s is not a schema 1 or 2 export of kind %s" % (EXPORT_WRAPPER, kind))
+    if m.get("complete") is not True or m.get("evidence_directory_present") is not True or m.get("missing_expected") != [] \
+            or m.get("withheld") != [] or m.get("excluded") != []:
+        problems.append("%s does not describe a complete export (complete, nothing missing, withheld or excluded)" % EXPORT_WRAPPER)
+    if m.get("schema") == 2:
+        sc = m.get("secret_check")
+        if not isinstance(sc, dict) or set(sc) != EXPORT_SECRET_CHECK_FIELDS or sc.get("status") != "passed":
+            problems.append("%s does not record a passed secret check" % EXPORT_WRAPPER)
+    inv = m.get("files")
+    if not isinstance(inv, list):
+        return problems + ["%s has no file inventory" % EXPORT_WRAPPER]
+    listed, seen = {}, set()
+    for e in inv:
+        if not isinstance(e, dict) or set(e) != {"path", "bytes", "sha256"} or not isinstance(e["path"], str):
+            problems.append("%s has a malformed inventory entry" % EXPORT_WRAPPER)
+            continue
+        if e["path"] in seen:
+            problems.append("%s lists %s more than once" % (EXPORT_WRAPPER, e["path"]))
+        seen.add(e["path"])
+        listed[e["path"]] = e
+    on_disk = set(files) - {EXPORT_WRAPPER}
+    for path in sorted(on_disk - set(listed)):
+        problems.append("%s exists but is not in the %s inventory" % (path, EXPORT_WRAPPER))
+    for path in sorted(set(listed) - on_disk):
+        problems.append("%s is in the %s inventory but missing from the directory" % (path, EXPORT_WRAPPER))
+    for path in sorted(on_disk & set(listed)):
+        raw = read_bytes(files[path])
+        if listed[path]["bytes"] != len(raw) or listed[path]["sha256"] != sha256_bytes(raw):
+            problems.append("%s does not match its %s inventory entry (altered or truncated)" % (path, EXPORT_WRAPPER))
+    return problems
+
+
+def read_indexed(root, required, wrapper_kind=None):
     """Verify an evidence directory against its INDEX.json (path, byte length, sha256 of every file; no missing, extra,
-    duplicate, truncated or disallowed file; no credential-shaped content) and return ({path: bytes}, problems)."""
+    duplicate, truncated or disallowed file; no credential-shaped content) and return ({path: bytes}, problems).
+    With wrapper_kind, a downloaded export is accepted: export-manifest.json is verified strictly (see
+    verify_export_wrapper) and is then the only file allowed outside INDEX.json."""
     problems = []
 
     def bad(msg):
@@ -1240,6 +1289,9 @@ def read_indexed(root, required):
         return {}, ["the evidence directory %r is not an absolute real directory" % root]
     files, walk_problems = walk_files(root)
     problems.extend(walk_problems)
+    wrapped = {EXPORT_WRAPPER} if wrapper_kind and EXPORT_WRAPPER in files else set()
+    if wrapped:
+        problems.extend(verify_export_wrapper(root, files, wrapper_kind))
     idx_path = os.path.join(root, "INDEX.json")
     if "INDEX.json" not in files:
         return {}, problems + ["INDEX.json is missing: the evidence is incomplete"]
@@ -1263,7 +1315,7 @@ def read_indexed(root, required):
         indexed[path] = e
     if index.get("file_count") != len(index["files"]):
         bad("INDEX.json file_count does not match its entries")
-    for path in sorted(set(files) - set(indexed) - {"INDEX.json"}):
+    for path in sorted(set(files) - set(indexed) - {"INDEX.json"} - wrapped):
         bad("%s exists but is not in INDEX.json" % path)
     for path in sorted(set(indexed) - set(files)):
         bad("%s is in INDEX.json but missing from the directory" % path)
@@ -1293,7 +1345,7 @@ def check_evidence(root, cfg=None, require_head=True):
     def bad(msg):
         problems.append(msg)
 
-    data, problems = read_indexed(root, REQUIRED_FILES)
+    data, problems = read_indexed(root, REQUIRED_FILES, wrapper_kind="budget-store")
     if problems:
         return problems
 
@@ -1638,7 +1690,7 @@ def check_scan_evidence(root, cfg=None):
     """Re-derive a scan-only evidence directory. Returns (code, problems): 0 complete and passing, 1 complete and the
     unchanged gate failed, 2 incomplete or invalid (never a pass)."""
     cfg = cfg or Config()
-    data, problems = read_indexed(root, SCAN_REQUIRED_FILES)
+    data, problems = read_indexed(root, SCAN_REQUIRED_FILES, wrapper_kind="scan-only")
 
     def bad(msg):
         problems.append(msg)

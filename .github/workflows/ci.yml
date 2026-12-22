@@ -322,13 +322,16 @@ jobs:
       - name: Verify the evidence
         run: python3 -I scripts/test-budget-store.py --check-evidence "${RUNNER_TEMP}/budget-store-evidence"
       # Every outcome keeps its complete nonsensitive evidence: a curated export (the harness's own evidence directory,
-      # never the private workdir, Docker config, image tar or test binary), printed in full and uploaded even when a
-      # step above failed or timed out. A missing or partial export is recorded as incomplete, never as a pass. The
-      # artifact is a 30-day convenience copy; acceptance evidence is committed under agents/runs/.
+      # never the private workdir, Docker config, image tar or test binary) is built in PRIVATE staging, secret-checked
+      # there by the pinned gitleaks, and only then promoted to the directory that is printed and uploaded; if the check
+      # fails, only safe withholding metadata is published. Both steps run even when a step above failed or timed out.
+      # A missing or partial export is recorded as incomplete, never as a pass. The artifact is a 30-day convenience
+      # copy; acceptance evidence is committed under agents/runs/.
       - name: Export evidence
         if: ${{ always() }}
         run: >-
           python3 -I scripts/export-budget-evidence.py --kind budget-store --label budget-store
+          --gitleaks "${RUNNER_TEMP}/gitleaks"
           --evidence "${RUNNER_TEMP}/budget-store-evidence" --export "${RUNNER_TEMP}/budget-store-export"
       - name: Show the complete retained output
         if: ${{ always() }}
@@ -336,9 +339,6 @@ jobs:
           set +e
           cd "${RUNNER_TEMP}/budget-store-export" || exit 0
           find . -type f | LC_ALL=C sort | while read -r f; do echo "=== ${f} ($(wc -c < "${f}") bytes)"; cat "${f}"; echo; done
-      - name: Secret-check the export
-        if: ${{ always() }}
-        run: gitleaks dir --redact --no-banner "${RUNNER_TEMP}/budget-store-export"
       - name: Upload evidence
         if: ${{ always() }}
         timeout-minutes: 2

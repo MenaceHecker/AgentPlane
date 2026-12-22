@@ -1,26 +1,37 @@
 #!/usr/bin/env python3
 """Curate the nonsensitive evidence of a budget-store run for upload, keeping every original byte.
 
-  python3 -I scripts/export-budget-evidence.py --kind budget-store|scan-only --evidence DIR --export NEWDIR [--label TEXT]
+  python3 -I scripts/export-budget-evidence.py --kind budget-store|scan-only --evidence DIR --export NEWDIR --gitleaks ABSPATH [--label TEXT]
 
 The evidence directory is the harness's own output (never the private working directory, Docker configuration, image
 archives, test binaries or caches). Only regular files named *.log, *.json or *.txt are copied, byte for byte; links,
 other names and the registry config.json are excluded and recorded. A missing or partial evidence directory is not an
-error to hide: export-manifest.json lists the expected files that are absent and says complete=false. Credential-shaped
-content is never published: the file is withheld, recorded, and the exit status is 1. The manifest carries the source
-commit, run identity, and an inventory of byte lengths and SHA-256 values of every exported file.
+error to hide: export-manifest.json lists the expected files that are absent and says complete=false.
 
-Exit status: 0 the export was written (check export-manifest.json "complete"); 1 something was withheld or could not be
-exported; 2 usage. Standard library only.
+Nothing is published before it is checked. The curated copy is built in a private staging directory (never the upload
+path), the pinned Gitleaks scans that staging copy, and only a passing result is promoted to the export directory. If
+Gitleaks reports a finding, cannot run or fails, or the harness itself recorded a credential-hygiene failure, NO evidence
+bytes are published: the export directory then holds only export-manifest.json with complete=false, the withholding
+reason, the Gitleaks exit status and the paths (never contents) it flagged. The built-in credential patterns are an
+additional first filter, not a replacement for Gitleaks. The manifest (schema 2) carries the run identity, the
+secret-check record, and an inventory of byte lengths and SHA-256 values of every exported file.
+
+Exit status: 0 the export was written and passed the secret check (see "complete" for missing evidence); 1 anything was
+withheld or the secret check did not pass; 2 usage. Standard library only.
 """
 import argparse
 import hashlib
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
 import sys
+import tempfile
 
+HYGIENE_MARKER = "credential hygiene failure"   # recorded by scripts/test-budget-store.py when the fixture password is found
+GITLEAKS_TIMEOUT = 120
 SUFFIXES = (".log", ".json", ".txt")
 DENY_NAMES = {"config.json"}
 MAX_BYTES = 32 * 1024 * 1024
@@ -67,40 +78,96 @@ def collect(evidence):
     return files, excluded
 
 
-def export(kind, evidence, dest, label):
+def run_gitleaks(gitleaks, target, report):
+    """Run the pinned Gitleaks over the private staging copy. Returns (status, exit_code, version, flagged_paths) where
+    status is passed, failed or unavailable. Only relative paths are ever read from its report, never matched text."""
+    version = None
+    try:
+        v = subprocess.run([gitleaks, "version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30, env={"PATH": os.environ.get("PATH", "")})
+        version = v.stdout.decode("utf-8", "replace").strip()[:40] or None
+        r = subprocess.run([gitleaks, "dir", "--redact", "--no-banner", "--exit-code", "1", "--report-format", "json", "--report-path", report, target],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=GITLEAKS_TIMEOUT, env={"PATH": os.environ.get("PATH", "")})
+    except (OSError, subprocess.SubprocessError):
+        return "unavailable", None, version, []
+    flagged = []
+    if r.returncode != 0:
+        try:
+            with open(report, "rb") as fh:
+                for f in json.loads(fh.read().decode("utf-8")) or []:
+                    rel = os.path.relpath(str(f.get("File", "")), target)
+                    if not rel.startswith("..") and rel not in flagged:
+                        flagged.append(rel)
+        except (OSError, ValueError, AttributeError):
+            pass
+    return ("passed" if r.returncode == 0 else "failed"), r.returncode, version, sorted(flagged)
+
+
+def hygiene_failed(staged):
+    """True when the harness recorded that the known fixture credential appeared in its own evidence."""
+    raw = staged.get("RESULT.json")
+    if raw is None:
+        return False
+    try:
+        res = json.loads(raw.decode("utf-8"))
+    except ValueError:
+        return True   # an unparseable result cannot vouch for its own hygiene
+    return isinstance(res, dict) and any(HYGIENE_MARKER in str(f) for f in (res.get("failures") or []))
+
+
+def export(kind, evidence, dest, label, gitleaks):
     present = os.path.isdir(evidence) and not os.path.islink(evidence)
     files, excluded = collect(evidence) if present else ({}, [])
-    os.makedirs(dest, mode=0o700)
-    inventory, withheld = [], []
-    for rel in sorted(files):
-        with open(files[rel], "rb") as fh:
-            raw = fh.read()
-        if any(p.search(raw) for p in CREDENTIAL_PATTERNS):
-            withheld.append({"path": rel, "reason": "credential-shaped content; not published"})
-            continue
-        out = os.path.join(dest, rel)
-        os.makedirs(os.path.dirname(out), exist_ok=True)
-        with open(out, "wb") as fh:
-            fh.write(raw)
-        with open(out, "rb") as fh:
-            if sha(fh.read()) != sha(raw):
-                withheld.append({"path": rel, "reason": "copy did not match the original bytes"})
-                os.unlink(out)
+    stage_root = tempfile.mkdtemp(prefix=".export-staging-", dir=os.path.dirname(dest))
+    try:
+        payload = os.path.join(stage_root, "payload")
+        os.makedirs(payload, mode=0o700)
+        inventory, withheld, staged = [], [], {}
+        for rel in sorted(files):
+            with open(files[rel], "rb") as fh:
+                raw = fh.read()
+            if any(p.search(raw) for p in CREDENTIAL_PATTERNS):
+                withheld.append({"path": rel, "reason": "credential-shaped content; not published"})
                 continue
-        inventory.append({"path": rel, "bytes": len(raw), "sha256": sha(raw)})
-    have = {e["path"] for e in inventory}
-    missing = [rel for rel in EXPECTED[kind] if rel not in have]
-    manifest = {
-        "schema": 1, "kind": kind, "label": label, "evidence_directory_present": present,
-        "run": {k: os.environ.get(k) for k in RUN_ENV},
-        "complete": present and not missing and not withheld,
-        "missing_expected": missing, "withheld": withheld, "excluded": excluded, "files": inventory,
-        "note": "complete=false means required evidence is absent or withheld: it is not a pass and the gate is not waived",
-    }
-    with open(os.path.join(dest, "export-manifest.json"), "w") as fh:
-        json.dump(manifest, fh, indent=2, sort_keys=True)
-        fh.write("\n")
-    return manifest
+            out = os.path.join(payload, rel)
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            with open(out, "wb") as fh:
+                fh.write(raw)
+            staged[rel] = raw
+            inventory.append({"path": rel, "bytes": len(raw), "sha256": sha(raw)})
+        status, rc, version, flagged = run_gitleaks(gitleaks, payload, os.path.join(stage_root, "gitleaks-report.json"))
+        reasons = []
+        if status != "passed":
+            reasons.append("secret check %s (gitleaks exit %s)" % (status, rc))
+        if hygiene_failed(staged):
+            reasons.append("the harness recorded a credential-hygiene failure")
+        run = {k: os.environ.get(k) for k in RUN_ENV}
+        secret = {"tool": "gitleaks", "version": version, "status": status}
+        if reasons:
+            os.makedirs(dest, mode=0o700)
+            manifest = {
+                "schema": 2, "kind": kind, "label": label, "evidence_directory_present": present, "run": run, "complete": False,
+                "missing_expected": [], "withheld": [{"path": "*", "reason": "; ".join(reasons) + "; no evidence bytes are published"}],
+                "flagged_paths": flagged, "secret_check": dict(secret, exit_code=rc), "excluded": [], "files": [],
+                "note": "evidence is withheld and the gate is not waived: it stays in the private run workspace for the owner",
+            }
+        else:
+            have = {e["path"] for e in inventory}
+            missing = [rel for rel in EXPECTED[kind] if rel not in have]
+            manifest = {
+                "schema": 2, "kind": kind, "label": label, "evidence_directory_present": present, "run": run,
+                "complete": present and not missing and not withheld, "missing_expected": missing, "withheld": withheld,
+                "excluded": excluded, "files": inventory, "secret_check": secret,
+                "note": "complete=false means required evidence is absent or withheld: it is not a pass and the gate is not waived",
+            }
+        target = dest if reasons else payload
+        with open(os.path.join(target, "export-manifest.json"), "w") as fh:
+            json.dump(manifest, fh, indent=2, sort_keys=True)
+            fh.write("\n")
+        if not reasons:
+            os.rename(payload, dest)       # promotion: only checked bytes ever reach the export (upload) directory
+        return manifest
+    finally:
+        shutil.rmtree(stage_root, ignore_errors=True)
 
 
 def main(argv=None):
@@ -108,18 +175,20 @@ def main(argv=None):
     p.add_argument("--kind", required=True, choices=sorted(EXPECTED))
     p.add_argument("--evidence", required=True)
     p.add_argument("--export", required=True)
+    p.add_argument("--gitleaks", required=True, help="absolute path of the pinned gitleaks binary used for the secret check")
     p.add_argument("--label", default="")
     a = p.parse_args(argv)
-    for name in (a.evidence, a.export):
+    for name in (a.evidence, a.export, a.gitleaks):
         if not os.path.isabs(name) or name != os.path.normpath(name):
             print("export: paths must be absolute and normalized", file=sys.stderr)
             return 2
     if os.path.lexists(a.export):
         print("export: the export directory must not exist yet", file=sys.stderr)
         return 2
-    m = export(a.kind, a.evidence, a.export, a.label)
-    print("export: %d file(s) exported, complete=%s, missing=%s, withheld=%s" % (len(m["files"]), m["complete"], m["missing_expected"], [w["path"] for w in m["withheld"]]))
-    return 1 if m["withheld"] else 0
+    m = export(a.kind, a.evidence, a.export, a.label, a.gitleaks)
+    print("export: %d file(s) exported, complete=%s, secret_check=%s, missing=%s, withheld=%s" % (
+        len(m["files"]), m["complete"], m["secret_check"]["status"], m["missing_expected"], [w["path"] for w in m["withheld"]]))
+    return 1 if m["withheld"] or m["secret_check"]["status"] != "passed" else 0
 
 
 if __name__ == "__main__":

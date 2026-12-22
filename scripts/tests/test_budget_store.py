@@ -1649,41 +1649,151 @@ EXPORT = _load_script("budget_export", "export-budget-evidence.py")
 REQUESTV = _load_script("budget_request", "validate-image-evaluation-request.py")
 
 
+GITLEAKS = shutil.which("gitleaks")
+
+
+def sentinel_token():
+    """A credential that the pinned Gitleaks detects but none of the exporter's four built-in patterns do. Built at run
+    time so no detectable literal is committed."""
+    return "ghp_" + "wJ8nQ2xK5rT7vB1mZ4cL9dF3hG6yP0sA8eUa"
+
+
 class ExportTests(Base):
-    """Complete, byte-exact, curated evidence export that never hides a gap and never publishes a credential."""
+    """Private-staging secret check, byte-exact curated export, strict wrapper layout; a gap is never hidden and
+    unchecked bytes are never printed or uploaded."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        if not GITLEAKS:
+            raise AssertionError("the pinned gitleaks must be on PATH for these controls (CI installs it before the offline controls)")
+        cls.probe = cls("test_cli_requires_an_absolute_gitleaks_and_new_destination")
+        cls.probe.setUp()
+        cls.good = do_scan(cls.probe, "current", "arm64")
+        cls.fail = do_scan(cls.probe, "current", "amd64", {"scan_rc": 1})
+        if cls.good.rc != 0 or cls.fail.rc != 1:
+            raise AssertionError((cls.good.out, cls.fail.out))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.probe.doCleanups()
+        super().tearDownClass()
 
     def make(self, files):
-        ev = os.path.join(self.tmp, "ev-src")
+        ev = os.path.join(self.tmp, "ev-src-%d" % self.n)
+        self.n += 1
         for rel, data in files.items():
             os.makedirs(os.path.dirname(os.path.join(ev, rel)), exist_ok=True)
             write_bytes(os.path.join(ev, rel), data)
         return ev
 
-    def export(self, ev, kind="scan-only"):
+    def export(self, ev, kind="scan-only", gitleaks=None):
         dest = os.path.join(self.tmp, "export-%d" % self.n)
         self.n += 1
-        return EXPORT.export(kind, ev, dest, "t"), dest
+        return EXPORT.export(kind, ev, dest, "t", gitleaks or GITLEAKS), dest
 
-    def test_a_complete_scan_only_evidence_exports_byte_for_byte(self):
-        r = self.scan_good()
-        m, dest = self.export(r.ev)
+    def check(self, d):
+        return H.check_scan_evidence(d, H.Config(repo=self.good.repo, pins_path=self.good.cfg.pins_path, out=io.StringIO()))
+
+    def staging_leftovers(self):
+        return [n for n in os.listdir(self.tmp) if n.startswith(".export-staging-")]
+
+    def tree(self, root):
+        out = {}
+        for base, _, names in os.walk(root):
+            for n in names:
+                out[os.path.relpath(os.path.join(base, n), root)] = slurp(os.path.join(base, n), "rb")
+        return out
+
+    def test_a_complete_passing_scan_exports_byte_for_byte_and_rechecks_as_a_pass(self):
+        m, dest = self.export(self.good.ev)
         self.assertTrue(m["complete"], m)
-        self.assertEqual(m["missing_expected"], [])
-        for e in m["files"]:
-            self.assertEqual(slurp(os.path.join(dest, e["path"]), "rb"), slurp(os.path.join(r.ev, e["path"]), "rb"))
-            self.assertEqual(e["bytes"], len(slurp(os.path.join(dest, e["path"]), "rb")))
-        self.assertIn("scan/scan.log", [e["path"] for e in m["files"]])
-        self.assertTrue(os.path.isfile(os.path.join(dest, "export-manifest.json")))
+        self.assertEqual((m["schema"], m["secret_check"]["status"], m["secret_check"]["tool"]), (2, "passed", "gitleaks"))
+        raw = self.tree(self.good.ev)
+        got = self.tree(dest)
+        self.assertEqual(set(got) - {"export-manifest.json"}, set(raw))
+        for rel, data in raw.items():
+            self.assertEqual(got[rel], data, rel)
+        self.assertEqual(self.check(dest), (0, []))
+        self.assertEqual(self.staging_leftovers(), [])
 
-    def scan_good(self):
-        return do_scan(self, "current", "arm64")
-
-    def test_a_failed_scan_exports_every_retained_byte_and_is_still_marked_failing(self):
-        r = do_scan(self, "current", "amd64", {"scan_rc": 1})
-        m, dest = self.export(r.ev)
+    def test_a_failing_gate_export_is_complete_and_rechecks_as_exit_1_never_a_pass(self):
+        m, dest = self.export(self.fail.ev)
         self.assertTrue(m["complete"])
-        self.assertEqual(slurp(os.path.join(dest, "scan", "trivy-report.json"), "rb"), slurp(os.path.join(r.ev, "scan", "trivy-report.json"), "rb"))
         self.assertEqual(jload(os.path.join(dest, "RESULT.json"))["status"], "GATE-FAIL")
+        self.assertEqual(self.check(dest), (1, []))
+        for rel, data in self.tree(self.fail.ev).items():
+            self.assertEqual(slurp(os.path.join(dest, rel), "rb"), data, rel)
+
+    def test_the_downloaded_wrapper_layout_is_strict(self):
+        m, dest = self.export(self.fail.ev)
+
+        def variant(name, fn):
+            d = os.path.join(self.tmp, "var-%s-%d" % (name, self.n))
+            self.n += 1
+            shutil.copytree(dest, d)
+            fn(d)
+            return d
+
+        def edit_manifest(fn):
+            def go(d):
+                path = os.path.join(d, "export-manifest.json")
+                o = jload(path)
+                fn(o)
+                write(path, json.dumps(o))
+            return go
+
+        cases = {
+            "an arbitrary extra file (the old recheck receipt)": (lambda d: write(os.path.join(d, "offline-recheck.txt"), "x"), "not in the export-manifest.json inventory"),
+            "an altered payload byte": (lambda d: write_bytes(os.path.join(d, "scan", "scan.log"), slurp(os.path.join(d, "scan", "scan.log"), "rb") + b" "), "inventory entry"),
+            "a missing payload file": (lambda d: os.unlink(os.path.join(d, "scan", "scan.log")), "missing from the directory"),
+            "a wrong inventory hash": (edit_manifest(lambda o: o["files"][0].update(sha256="0" * 64)), "inventory entry"),
+            "a wrong inventory length": (edit_manifest(lambda o: o["files"][0].update(bytes=1)), "inventory entry"),
+            "a duplicated entry": (edit_manifest(lambda o: o["files"].append(dict(o["files"][0]))), "more than once"),
+            "an unlisted file in the manifest": (edit_manifest(lambda o: o["files"].pop()), "not in the export-manifest.json inventory"),
+            "incomplete flag": (edit_manifest(lambda o: o.update(complete=False)), "complete export"),
+            "withheld entry": (edit_manifest(lambda o: o.update(withheld=[{"path": "x", "reason": "y"}])), "complete export"),
+            "excluded entry": (edit_manifest(lambda o: o.update(excluded=[{"path": "x", "reason": "y"}])), "complete export"),
+            "missing expected": (edit_manifest(lambda o: o.update(missing_expected=["RESULT.json"])), "complete export"),
+            "another kind": (edit_manifest(lambda o: o.update(kind="budget-store")), "kind scan-only"),
+            "unknown schema": (edit_manifest(lambda o: o.update(schema=3)), "schema 1 or 2"),
+            "failed secret check": (edit_manifest(lambda o: o["secret_check"].update(status="failed")), "passed secret check"),
+            "no secret check record": (edit_manifest(lambda o: o.pop("secret_check")), "passed secret check"),
+            "not a JSON object": (lambda d: write(os.path.join(d, "export-manifest.json"), "[]"), "not a JSON object"),
+        }
+        for name, (fn, text) in cases.items():
+            with self.subTest(name):
+                code, problems = self.check(variant("v", fn))
+                self.assertEqual(code, 2, (name, problems))
+                self.assertTrue(any(text in x for x in problems), (name, problems))
+        # the historical schema-1 wrapper (no secret-check record) stays verifiable when everything else is exact
+        hist = variant("hist", edit_manifest(lambda o: (o.pop("secret_check"), o.update(schema=1))))
+        self.assertEqual(self.check(hist), (1, []))
+        # without the wrapper the same strictness applies: no foreign file next to a raw directory
+        for extra in ("export-manifest.json", "offline-recheck.txt"):
+            raw = self.copy_raw()
+            write(os.path.join(raw, extra), "{}")
+            code, problems = self.check(raw)
+            self.assertEqual(code, 2, extra)
+            want = "not in INDEX.json" if extra != "export-manifest.json" else "complete export"
+            self.assertTrue(any(want in x for x in problems), (extra, problems))
+
+    def copy_raw(self):
+        d = os.path.join(self.tmp, "raw-%d" % self.n)
+        self.n += 1
+        shutil.copytree(self.fail.ev, d)
+        return d
+
+    def test_the_six_committed_historical_exports_verify_as_failing_gate_never_pass(self):
+        base = os.path.join(REPO, "agents", "runs", "P2-T3", "image-evaluation")
+        dirs = sorted(os.listdir(base))
+        self.assertEqual(dirs, ["alpine-amd64", "alpine-arm64", "bookworm-amd64", "bookworm-arm64", "current-amd64", "current-arm64"])
+        for name in dirs:
+            with self.subTest(name):
+                code, problems = H.check_scan_evidence(os.path.join(base, name), H.Config(out=io.StringIO()))
+                self.assertEqual((code, problems), (1, []))
+                # receipts live OUTSIDE the raw export root, so the root holds exactly the original artifact files
+                self.assertNotIn("offline-recheck.txt", os.listdir(os.path.join(base, name)))
 
     def test_missing_partial_or_absent_evidence_is_recorded_incomplete(self):
         m, dest = self.export(os.path.join(self.tmp, "no-such-dir"))
@@ -1697,8 +1807,9 @@ class ExportTests(Base):
         self.assertFalse(m["complete"])
         self.assertIn("scan/scan.log", m["missing_expected"])
         self.assertEqual(slurp(os.path.join(dest, "commands", "01-x.log"), "rb"), b"partial output\n")
+        self.assertEqual(self.check(dest)[0], 2)
 
-    def test_credentials_links_and_unlisted_files_are_never_published(self):
+    def test_credential_shaped_links_and_unlisted_files_are_never_published(self):
         ev = self.make({"RESULT.json": b"{}", "scan/scan.log": b"fine\n", "fixture.env": b"POSTGRES_PASSWORD=x\n", "admin.pw": b"x\n",
                         "config.json": b"{}", "image.tar": b"tar", "budget.test": b"bin", "leak.log": b"dsn postgres://postgres:hunter2@127.0.0.1/x\n",
                         "pw.txt": b"password=hunter2\n", "key.json": SYNTHETIC_KEY_HEADER + b"\n"})
@@ -1714,13 +1825,77 @@ class ExportTests(Base):
             self.assertFalse(os.path.exists(os.path.join(dest, name)), name)
         for leaked in ("leak.log", "pw.txt", "key.json"):
             self.assertFalse(os.path.exists(os.path.join(dest, leaked)))
-        self.assertEqual(EXPORT.main(["--kind", "scan-only", "--evidence", ev, "--export", os.path.join(self.tmp, "cli-export")]), 1,
+        self.assertEqual(EXPORT.main(["--kind", "scan-only", "--evidence", ev, "--export", os.path.join(self.tmp, "cli-export"), "--gitleaks", GITLEAKS]), 1,
                          "withheld content makes the export step fail")
 
-    def test_cli_refuses_unsafe_destinations(self):
-        for argv in (["--kind", "scan-only", "--evidence", "rel", "--export", os.path.join(self.tmp, "x")],
-                     ["--kind", "scan-only", "--evidence", self.tmp, "--export", self.tmp]):
+    def test_a_gitleaks_only_credential_is_neither_printed_nor_uploaded(self):
+        tok = sentinel_token()
+        # the control is only meaningful if the built-in patterns miss it and the pinned Gitleaks catches it
+        self.assertFalse(any(p.search(tok.encode()) for p in EXPORT.CREDENTIAL_PATTERNS))
+        probe = self.make({"probe.log": ("x " + tok + "\n").encode()})
+        r = subprocess.run([GITLEAKS, "dir", "--redact", "--no-banner", "--exit-code", "1", probe], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(r.returncode, 1, "the sentinel must be detected by Gitleaks")
+        files = dict(self.tree(self.good.ev))
+        files["commands/99-note.log"] = ("a line that carries " + tok + " by mistake\n").encode()
+        ev = self.make(files)
+        m, dest = self.export(ev)
+        published = self.tree(dest)
+        self.assertEqual(set(published), {"export-manifest.json"}, "no evidence byte may be published when the secret check fails")
+        for rel, data in published.items():
+            self.assertNotIn(tok.encode(), data, rel)
+        self.assertFalse(m["complete"])
+        self.assertEqual(m["secret_check"]["status"], "failed")
+        self.assertEqual(m["secret_check"]["exit_code"], 1)
+        self.assertEqual(m["flagged_paths"], ["commands/99-note.log"])
+        self.assertEqual(m["files"], [])
+        self.assertTrue(m["withheld"] and "no evidence bytes are published" in m["withheld"][0]["reason"])
+        self.assertEqual(self.staging_leftovers(), [], "the private staging copy is removed")
+        self.assertEqual(self.check(dest)[0], 2, "withheld metadata is never a pass")
+        out = os.path.join(self.tmp, "cli-sentinel")
+        self.assertEqual(EXPORT.main(["--kind", "scan-only", "--evidence", ev, "--export", out, "--gitleaks", GITLEAKS]), 1)
+        for data in self.tree(out).values():
+            self.assertNotIn(tok.encode(), data)
+
+    def test_an_unavailable_or_erroring_secret_check_fails_closed(self):
+        for name, path in (("missing binary", os.path.join(self.tmp, "no-gitleaks")), ("erroring binary", self.stub_gitleaks(2))):
+            with self.subTest(name):
+                m, dest = self.export(self.good.ev, gitleaks=path)
+                self.assertEqual(set(self.tree(dest)), {"export-manifest.json"})
+                self.assertFalse(m["complete"])
+                self.assertIn(m["secret_check"]["status"], ("unavailable", "failed"))
+                self.assertEqual(m["files"], [])
+        m, dest = self.export(self.good.ev, gitleaks=self.stub_gitleaks(0))   # a clean stub shows the gate is the exit status
+        self.assertTrue(m["complete"])
+
+    def stub_gitleaks(self, rc):
+        path = os.path.join(self.tmp, "stub-gitleaks-%d-%d" % (rc, self.n))
+        self.n += 1
+        write(path, "#!/bin/sh\n[ \"$1\" = version ] && echo 8.30.1 && exit 0\nexit %d\n" % rc)
+        os.chmod(path, 0o755)
+        return path
+
+    def test_a_harness_recorded_credential_hygiene_failure_withholds_everything(self):
+        files = dict(self.tree(self.fail.ev))
+        res = json.loads(files["RESULT.json"])
+        res["failures"] = list(res.get("failures") or []) + ["credential hygiene failure: the fixture password appears in x.log; do not commit this evidence directory"]
+        files["RESULT.json"] = json.dumps(res).encode()
+        m, dest = self.export(self.make(files))
+        self.assertEqual(set(self.tree(dest)), {"export-manifest.json"})
+        self.assertFalse(m["complete"])
+        self.assertIn("credential-hygiene", m["withheld"][0]["reason"])
+        unparseable = dict(files, **{"RESULT.json": b"{not json"})
+        m, dest = self.export(self.make(unparseable))
+        self.assertEqual(set(self.tree(dest)), {"export-manifest.json"})
+
+    def test_cli_requires_an_absolute_gitleaks_and_new_destination(self):
+        ev = self.make({"RESULT.json": b"{}"})
+        out = os.path.join(self.tmp, "cli-x")
+        for argv in (["--kind", "scan-only", "--evidence", "rel", "--export", out, "--gitleaks", GITLEAKS],
+                     ["--kind", "scan-only", "--evidence", ev, "--export", out, "--gitleaks", "gitleaks"],
+                     ["--kind", "scan-only", "--evidence", self.tmp, "--export", self.tmp, "--gitleaks", GITLEAKS]):
             self.assertEqual(EXPORT.main(argv), 2)
+        with self.assertRaises(SystemExit):
+            EXPORT.main(["--kind", "scan-only", "--evidence", ev, "--export", out])
 
 
 class RequestValidationTests(Base):
@@ -1845,18 +2020,29 @@ class WorkflowControlTests(unittest.TestCase):
         for forbidden in ("--run", "docker run", "docker create", "docker exec", "docker start", "docker compose", "postgres:", "psql", "go test", "sudo"):
             self.assertNotIn(forbidden, w)
 
-    def test_evidence_is_exported_printed_secret_checked_and_uploaded_even_on_failure(self):
-        for text in (self.EVAL, self.budget_job(self.CI)):
-            for name in ("Export evidence", "Show the complete retained output", "Secret-check the export", "Upload evidence"):
-                m = re.search(r"- name: %s\n        if: \$\{\{ always\(\)( && [^}]+)? \}\}" % re.escape(name), text)
-                self.assertIsNotNone(m, name)
-            up = text[text.index("- name: Upload evidence"):]
+    def test_the_secret_check_precedes_every_print_and_upload_and_only_promoted_bytes_are_published(self):
+        for text, export_dir in ((self.EVAL, "scan-export"), (self.budget_job(self.CI), "budget-store-export")):
+            for name in ("Export evidence", "Show the complete retained output", "Upload evidence"):
+                self.assertRegex(text, r"- name: %s\n        if: \$\{\{ always\(\)( && [^}]+)? \}\}" % re.escape(name), name)
+            order = [text.index("- name: " + n) for n in ("Export evidence", "Show the complete retained output", "Upload evidence")]
+            self.assertEqual(order, sorted(order), "export (with its private-staging secret check) must precede print and upload")
+            export_step = text[order[0]:order[1]]
+            self.assertIn('--gitleaks "${RUNNER_TEMP}/gitleaks"', export_step)
+            self.assertIn("export-budget-evidence.py", export_step)
+            show_step = text[order[1]:order[2]]
+            self.assertIn('cd "${RUNNER_TEMP}/%s"' % export_dir, show_step)
+            up = text[order[2]:]
+            self.assertIn("path: ${{ runner.temp }}/%s\n" % export_dir, up)
             self.assertIn("timeout-minutes: 2", up)
             self.assertIn("retention-days: 30", up)
             self.assertIn("if-no-files-found: error", up)
             self.assertRegex(up, r"name: [\w-]+-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}")
+            self.assertNotIn("Secret-check the export", text, "a check after the print is too late; the exporter performs it first")
+            for forbidden in ("-evidence\n", "/scan-evidence\n", "staging"):
+                self.assertNotIn("path: ${{ runner.temp }}/" + forbidden.strip(), up)
         self.assertNotIn("tail -n", self.budget_job(self.CI), "tail-only output is insufficient")
-        self.assertIn("gitleaks dir --redact --no-banner", self.EVAL)
+        self.assertIn("- name: Verify the export layout\n        if: ${{ always() }}", self.EVAL)
+        self.assertIn("--check-scan-evidence \"${RUNNER_TEMP}/scan-export\"", self.EVAL)
 
     def test_the_budget_job_keeps_its_bound_and_leaves_time_for_export(self):
         job = self.budget_job(self.CI)
@@ -1888,6 +2074,7 @@ class PrivateKeyHookControlTests(unittest.TestCase):
     def test_the_export_withholding_control_builds_its_synthetic_header_at_run_time(self):
         self.assertEqual(SYNTHETIC_KEY_HEADER, b"-----".join([b"", b"BEGIN RSA " + b"PRIVATE KEY", b""]))
         self.assertTrue(any(p.search(SYNTHETIC_KEY_HEADER) for p in EXPORT.CREDENTIAL_PATTERNS))
+        self.assertFalse(any(SYNTHETIC_KEY_HEADER in slurp(os.path.join(REPO, "scripts", n), "rb") for n in ("export-budget-evidence.py", "test-budget-store.py")))
 
 
 class MetaTests(unittest.TestCase):

@@ -73,11 +73,14 @@ jobs:
       - name: Re-derive the scan evidence
         if: ${{ always() && steps.scan.conclusion != 'skipped' }}
         run: python3 -I scripts/test-budget-store.py --check-scan-evidence "${RUNNER_TEMP}/scan-evidence"
+      # Built in private staging and secret-checked there by the pinned gitleaks BEFORE anything is printed or uploaded;
+      # on a failed check only safe withholding metadata reaches the printed and uploaded directory.
       - name: Export evidence
         if: ${{ always() }}
         run: >-
           python3 -I scripts/export-budget-evidence.py --kind scan-only
           --label "${{ matrix.candidate }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}"
+          --gitleaks "${RUNNER_TEMP}/gitleaks"
           --evidence "${RUNNER_TEMP}/scan-evidence" --export "${RUNNER_TEMP}/scan-export"
       - name: Show the complete retained output
         if: ${{ always() }}
@@ -85,9 +88,6 @@ jobs:
           set +e
           cd "${RUNNER_TEMP}/scan-export" || exit 0
           find . -type f | LC_ALL=C sort | while read -r f; do echo "=== ${f} ($(wc -c < "${f}") bytes)"; cat "${f}"; echo; done
-      - name: Secret-check the export
-        if: ${{ always() }}
-        run: gitleaks dir --redact --no-banner "${RUNNER_TEMP}/scan-export"
       - name: Upload evidence
         if: ${{ always() }}
         timeout-minutes: 2
@@ -97,3 +97,7 @@ jobs:
           path: ${{ runner.temp }}/scan-export
           retention-days: 30
           if-no-files-found: error
+      # The downloaded layout is verified strictly: export-manifest.json inventory plus INDEX.json, no extra file.
+      - name: Verify the export layout
+        if: ${{ always() }}
+        run: python3 -I scripts/test-budget-store.py --check-scan-evidence "${RUNNER_TEMP}/scan-export"
