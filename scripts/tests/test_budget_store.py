@@ -1,0 +1,1195 @@
+"""Offline controls for scripts/test-budget-store.py (P2-T3 real-store harness).
+
+Everything here uses STUBS ONLY: a stub `docker`, `go`, `trivy` and image scanner live in a per-test directory
+that is the only thing on the harness's PATH (plus /usr/bin and /bin for git and uname). No Docker daemon,
+database, registry, network or vulnerability database is touched. The production runner is driven in process
+through its Config seam (the CLI exposes no override); each case then asserts the outcome that matters:
+exit status, recorded evidence, the exact Docker commands that were (and were not) issued, and cleanup.
+
+Run:  python3 -B -I -m unittest discover -s scripts/tests -p 'test_budget_store.py' -v
+There are no skips in this file; the oracle test at the bottom enforces that.
+"""
+import copy
+import importlib.util
+import io
+import json
+import os
+import re
+import shutil
+import signal
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(REPO, "scripts", "lib"))
+import owned_process as op  # noqa: E402
+
+def slurp(path, mode="r"):
+    with open(path, mode) as fh:
+        return fh.read()
+
+
+def write_bytes(path, data):
+    with open(path, "wb") as fh:
+        fh.write(data)
+
+
+def jlines(path):
+    return [json.loads(l) for l in slurp(path).splitlines() if l.strip()]
+
+
+def jload(path):
+    return json.loads(slurp(path))
+
+
+_spec = importlib.util.spec_from_file_location("budget_store_harness", os.path.join(REPO, "scripts", "test-budget-store.py"))
+H = importlib.util.module_from_spec(_spec)
+sys.modules["budget_store_harness"] = H
+_spec.loader.exec_module(H)
+
+PINS = jload(os.path.join(REPO, "scripts", "budget-store-pins.json"))
+
+STUB = r'''#!%(py)s
+import json, os, signal, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+tool = os.path.basename(sys.argv[0])
+args = sys.argv[1:]
+sc = json.load(open(os.path.join(HERE, "scenario.json")))
+pins = json.load(open(os.path.join(HERE, "pins.json")))
+SP = os.path.join(HERE, "state.json")
+BINARY = %(binary)r
+IMAGE_ID = sc.get("image_id", "sha256:" + "c" * 64)
+CONFIG = "sha256:" + "c" * 64
+def state():
+    try:
+        return json.load(open(SP))
+    except OSError:
+        return {"containers": {}, "counters": {}}
+def save(s):
+    json.dump(s, open(SP, "w"))
+env = {k: os.environ.get(k) for k in ("DOCKER_HOST", "DOCKER_CONFIG", "GOTOOLCHAIN", "GOFLAGS", "KUBECONFIG")}
+env["trivy_vars"] = sorted(k for k in os.environ if k.startswith("TRIVY_"))
+cfgdir = os.environ.get("DOCKER_CONFIG")
+env["config_json"] = bool(cfgdir and os.path.isfile(os.path.join(cfgdir, "config.json")))
+with open(os.path.join(HERE, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"tool": tool, "argv": args, "env": env, "cwd": os.getcwd()}) + "\n")
+def bump(key):
+    s = state(); n = s["counters"].get(key, 0) + 1; s["counters"][key] = n; save(s); return n
+def act(key):
+    a = sc.get("actions", {}).get(key)
+    if not a:
+        return None
+    if a.get("sig"):
+        os.kill(os.getppid(), getattr(signal, a["sig"]))
+    if a.get("ignore_term"):
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    if a.get("sleep"):
+        end = time.time() + a["sleep"]
+        while time.time() < end:
+            time.sleep(0.02)
+    if a.get("stdout"):
+        sys.stdout.write(a["stdout"])
+    if a.get("stderr"):
+        sys.stderr.write(a["stderr"])
+    return a.get("rc")
+def done(rc):
+    sys.exit(rc or 0)
+def mem(text):
+    return int(text[:-1]) * {"g": 1 << 30, "m": 1 << 20, "k": 1024}[text[-1]]
+if tool == "trivy":
+    sys.stdout.write("Version: %%s\n" %% sc.get("trivy_version", pins["trivy"]["version"]))
+    done(0)
+if tool == "go":
+    if args[:1] == ["version"]:
+        sys.stdout.write("go version go%%s linux/arm64\n" %% sc.get("go_version", pins["go"]["version"]))
+        done(0)
+    rc = act("go test")
+    if rc:
+        sys.stderr.write("stub go build failure\n"); done(rc)
+    out = args[args.index("-o") + 1]
+    b = dict(sc.get("binary", {}))
+    code = BINARY %% {"py": sys.executable, "cfg": json.dumps(b)}
+    with open(out, "w") as fh:
+        fh.write(code)
+    os.chmod(out, 0o755)
+    done(0)
+# docker
+a0 = args[0] if args else ""
+sub = " ".join(args[:2]) if a0 in ("context", "image", "manifest", "container") else a0
+rc = act("docker " + sub)
+if rc is not None and rc != 0:
+    sys.stderr.write("stub docker failure for %%s\n" %% sub); done(rc)
+s = state()
+if sub == "context inspect":
+    sys.stdout.write(sc["endpoint"] + "\n"); done(0)
+if sub == "version":
+    sys.stdout.write(json.dumps({"client": "27.0.0", "server": "27.0.0", "os": sc.get("daemon_os", "linux"), "arch": sc.get("daemon_arch", "arm64")}) + "\n"); done(0)
+if sub == "pull":
+    sys.stdout.write("pulled\n"); done(0)
+if sub == "image inspect":
+    plat = sc.get("image_platform", ["linux", sc.get("daemon_arch", "arm64")])
+    digs = sc.get("repo_digests", [pins["postgres"]["repository"] + "@" + pins["postgres"]["manifest_digest"]])
+    sys.stdout.write(json.dumps({"id": IMAGE_ID, "os": plat[0], "arch": plat[1], "repo_digests": digs}) + "\n"); done(0)
+if sub == "manifest inspect":
+    ref = args[2]
+    if ref.endswith(pins["postgres"]["manifest_digest"]):
+        kids = dict(pins["postgres"]["children"]); kids.update(sc.get("child_override", {}))
+        sys.stdout.write(json.dumps({"manifests": [
+            {"digest": kids["linux/amd64"], "platform": {"os": "linux", "architecture": "amd64"}},
+            {"digest": kids["linux/arm64"], "platform": {"os": "linux", "architecture": "arm64", "variant": "v8"}}]}) + "\n"); done(0)
+    sys.stdout.write(json.dumps({"config": {"digest": sc.get("config_digest", CONFIG)}}) + "\n"); done(0)
+if sub == "create":
+    name = args[args.index("--name") + 1]
+    labels = {}
+    for i, x in enumerate(args):
+        if x == "--label":
+            k, v = args[i + 1].split("=", 1); labels[k] = v
+    for c in s["containers"].values():
+        if c["name"] == name:
+            sys.stderr.write("Conflict. The container name is already in use\n"); done(125)
+    cid = sc.get("container_id", "ab" * 32)
+    tm = args[args.index("--tmpfs") + 1].split(":", 1)
+    s["containers"][cid] = {"id": cid, "name": name, "labels": labels, "tmpfs": {tm[0]: tm[1]},
+                            "memory": mem(args[args.index("--memory") + 1]), "nano_cpus": int(float(args[args.index("--cpus") + 1]) * 1e9),
+                            "pids": int(args[args.index("--pids-limit") + 1]), "restart": args[args.index("--restart") + 1], "running": False}
+    save(s)
+    if sc.get("create_garbage"):
+        sys.stdout.write("not-an-id\n"); done(0)
+    sys.stdout.write(cid + "\n"); done(0)
+if sub == "container inspect":
+    cid = args[-1]
+    c = s["containers"].get(cid)
+    if c is None:
+        sys.stderr.write("Error response from daemon: No such container: %%s\n" %% cid); done(1)
+    if args[2:4] == ["--format", "{{.Id}}"]:
+        sys.stdout.write(cid + "\n"); done(0)
+    n = bump("inspect")
+    rec = {"id": cid, "image": IMAGE_ID, "name": "/" + c["name"], "labels": c["labels"], "mounts": sc.get("mounts", []), "binds": None,
+           "tmpfs": c["tmpfs"], "restart": c["restart"], "memory": c["memory"], "nano_cpus": c["nano_cpus"], "pids": c["pids"]}
+    if n >= sc.get("override_from", 99):
+        rec.update(sc.get("inspect_override", {}))
+    sys.stdout.write(json.dumps(rec) + "\n"); done(0)
+if sub == "start":
+    s["containers"][args[1]]["running"] = True; save(s); done(0)
+if sub == "port":
+    sys.stdout.write(sc.get("port_output", "127.0.0.1:55432\n")); done(0)
+if sub == "exec":
+    n = bump("ready")
+    if n <= sc.get("ready_after", 0):
+        sys.stdout.write("no response\n"); done(2)
+    sys.stdout.write("accepting connections\n"); done(0)
+if sub == "stop":
+    done(0)
+if sub == "rm":
+    if not sc.get("rm_noop"):
+        s["containers"].pop(args[1], None); save(s)
+    done(0)
+if sub == "ps":
+    want = [x.split("=", 1)[1] for x in args if x.startswith("id=")][0]
+    if want in s["containers"]:
+        sys.stdout.write(want + "\n")
+    done(0)
+sys.stderr.write("stub docker: unexpected subcommand %%s\n" %% sub); done(97)
+'''
+
+BINARY = r'''#!%(py)s
+import json, os, signal, stat, sys, time
+sys.stdout.reconfigure(line_buffering=True)
+cfg = json.loads(%(cfg)r)
+keys = sorted(os.environ)
+print("ENVKEYS " + " ".join(keys))
+need = ("BUDGET_IT_HOST", "BUDGET_IT_PORT", "BUDGET_IT_ADMIN_USER", "BUDGET_IT_PASSWORD_FILE")
+if any(k not in os.environ for k in need):
+    print("--- FAIL: TestBudgetFixtureMissing (0.00s)"); print("FAIL"); sys.exit(1)
+pw = open(os.environ["BUDGET_IT_PASSWORD_FILE"]).read().strip()
+mode = stat.S_IMODE(os.stat(os.environ["BUDGET_IT_PASSWORD_FILE"]).st_mode)
+print("PWFILE mode=%%o cwd_ok=%%s host=%%s port=%%s user=%%s" %% (mode, os.getcwd().endswith("internal/gateway/budget"),
+      os.environ["BUDGET_IT_HOST"], os.environ["BUDGET_IT_PORT"], os.environ["BUDGET_IT_ADMIN_USER"]))
+if cfg.get("leak"):
+    print("dsn postgres://postgres:" + pw + "@127.0.0.1:1/x")
+if cfg.get("ignore_term"):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+if cfg.get("sig"):
+    os.kill(os.getppid(), getattr(signal, cfg["sig"]))
+if cfg.get("sleep"):
+    end = time.time() + cfg["sleep"]
+    while time.time() < end:
+        time.sleep(0.02)
+lines = cfg.get("lines")
+if lines is None:
+    lines = ["=== RUN   TestBudgetReserve", "--- PASS: TestBudgetReserve (0.01s)", "=== RUN   TestBudgetSettle",
+             "    --- PASS: TestBudgetSettle/sub (0.00s)", "--- PASS: TestBudgetSettle (0.02s)", "PASS", "coverage: 80.0%% of statements"]
+for l in lines:
+    print(l)
+prof = [a for a in sys.argv if a.startswith("-test.coverprofile=")]
+cover = cfg.get("cover", ["mode: atomic", "example.com/fake/internal/gateway/budget/store.go:10.2,12.3 8 1",
+                          "example.com/fake/internal/gateway/budget/store.go:14.2,16.3 2 0"])
+if prof and cover is not None:
+    open(prof[0].split("=", 1)[1], "w").write("\n".join(cover) + "\n")
+sys.exit(cfg.get("rc", 0))
+'''
+
+SCANNER = r'''#!%(py)s
+import json, os, shutil, sys
+stubs = os.path.dirname(shutil.which("docker"))
+sc = json.load(open(os.path.join(stubs, "scenario.json")))
+with open(os.path.join(stubs, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"tool": "scan-mock-image.sh", "argv": sys.argv[1:], "env": {
+        "trivy_vars": sorted(k for k in os.environ if k.startswith("TRIVY_")), "SCAN_TRIVY_VERSION": os.environ.get("SCAN_TRIVY_VERSION"),
+        "DOCKER_HOST": os.environ.get("DOCKER_HOST"), "DOCKER_CONFIG": os.environ.get("DOCKER_CONFIG")}}) + "\n")
+rc = sc.get("scan_rc", 0)
+d = os.environ["SCAN_EVIDENCE_DIR"]
+os.makedirs(d, exist_ok=True)
+if rc == 0 and sc.get("scan_incomplete"):
+    sys.exit(0)
+if rc in (0, 1):
+    json.dump({"SchemaVersion": 2, "ArtifactType": "container_image", "ArtifactName": "x", "Metadata": {"ImageID": sys.argv[1]},
+               "Trivy": {"Version": "0.76.2"}, "Results": [{"Target": "t", "Class": "os-pkgs", "Type": "debian"}]}, open(os.path.join(d, "trivy-report.json"), "w"))
+    json.dump({"Version": sc.get("scan_version", "0.76.2"), "VulnerabilityDB": {"Version": 2, "UpdatedAt": "x"}}, open(os.path.join(d, "trivy-version.json"), "w"))
+    open(os.path.join(d, "scan.log"), "w").write("scan log\n")
+print("image-scan: stub gate %%s" %% ("passed" if rc == 0 else "FAILED"))
+sys.exit(rc)
+'''
+
+
+def sh(*argv, cwd=None):
+    return subprocess.run(list(argv), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=True, env={"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "HOME": tempfile.gettempdir(),
+                          "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}).stdout.decode().strip()
+
+
+def write(path, text, mode=None):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(text)
+    if mode:
+        os.chmod(path, mode)
+
+
+def make_template(root):
+    """A tiny git repository that has everything the harness hashes and cross-checks."""
+    repo = os.path.join(root, "repo")
+    os.makedirs(repo)
+    sh("git", "init", "-q", cwd=repo)
+    sh("git", "config", "user.email", "t@example.invalid", cwd=repo)
+    sh("git", "config", "user.name", "t", cwd=repo)
+    write(os.path.join(repo, "README"), "base\n")
+    sh("git", "add", "README", cwd=repo)
+    sh("git", "commit", "-q", "-m", "base", cwd=repo)
+    base = sh("git", "rev-parse", "HEAD", cwd=repo)
+    pins = copy.deepcopy(PINS)
+    pins["baseline"]["sha"] = base
+    write(os.path.join(repo, "scripts", "budget-store-pins.json"), json.dumps(pins, indent=2) + "\n")
+    shutil.copy(os.path.join(REPO, "scripts", "test-budget-store.py"), os.path.join(repo, "scripts", "test-budget-store.py"))
+    os.makedirs(os.path.join(repo, "scripts", "lib"))
+    for name in ("owned_process.py", "owned_workdir.py", "evaluate_trivy.py"):
+        shutil.copy(os.path.join(REPO, "scripts", "lib", name), os.path.join(repo, "scripts", "lib", name))
+    write(os.path.join(repo, "scripts", "scan-mock-image.sh"), SCANNER % {"py": sys.executable}, 0o755)
+    mods = [dict(module=PINS["pgx"]["module"], version=PINS["pgx"]["version"])] + PINS["go_modules"]
+    write(os.path.join(repo, "go.mod"), "module example.com/fake\n\ngo %s\n\nrequire (\n%s)\n" % (
+        PINS["go"]["version"], "".join("\t%s %s\n" % (m["module"], m["version"]) for m in mods)))
+    x = PINS["pgx"]
+    write(os.path.join(repo, "go.sum"), "%s %s %s\n%s %s/go.mod %s\n" % (x["module"], x["version"], x["module_h1"], x["module"], x["version"], x["gomod_h1"]))
+    os.makedirs(os.path.join(repo, ".github", "workflows"))
+    shutil.copy(os.path.join(REPO, ".github", "workflows", "ci.yml"), os.path.join(repo, ".github", "workflows", "ci.yml"))
+    shutil.copy(os.path.join(REPO, "Makefile"), os.path.join(repo, "Makefile"))
+    write(os.path.join(repo, "internal", "gateway", "budget", "doc.go"), "package budget\n")
+    sh("git", "add", "-A", cwd=repo)
+    sh("git", "commit", "-q", "-m", "fixture", cwd=repo)
+    return repo
+
+
+class Run:
+    def __init__(self, rc, out, ev, stubs, state):
+        self.rc, self.out, self.ev, self.stubs = rc, out, ev, stubs
+        self.state = state
+
+    @property
+    def calls(self):
+        p = os.path.join(self.stubs, "calls.jsonl")
+        return jlines(p) if os.path.exists(p) else []
+
+    def docker(self):
+        return [c["argv"] for c in self.calls if c["tool"] == "docker"]
+
+    def subs(self):
+        return [" ".join(a[:2]) if a and a[0] in ("context", "image", "manifest", "container") else (a[0] if a else "") for a in self.docker()]
+
+    def result(self):
+        return jload(os.path.join(self.ev, "RESULT.json"))
+
+    def log(self, name):
+        for c in jload(os.path.join(self.ev, "commands.json"))["commands"]:
+            if c["name"] == name:
+                return slurp(os.path.join(self.ev, c["log"]), "rb")
+        raise KeyError(name)
+
+    def containers(self):
+        p = os.path.join(self.stubs, "state.json")
+        return jload(p)["containers"] if os.path.exists(p) else {}
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.root = os.path.realpath(tempfile.mkdtemp(prefix="bs-tmpl."))
+        cls.template = make_template(cls.root)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.root, ignore_errors=True)
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bs-test."))
+        self._sigchld = signal.getsignal(signal.SIGCHLD)
+        self.addCleanup(signal.signal, signal.SIGCHLD, self._sigchld)
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.n = 0
+
+    # ---- builders ------------------------------------------------------------------------------
+    def new_repo(self):
+        dest = os.path.join(self.tmp, "repo%d" % self.n)
+        shutil.copytree(self.template, dest)
+        return dest
+
+    def stubs(self, scenario, pins=None):
+        d = os.path.join(self.tmp, "stubs%d" % self.n)
+        os.makedirs(d)
+        for tool in ("docker", "go", "trivy"):
+            write(os.path.join(d, tool), STUB % {"py": sys.executable, "binary": BINARY}, 0o755)
+        write(os.path.join(d, "scenario.json"), json.dumps(scenario))
+        write(os.path.join(d, "pins.json"), json.dumps(pins or PINS))
+        return d
+
+    def sock(self):
+        d = tempfile.mkdtemp(prefix="bsk", dir="/tmp")
+        self.addCleanup(shutil.rmtree, d, True)
+        path = os.path.join(d, "s")
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(path)
+        self.addCleanup(srv.close)
+        return path
+
+    def go(self, scenario=None, env=None, evidence=None, tweak=None, pins_file=None, stubs=None, repo=None, drop_docker_host=False, mutate_repo=None):
+        self.n += 1
+        scenario = dict(scenario or {})
+        scenario.setdefault("binary", {})
+        repo = repo or self.new_repo()
+        if mutate_repo:
+            mutate_repo(repo)
+        stubs = stubs or self.stubs(scenario)
+        sockpath = self.sock()
+        scenario.setdefault("endpoint", "unix://" + sockpath)
+        write(os.path.join(stubs, "scenario.json"), json.dumps(scenario))
+        wd = os.path.join(self.tmp, "wd%d" % self.n)
+        os.makedirs(wd)
+        e = {"PATH": stubs + ":/usr/bin:/bin", "HOME": self.tmp, "TMPDIR": wd, "LANG": "C", "DOCKER_CONFIG": "/nonexistent/user-docker",
+             "KUBECONFIG": "/nonexistent/kube", "TRIVY_SECRET": "x", "DOCKER_HOST": "unix://" + sockpath}
+        if drop_docker_host:
+            e.pop("DOCKER_HOST")
+        e.update(env or {})
+        ev = evidence or os.path.join(self.tmp, "ev%d" % self.n)
+        cfg = H.Config(repo=repo, pins_path=pins_file or os.path.join(repo, "scripts", "budget-store-pins.json"), env=e, tmpdir=wd,
+                       machine="arm64", out=io.StringIO())
+        cfg.term, cfg.kill = 2.0, 1.0
+        cfg.t.update({"pull": 20, "scan": 20, "build": 20, "test": 20, "create": 20, "git": 20, "tool": 20, "docker": 20, "manifest": 20,
+                      "ready_interval": 0.01, "ready_tries": 5, "ready_each": 10, "stop": 20, "ready_tries": 5})
+        if tweak:
+            tweak(cfg)
+        cfg.evidence = ev
+        rc = H.run_lifecycle(cfg)
+        r = Run(rc, cfg.out.getvalue(), ev, stubs, None)
+        r.wd, r.repo, r.cfg, r.sock = wd, repo, cfg, sockpath
+        return r
+
+    def ok_run(self, **kw):
+        r = self.go(**kw)
+        self.assertEqual(r.rc, 0, r.out)
+        return r
+
+    def assertFailed(self, r, text=None):
+        self.assertNotEqual(r.rc, 0, "a failing run must not exit 0\n" + r.out)
+        if text:
+            self.assertIn(text, r.out)
+        if os.path.exists(os.path.join(r.ev, "RESULT.json")):
+            self.assertEqual(r.result()["status"], "FAIL")
+
+    def assertNoCreate(self, r):
+        for sub in ("create", "start", "stop", "rm"):
+            self.assertNotIn(sub, r.subs())
+        self.assertEqual(r.containers(), {})
+
+    def assertNoDestruction(self, r):
+        self.assertNotIn("stop", r.subs())
+        self.assertNotIn("rm", r.subs())
+
+    def workdir_left(self, r):
+        return [n for n in os.listdir(r.wd) if n.startswith("budget-store")]
+
+
+# ======================================================================================================
+class SuccessAndContractTests(Base):
+    def test_complete_pass_exits_zero_and_every_control_agrees(self):
+        r = self.ok_run()
+        self.assertEqual(H.check_evidence(r.ev, r.cfg), [])
+        cfg = H.Config(repo=r.repo, pins_path=r.cfg.pins_path, out=io.StringIO())
+        self.assertEqual(H.run_check_evidence(cfg, r.ev), 0)
+        self.assertEqual(r.result()["status"], "PASS")
+        self.assertEqual(self.workdir_left(r), [], "the private workdir must be removed")
+        self.assertEqual(r.containers(), {}, "the fixture container must be removed")
+        names = [c["name"] for c in jload(os.path.join(r.ev, "commands.json"))["commands"]]
+        for step in H.REQUIRED_STEPS:
+            self.assertIn(step, names)
+
+    def test_evidence_layout_extensions_and_index(self):
+        r = self.ok_run()
+        index = jload(os.path.join(r.ev, "INDEX.json"))
+        paths = [e["path"] for e in index["files"]]
+        self.assertEqual(paths, sorted(paths))
+        for p in paths:
+            self.assertTrue(p.endswith((".log", ".json", ".txt")), p)
+            self.assertFalse(p.endswith(".out"))
+        for rel in H.REQUIRED_FILES:
+            self.assertIn(rel, paths)
+        on_disk = {os.path.relpath(os.path.join(b, f), r.ev) for b, _, fs in os.walk(r.ev) for f in fs} - {"INDEX.json"}
+        self.assertEqual(on_disk, set(paths))
+        for e in index["files"]:
+            raw = slurp(os.path.join(r.ev, e["path"]), "rb")
+            self.assertEqual((len(raw), H.sha256_bytes(raw)), (e["bytes"], e["sha256"]))
+
+    def test_every_failure_class_exits_nonzero_and_a_failed_run_never_reads_as_pass(self):
+        cases = {
+            "scan": {"scan_rc": 1}, "ready": {"ready_after": 99}, "tests": {"binary": {"rc": 1, "lines": ["--- FAIL: TestBudgetX (0.1s)", "FAIL"]}},
+            "rm": {"rm_noop": True}, "arch": {"daemon_arch": "amd64"},
+        }
+        for name, sc in cases.items():
+            with self.subTest(name):
+                r = self.go(sc)
+                self.assertFailed(r)
+                self.assertEqual(H.run_check_evidence(H.Config(repo=r.repo, pins_path=r.cfg.pins_path, out=io.StringIO()), r.ev), 1)
+
+    def test_cli_has_no_override_or_success_mode(self):
+        for argv in (["--run"], ["--check", "--evidence", "/x"], ["--image", "postgres:latest", "--run"], ["--dsn", "x", "--check"],
+                     ["--success"], ["--run", "--evidence", "/x", "--endpoint", "tcp://x"], []):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit) as cm:
+                H.main(argv, H.Config(out=io.StringIO()))
+            self.assertEqual(cm.exception.code, 2)
+        src = slurp(os.path.join(REPO, "scripts", "test-budget-store.py"))
+        for flag in ("--image", "--dsn", "--endpoint", "--host", "--password", "--skip", "--success"):
+            self.assertNotIn('"%s"' % flag, src)
+
+
+class PinTests(Base):
+    def test_unmodified_pins_agree_with_the_fake_repo(self):
+        self.assertEqual(H.validate_pins(PINS, self.template), [])
+
+    def test_wrong_pins_are_rejected(self):
+        def mut(f):
+            p = copy.deepcopy(PINS)
+            f(p)
+            return p
+        wrong = {
+            "manifest digest not hex": mut(lambda p: p["postgres"].update(manifest_digest="sha256:" + "z" * 64)),
+            "reference differs from digest": mut(lambda p: p["postgres"].update(reference=p["postgres"]["reference"].replace("1b1eb5", "1b1eb6"))),
+            "tag changed": mut(lambda p: p["postgres"].update(tag="17.11", reference="docker.io/library/postgres:17.11@" + p["postgres"]["manifest_digest"])),
+            "children equal": mut(lambda p: p["postgres"]["children"].update({"linux/arm64": p["postgres"]["children"]["linux/amd64"]})),
+            "child is the index": mut(lambda p: p["postgres"]["children"].update({"linux/arm64": p["postgres"]["manifest_digest"]})),
+            "missing platform": mut(lambda p: p["postgres"]["children"].pop("linux/arm64")),
+            "extra key": mut(lambda p: p.update(image_override="x")),
+            "tmpfs": mut(lambda p: p["fixture"].update(tmpfs_size="1g")),
+            "memory": mut(lambda p: p["fixture"].update(memory="2g")),
+            "pids": mut(lambda p: p["fixture"].update(pids_limit=1024)),
+            "coverage floor": mut(lambda p: p["integration"].update(coverage_minimum_percent=10)),
+            "tag": mut(lambda p: p["integration"].update(tag="other")),
+            "pgx version": mut(lambda p: p["pgx"].update(version="v5.11.0")),
+            "pgx checksum": mut(lambda p: p["pgx"].update(module_h1="h1:" + "A" * 43 + "=")),
+            "go version": mut(lambda p: p["go"].update(version="1.27.4")),
+            "gitleaks": mut(lambda p: p["gitleaks"].update(version="8.30.0")),
+            "trivy": mut(lambda p: p["trivy"].update(version="0.76.1")),
+            "trivy sha": mut(lambda p: p["trivy"].update(linux_amd64_archive_sha256="0" * 64)),
+            "baseline": mut(lambda p: p["baseline"].update(sha="abc")),
+            "x/text": mut(lambda p: p["go_modules"].__setitem__(4, {"module": "golang.org/x/text", "version": "v0.40.0"})),
+        }
+        for name, pins in wrong.items():
+            with self.subTest(name):
+                self.assertNotEqual(H.validate_pins(pins, self.template), [], name)
+
+    def test_repository_disagreement_is_rejected(self):
+        def edit(rel, old, new):
+            def f(repo):
+                p = os.path.join(repo, rel)
+                t = slurp(p)
+                self.assertIn(old, t)
+                write(p, t.replace(old, new))
+            return f
+        cases = {
+            "go.mod pgx": edit("go.mod", "pgx/v5 v5.13.0", "pgx/v5 v5.12.0"), "go.mod text": edit("go.mod", "x/text v0.41.0", "x/text v0.40.0"),
+            "go.mod go": edit("go.mod", "go 1.27.5", "go 1.27.4"), "go.sum": edit("go.sum", "Hl08", "Hl09"),
+            "ci scanner": edit(".github/workflows/ci.yml", 'IMAGE_SCANNER_VERSION: "0.76.2"', 'IMAGE_SCANNER_VERSION: "0.76.1"'),
+            "ci sha": edit(".github/workflows/ci.yml", "bc0fc726", "bc0fc727"),
+            "ci timeout": edit(".github/workflows/ci.yml", "  budget-store:\n    name: budget store\n    runs-on: ubuntu-latest\n    timeout-minutes: 15",
+                               "  budget-store:\n    name: budget store\n    runs-on: ubuntu-latest\n    timeout-minutes: 30"),
+            "makefile": edit("Makefile", "IMAGE_SCANNER_VERSION ?= 0.76.2", "IMAGE_SCANNER_VERSION ?= 0.76.1"),
+        }
+        for name, mutate in cases.items():
+            with self.subTest(name):
+                repo = self.new_repo()
+                self.n += 1
+                mutate(repo)
+                self.assertNotEqual(H.validate_pins(PINS, repo), [])
+
+    def test_run_refuses_wrong_pins_before_any_docker_call(self):
+        bad = copy.deepcopy(PINS)
+        bad["baseline"]["sha"] = H.load_pins(os.path.join(self.template, "scripts", "budget-store-pins.json"))[0]["baseline"]["sha"]
+        bad["postgres"]["manifest_digest"] = "sha256:" + "1" * 64
+        pf = os.path.join(self.tmp, "bad-pins.json")
+        write(pf, json.dumps(bad))
+        r = self.go(pins_file=pf)
+        self.assertFailed(r, "pins")
+        self.assertEqual(r.docker(), [])
+        self.assertFalse(os.path.exists(r.ev) and os.listdir(r.ev))
+
+    def test_wrong_baseline_or_dirty_tree_is_refused(self):
+        r = self.go(mutate_repo=lambda repo: write(os.path.join(repo, "untracked.txt"), "x"))
+        self.assertFailed(r, "not clean")
+        self.assertEqual(r.docker(), [])
+        bad = copy.deepcopy(H.load_pins(os.path.join(self.template, "scripts", "budget-store-pins.json"))[0])
+        bad["baseline"]["sha"] = "1" * 40
+        pf = os.path.join(self.tmp, "p.json")
+        write(pf, json.dumps(bad))
+        r = self.go(pins_file=pf)
+        self.assertFailed(r)
+        self.assertEqual(r.docker(), [])
+
+    def test_wrong_platform_and_image_identity_stop_before_any_container(self):
+        cases = {
+            "daemon arch differs from the host": ({"daemon_arch": "amd64"}, "not native"),
+            "daemon os": ({"daemon_os": "windows"}, "not native"),
+            "image is another platform": ({"image_platform": ["linux", "amd64"]}, "want linux/arm64"),
+            "pinned manifest digest absent": ({"repo_digests": ["docker.io/library/postgres@sha256:" + "9" * 64]}, "pinned manifest digest"),
+            "registry child differs": ({"child_override": {"linux/arm64": "sha256:" + "8" * 64}}, "child is"),
+            "image id matches nothing pinned": ({"image_id": "sha256:" + "7" * 64}, "matches neither"),
+        }
+        for name, (sc, text) in cases.items():
+            with self.subTest(name):
+                r = self.go(sc)
+                self.assertFailed(r, text)
+                self.assertNoCreate(r)
+                self.assertNotIn("scan-mock-image.sh", [c["tool"] for c in r.calls])
+
+    def test_unsupported_host_machine_is_refused(self):
+        r = self.go(tweak=lambda cfg: setattr(cfg, "machine", "riscv64"))
+        self.assertFailed(r, "not native")
+        self.assertNoCreate(r)
+
+
+class TargetSafetyTests(Base):
+    def test_unsafe_evidence_destinations_are_refused(self):
+        def guarded(name, make):
+            with self.subTest(name):
+                path = make()
+                r = self.go(evidence=path)
+                self.assertNotEqual(r.rc, 0, r.out)
+                self.assertEqual(r.docker(), [])
+        guarded("relative", lambda: "relative/ev")
+        guarded("dotdot", lambda: os.path.join(self.tmp, "a", "..", "ev"))
+        guarded("missing parent", lambda: os.path.join(self.tmp, "nope", "ev"))
+        d = os.path.join(self.tmp, "full")
+        os.makedirs(d, mode=0o700)
+        write(os.path.join(d, "old.log"), "x")
+        guarded("not empty", lambda: d)
+        link = os.path.join(self.tmp, "link")
+        os.makedirs(os.path.join(self.tmp, "real"), mode=0o700)
+        os.symlink(os.path.join(self.tmp, "real"), link)
+        guarded("symlink", lambda: link)
+        wide = os.path.join(self.tmp, "wide")
+        os.makedirs(wide)
+        os.chmod(wide, 0o755)
+        guarded("group/world readable", lambda: wide)
+        a_file = os.path.join(self.tmp, "afile")
+        write(a_file, "x")
+        guarded("a file", lambda: a_file)
+
+    def test_evidence_inside_the_checkout_is_refused(self):
+        repo = self.new_repo()
+        r = self.go(repo=repo, evidence=os.path.join(repo, "evidence"))
+        self.assertFailed(r, "outside the checkout")
+        self.assertEqual(r.docker(), [])
+
+    def test_remote_or_non_socket_docker_endpoints_are_refused(self):
+        for host in ("tcp://127.0.0.1:2375", "ssh://user@host", "npipe:////./pipe/docker_engine", "unix://relative/path", "", "unix:///nonexistent/docker.sock"):
+            with self.subTest(host):
+                r = self.go(env={"DOCKER_HOST": host})
+                self.assertFailed(r)
+                self.assertEqual(r.docker(), [])
+        plain = os.path.join(self.tmp, "plainfile")
+        write(plain, "x")
+        r = self.go(env={"DOCKER_HOST": "unix://" + plain})
+        self.assertFailed(r, "not a Unix socket")
+
+    def test_context_endpoint_is_resolved_when_docker_host_is_unset(self):
+        r = self.go({}, drop_docker_host=True)
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertEqual(r.subs()[0], "context inspect")
+        remote = self.go({"endpoint": "tcp://10.0.0.1:2376"}, drop_docker_host=True)
+        self.assertFailed(remote, "Unix-socket")
+        self.assertNoCreate(remote)
+
+    def test_private_registry_config_and_pinned_endpoint_reach_every_docker_call(self):
+        r = self.ok_run()
+        sock = "unix://" + r.sock
+        for c in r.calls:
+            if c["tool"] == "docker" and c["argv"][0] != "context":
+                self.assertEqual(c["env"]["DOCKER_HOST"], sock)
+                self.assertNotEqual(c["env"]["DOCKER_CONFIG"], "/nonexistent/user-docker", "the user's Docker configuration must not be used")
+                self.assertTrue(c["env"]["DOCKER_CONFIG"].startswith(r.wd))
+                self.assertTrue(c["env"]["config_json"])
+            self.assertIsNone(c["env"].get("KUBECONFIG"))
+        scan = [c for c in r.calls if c["tool"] == "scan-mock-image.sh"][0]
+        self.assertEqual(scan["env"]["trivy_vars"], [], "TRIVY_* from the caller must not reach the scanner")
+        self.assertEqual(scan["env"]["SCAN_TRIVY_VERSION"], "0.76.2")
+        self.assertEqual(scan["argv"], ["sha256:" + "c" * 64])
+
+    def test_name_collision_never_touches_the_foreign_container(self):
+        self.n += 1
+        stubs = self.stubs({})
+        foreign = {"id": "f" * 64, "name": "x", "labels": {}, "tmpfs": {}, "memory": 0, "nano_cpus": 0, "pids": 0, "restart": "no", "running": True}
+        # the harness picks a random name, so collide by making every create "conflict" with a pre-existing container
+        sc = {"actions": {"docker create": {"rc": 125, "stderr": "Conflict. The container name is already in use\n"}}}
+        write(os.path.join(stubs, "state.json"), json.dumps({"containers": {foreign["id"]: foreign}, "counters": {}}))
+        r = self.go(sc, stubs=stubs)
+        self.assertFailed(r, "NOT removed by name")
+        self.assertNoDestruction(r)
+        self.assertIn(foreign["id"], r.containers())
+
+    def test_run_ids_are_unique_and_names_carry_the_exact_prefix(self):
+        a, b = self.ok_run(), self.ok_run()
+        ra, rb = a.result()["run_id"], b.result()["run_id"]
+        self.assertNotEqual(ra, rb)
+        for r, rid in ((a, ra), (b, rb)):
+            create = [x for x in r.docker() if x[:1] == ["create"]][0]
+            self.assertEqual(create[create.index("--name") + 1], "agentplane-p2t3-" + rid)
+
+
+class ArgvAndCredentialTests(Base):
+    def test_create_argv_is_exact(self):
+        r = self.ok_run()
+        rid = r.result()["run_id"]
+        create = [x for x in r.docker() if x[:1] == ["create"]][0]
+        env_file = create[create.index("--env-file") + 1]
+        self.assertEqual(os.path.basename(env_file), "fixture.env")
+        self.assertTrue(env_file.startswith(r.wd))
+        self.assertEqual(create, ["create", "--pull", "never", "--name", "agentplane-p2t3-" + rid,
+                                  "--label", "org.agentplane.owner=p2-t3-budget-store", "--label", "org.agentplane.run-id=" + rid,
+                                  "--restart", "no", "--tmpfs", "/var/lib/postgresql/data:size=512m", "--memory", "1g", "--cpus", "1",
+                                  "--pids-limit", "256", "--publish", "127.0.0.1::5432", "--env-file", env_file, PINS["postgres"]["reference"]])
+        for forbidden in ("--volume", "-v", "--mount", "--privileged", "--network", "-p", "--publish-all", "-P", "--rm"):
+            self.assertNotIn(forbidden, create)
+
+    def test_build_run_and_docker_argv_integrity(self):
+        r = self.ok_run()
+        go = [c for c in r.calls if c["tool"] == "go" and c["argv"][0] == "test"][0]
+        self.assertEqual(go["argv"][:6], ["test", "-tags=budgetintegration", "-race", "-cover", "-c", "-o"])
+        self.assertEqual(go["argv"][-1], "./internal/gateway/budget")
+        self.assertEqual((go["env"]["GOTOOLCHAIN"], go["env"]["GOFLAGS"]), ("local", "-mod=readonly"))
+        self.assertEqual(go["cwd"], r.repo)
+        run = [c for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["name"] == "test-run"][0]["argv"]
+        self.assertEqual(run[1:4], ["-test.v", "-test.count=1", "-test.timeout=8m"])
+        self.assertTrue(run[4].startswith("-test.coverprofile=" + r.wd))
+        self.assertEqual(len(run), 5)
+        cid = "ab" * 32
+        self.assertEqual([x for x in r.docker() if x[:1] in (["stop"], ["rm"], ["start"])], [["start", cid], ["stop", "--time", "10", cid], ["rm", cid]])
+        allowed = {"context inspect", "version", "pull", "image inspect", "manifest inspect", "create", "container inspect", "start", "port", "exec", "stop", "rm", "ps"}
+        self.assertLessEqual(set(r.subs()), allowed)
+        for argv in r.docker():
+            for bad in ("prune", "-f", "--force", "-v", "--volumes", "run", "kill", "system", "volume", "network"):
+                self.assertNotIn(bad, argv)
+            if argv[:1] == ["exec"]:
+                self.assertEqual(argv[1], cid)
+
+    def test_fixture_reaches_the_test_binary_only_through_the_four_variables(self):
+        r = self.ok_run()
+        out = r.log("test-run").decode()
+        keys = re.search(r"^ENVKEYS (.*)$", out, re.M).group(1).split()
+        self.assertEqual(sorted(k for k in keys if k.startswith("BUDGET_IT_")), ["BUDGET_IT_ADMIN_USER", "BUDGET_IT_HOST", "BUDGET_IT_PASSWORD_FILE", "BUDGET_IT_PORT"])
+        for leaked in ("KUBECONFIG", "TRIVY_SECRET", "DOCKER_HOST", "DOCKER_CONFIG", "POSTGRES_PASSWORD"):
+            self.assertNotIn(leaked, keys)
+        self.assertIn("mode=600 cwd_ok=True host=127.0.0.1 port=55432 user=postgres", out)
+
+    def test_password_never_appears_in_argv_or_evidence(self):
+        r = self.ok_run()
+        # the password is random per run; recover it from nowhere: it must not be derivable from any recorded file
+        for base, _, files in os.walk(r.ev):
+            for f in files:
+                raw = slurp(os.path.join(base, f), "rb")
+                self.assertIsNone(re.search(rb"POSTGRES_PASSWORD", raw), f)
+                self.assertIsNone(re.search(rb"://[^\s/:@]+:[^\s/@]+@", raw), f)
+        for c in r.calls:
+            for a in c["argv"]:
+                self.assertNotRegex(a, r"(?i)password=|postgres://")
+        fx = jload(os.path.join(r.ev, "fixture.json"))
+        self.assertEqual(fx["host"], "127.0.0.1")
+        self.assertNotIn("password", json.dumps(fx).lower().replace("budget_it_password_file", ""))
+
+    def test_a_leaked_password_in_test_output_fails_the_run(self):
+        r = self.go({"binary": {"leak": True}})
+        self.assertFailed(r, "credential hygiene")
+        self.assertEqual(r.containers(), {}, "the fixture is still removed")
+        cfg = H.Config(repo=r.repo, pins_path=r.cfg.pins_path, out=io.StringIO())
+        self.assertEqual(H.run_check_evidence(cfg, r.ev), 1)
+
+
+class FailureFlowTests(Base):
+    def test_scanner_failures_stop_before_the_database(self):
+        for name, sc, text in (("gate", {"scan_rc": 1}, "did not pass"), ("incomplete", {"scan_rc": 2}, "did not pass"),
+                               ("exit zero without a report", {"scan_incomplete": True}, "incomplete scan evidence"),
+                               ("wrong scanner version in the record", {"scan_version": "0.76.1"}, "does not record Trivy")):
+            with self.subTest(name):
+                r = self.go(sc)
+                self.assertFailed(r, text)
+                self.assertNoCreate(r)
+                self.assertNotIn("test", [c["argv"][0] for c in r.calls if c["tool"] == "go" and c["argv"]])
+                self.assertEqual(jload(os.path.join(r.ev, "image-gate.json"))["status"], "fail")
+
+    def test_build_failure_creates_no_container(self):
+        r = self.go({"actions": {"go test": {"rc": 2}}})
+        self.assertFailed(r, "test-build failed")
+        self.assertNoCreate(r)
+
+    def test_database_never_ready_fails_and_still_removes_the_fixture(self):
+        r = self.go({"ready_after": 99})
+        self.assertFailed(r, "never became ready")
+        self.assertEqual(r.containers(), {})
+        self.assertGreaterEqual(len([s for s in r.subs() if s == "exec"]), 5)
+        self.assertEqual(self.workdir_left(r), [])
+
+    def test_transient_unreadiness_then_ready_passes(self):
+        r = self.ok_run(scenario={"ready_after": 3})
+        self.assertEqual(jload(os.path.join(r.ev, "fixture.json"))["ready_attempts"], 4)
+
+    def test_start_failure_removes_the_known_container(self):
+        r = self.go({"actions": {"docker start": {"rc": 1}}})
+        self.assertFailed(r, "fixture-start failed")
+        self.assertEqual(r.containers(), {})
+        self.assertIn("rm", r.subs())
+
+    def test_migration_and_role_failures_keep_exact_raw_output(self):
+        for name, lines in (("migration", ["=== RUN   TestBudgetMigrations", "    store_test.go:10: migration failed: syntax error", "--- FAIL: TestBudgetMigrations (0.1s)", "FAIL"]),
+                            ("role", ["=== RUN   TestBudgetRoleGrants", "    roles_test.go:20: runtime role has DELETE", "--- FAIL: TestBudgetRoleGrants (0.1s)", "FAIL"])):
+            with self.subTest(name):
+                r = self.go({"binary": {"rc": 1, "lines": lines}})
+                self.assertFailed(r, "integration test binary failed")
+                raw = r.log("test-run").decode()
+                self.assertTrue(raw.endswith("\n".join(lines) + "\n"), raw)
+                self.assertEqual(r.containers(), {})
+                self.assertEqual(H.check_evidence(r.ev, r.cfg) != [], True)
+
+    def test_skipped_tests_a_zero_test_matrix_and_low_coverage_all_fail(self):
+        cases = {
+            "skip": {"lines": ["=== RUN   TestBudgetA", "--- PASS: TestBudgetA (0.0s)", "=== RUN   TestBudgetB", "--- SKIP: TestBudgetB (0.0s)", "PASS"]},
+            "subtest skip": {"lines": ["=== RUN   TestBudgetA", "    --- SKIP: TestBudgetA/x (0.0s)", "--- PASS: TestBudgetA (0.0s)", "PASS"]},
+            "stubbed-out matrix (no tests)": {"lines": ["PASS"]},
+            "no tests warning": {"lines": ["testing: warning: no tests to run", "PASS"]},
+            "silent no-op": {"lines": []},
+            "missing final PASS": {"lines": ["=== RUN   TestBudgetA", "--- PASS: TestBudgetA (0.0s)"]},
+            "panic": {"lines": ["=== RUN   TestBudgetA", "--- PASS: TestBudgetA (0.0s)", "panic: boom", "PASS"]},
+            "unfinished": {"lines": ["=== RUN   TestBudgetA", "--- PASS: TestBudgetA (0.0s)", "=== RUN   TestBudgetB", "PASS"]},
+            "low coverage": {"cover": ["mode: atomic", "example.com/fake/internal/gateway/budget/s.go:1.1,2.2 3 1", "example.com/fake/internal/gateway/budget/s.go:3.1,4.2 7 0"]},
+            "no budget statements": {"cover": ["mode: atomic", "example.com/fake/other/x.go:1.1,2.2 3 1"]},
+            "no profile": {"cover": None},
+        }
+        for name, b in cases.items():
+            with self.subTest(name):
+                r = self.go({"binary": b})
+                self.assertFailed(r)
+                cfg = H.Config(repo=r.repo, pins_path=r.cfg.pins_path, out=io.StringIO())
+                self.assertEqual(H.run_check_evidence(cfg, r.ev), 1)
+                self.assertEqual(r.containers(), {})
+
+    def test_exact_coverage_boundary(self):
+        edge = {"cover": ["mode: atomic", "example.com/fake/internal/gateway/budget/s.go:1.1,2.2 7 1", "example.com/fake/internal/gateway/budget/s.go:3.1,4.2 3 0"]}
+        self.assertEqual(self.go({"binary": edge}).rc, 0)
+
+    def test_aggregate_status_reports_every_failure(self):
+        r = self.go({"binary": {"rc": 1, "lines": ["--- FAIL: TestBudgetA (0.0s)", "FAIL"]}, "rm_noop": True})
+        self.assertFailed(r)
+        failures = " | ".join(r.result()["failures"])
+        self.assertIn("integration test binary failed", failures)
+        self.assertIn("cleanup failed", failures)
+        self.assertIn("RETAINED", failures)
+
+    def test_missing_docker_go_or_trivy_fails(self):
+        for tool in ("docker", "go", "trivy"):
+            with self.subTest(tool):
+                self.n += 1
+                stubs = self.stubs({})
+                os.unlink(os.path.join(stubs, tool))
+                r = self.go(stubs=stubs)
+                self.assertFailed(r, "was not found on PATH")
+
+    def test_wrong_tool_versions_fail(self):
+        self.assertFailed(self.go({"go_version": "1.27.4"}), "go identity")
+        self.assertFailed(self.go({"trivy_version": "0.76.1"}), "trivy identity")
+
+
+class PortAndObservationTests(Base):
+    def test_published_address_must_be_one_loopback_port(self):
+        for out in ("0.0.0.0:5432\n", "127.0.0.1:5432\n[::]:5432\n", "\n", "127.0.0.1:0\n", "localhost:5432\n"):
+            with self.subTest(out):
+                r = self.go({"port_output": out})
+                self.assertFailed(r, "published address")
+                self.assertEqual(r.containers(), {})
+
+    def test_container_configuration_deviations_fail_and_are_cleaned(self):
+        cases = {"mounts": {"mounts": [{"Type": "volume"}]}, "bind": {"inspect_override": {"binds": ["/etc:/etc"]}, "override_from": 1},
+                 "restart": {"inspect_override": {"restart": "always"}, "override_from": 1},
+                 "memory": {"inspect_override": {"memory": 0}, "override_from": 1}, "pids": {"inspect_override": {"pids": 0}, "override_from": 1},
+                 "tmpfs": {"inspect_override": {"tmpfs": {"/var/lib/postgresql/data": "size=1g"}}, "override_from": 1}}
+        for name, sc in cases.items():
+            with self.subTest(name):
+                r = self.go(sc)
+                self.assertFailed(r)
+                self.assertNotIn("start", r.subs())
+                self.assertEqual(r.containers(), {}, "an identified, non-conforming owned container is removed")
+
+    def test_observation_failures_fail_closed(self):
+        r = self.go({"actions": {"docker container inspect": {"rc": 1}}})
+        self.assertFailed(r)
+        self.assertNoDestruction(r)    # cannot verify identity, so nothing is stopped or removed
+        self.assertNotEqual(r.containers(), {})
+        self.assertIn("NOT stopped or removed", r.out)
+
+    def test_collection_failures_fail(self):
+        r = self.go({"actions": {"docker version": {"rc": 1}}})
+        self.assertFailed(r)
+        self.assertNoCreate(r)
+        r = self.go({"actions": {"docker manifest inspect": {"rc": 1}}})
+        self.assertFailed(r)
+        self.assertNoCreate(r)
+        r = self.go({"actions": {"docker pull": {"rc": 1}}})
+        self.assertFailed(r)
+        self.assertNoCreate(r)
+
+
+class CreateAmbiguityTests(Base):
+    def test_unusable_create_output_is_not_removed_by_name(self):
+        r = self.go({"create_garbage": True})
+        self.assertFailed(r, "NOT removed by name")
+        self.assertNoDestruction(r)
+        self.assertEqual(len(r.containers()), 1, "the possibly created container is left for manual inspection")
+
+    def test_create_timeout_is_ambiguous_and_not_removed(self):
+        r = self.go({"actions": {"docker create": {"sleep": 30, "ignore_term": True}}}, tweak=lambda cfg: (cfg.t.update(create=0.3), setattr(cfg, "term", 0.2), setattr(cfg, "kill", 0.5)))
+        self.assertFailed(r, "NOT removed by name")
+        self.assertNoDestruction(r)
+        entry = [c for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["name"] == "fixture-create"][0]
+        self.assertTrue(entry["timed_out"] and entry["escalated"])
+
+    def test_create_failure_with_nonzero_exit_is_ambiguous_too(self):
+        r = self.go({"actions": {"docker create": {"rc": 1}}})
+        self.assertFailed(r, "NOT removed by name")
+        self.assertNoDestruction(r)
+
+
+class ForeignAndBroadDeleteTests(Base):
+    def test_cleanup_refuses_when_identity_changed(self):
+        cases = {
+            "other run label": {"labels": {"org.agentplane.owner": "p2-t3-budget-store", "org.agentplane.run-id": "someone-else"}},
+            "other owner": {"labels": {"org.agentplane.owner": "other", "org.agentplane.run-id": "x"}},
+            "no labels": {"labels": {}},
+            "other name": {"name": "/prod-database"},
+            "other image": {"image": "sha256:" + "6" * 64},
+            "other id": {"id": "e" * 64},
+        }
+        for name, ov in cases.items():
+            with self.subTest(name):
+                r = self.go({"inspect_override": ov, "override_from": 2})
+                self.assertFailed(r, "NOT stopped or removed")
+                self.assertNoDestruction(r)
+                self.assertNotEqual(r.containers(), {})
+                self.assertEqual(self.workdir_left(r) != [], True, "private files are retained when the fixture is")
+
+    def test_no_name_label_or_filter_based_removal_ever(self):
+        cid = "ab" * 32
+        for sc in ({}, {"ready_after": 99}, {"rm_noop": True}, {"scan_rc": 1}):
+            r = self.go(sc)
+            for argv in r.docker():
+                if argv[:1] in (["stop"], ["rm"]):
+                    self.assertEqual(argv[-1], cid)
+                    self.assertNotIn("--filter", argv)
+                if argv[:1] == ["ps"]:
+                    self.assertEqual(argv, ["ps", "-a", "-q", "--no-trunc", "--filter", "id=" + cid])
+
+    def test_cleanup_step_failures_are_not_suppressed(self):
+        for name, sc, text in (("stop", {"actions": {"docker stop": {"rc": 1}}}, "cleanup failed"), ("remove", {"actions": {"docker rm": {"rc": 1}}}, "cleanup failed"),
+                               ("still present", {"rm_noop": True}, "NOT verified")):
+            with self.subTest(name):
+                r = self.go(sc)
+                self.assertFailed(r, text)
+                self.assertNotEqual(self.workdir_left(r), [], "private files stay while the fixture may exist")
+
+    def test_unconfirmed_collection_retains_fixture_and_private_files(self):
+        original = H.Lifecycle.run_tests
+
+        def lose(self_):
+            try:
+                original(self_)
+            finally:
+                self_.test_child._state = op.State.LOST
+                self_.test_child._lost_reason = "simulated: waitpid reported it is not our child"
+        H.Lifecycle.run_tests = lose
+        self.addCleanup(setattr, H.Lifecycle, "run_tests", original)
+        r = self.go()
+        self.assertFailed(r, "RETAINED")
+        self.assertNoDestruction(r)
+        self.assertNotEqual(r.containers(), {})
+        self.assertNotEqual(self.workdir_left(r), [])
+
+
+class CancellationTests(Base):
+    def test_signals_during_each_stage_still_run_cleanup(self):
+        for sig, code in (("SIGTERM", 143), ("SIGINT", 130), ("SIGHUP", 129)):
+            with self.subTest(sig):
+                r = self.go({"actions": {"docker exec": {"sig": sig, "sleep": 30}}, "ready_after": 0})
+                self.assertEqual(r.rc, code, r.out)
+                self.assertEqual(r.containers(), {}, "the fixture is removed after an interrupt")
+                self.assertEqual(r.result()["status"], "FAIL")
+                self.assertEqual(self.workdir_left(r), [])
+
+    def test_interrupt_before_the_container_exists_creates_nothing(self):
+        r = self.go({"actions": {"docker pull": {"sig": "SIGTERM", "sleep": 30}}})
+        self.assertEqual(r.rc, 143, r.out)
+        self.assertNoCreate(r)
+
+    def test_interrupt_during_the_test_binary_collects_it_before_removal(self):
+        r = self.go({"binary": {"sig": "SIGTERM", "sleep": 30}})
+        self.assertEqual(r.rc, 143, r.out)
+        entry = [c for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["name"] == "test-run"][0]
+        self.assertTrue(entry["interrupted"])
+        self.assertEqual(entry["state"], "REAPED")
+        self.assertEqual(r.containers(), {})
+        self.assertEqual(self.workdir_left(r), [])
+
+    def test_deadline_kills_a_child_that_ignores_term_and_fails(self):
+        r = self.go({"binary": {"sleep": 30, "ignore_term": True}}, tweak=lambda cfg: (cfg.t.update(test=0.4), setattr(cfg, "term", 0.2), setattr(cfg, "kill", 1.0)))
+        self.assertFailed(r)
+        entry = [c for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["name"] == "test-run"][0]
+        self.assertTrue(entry["timed_out"])
+        self.assertTrue(entry["escalated"])
+        self.assertEqual(entry["state"], "REAPED")
+        self.assertEqual(r.containers(), {}, "once the test process is collected the fixture is removed")
+
+    def test_pull_deadline_stops_the_run_before_the_database(self):
+        r = self.go({"actions": {"docker pull": {"sleep": 30}}}, tweak=lambda cfg: (cfg.t.update(pull=0.3), setattr(cfg, "term", 0.2)))
+        self.assertFailed(r, "timed out")
+        self.assertNoCreate(r)
+
+
+class EvidenceControlTests(Base):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.probe = cls("test_the_generated_evidence_passes")
+        cls.probe.setUp()
+        cls.good = cls.probe.go()
+        if cls.good.rc != 0:
+            raise AssertionError(cls.good.out)
+        cls.good_repo, cls.good_cfg_pins = cls.good.repo, cls.good.cfg.pins_path
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.probe.doCleanups()
+        super().tearDownClass()
+
+    def copy(self, name):
+        dest = os.path.join(self.tmp, "ev-" + name)
+        shutil.copytree(self.good.ev, dest)
+        return dest
+
+    def cfg(self):
+        return H.Config(repo=self.good_repo, pins_path=self.good_cfg_pins, out=io.StringIO())
+
+    def check(self, d):
+        return H.check_evidence(d, self.cfg())
+
+    def reindex(self, d):
+        os.unlink(os.path.join(d, "INDEX.json"))
+        idx = H.build_index(d, "x")
+        run_id = jload(os.path.join(d, "RESULT.json"))["run_id"]
+        idx["run_id"] = run_id
+        write(os.path.join(d, "INDEX.json"), json.dumps(idx))
+
+    def edit_json(self, d, rel, fn):
+        p = os.path.join(d, rel)
+        obj = jload(p)
+        fn(obj)
+        write(p, json.dumps(obj, indent=2, sort_keys=True) + "\n")
+
+    def test_the_generated_evidence_passes(self):
+        self.assertEqual(self.check(self.good.ev), [])
+
+    def test_missing_extra_duplicate_and_truncated_files_are_detected(self):
+        d = self.copy("missing")
+        os.unlink(os.path.join(d, "commands", "01-source-head.log"))
+        self.assertTrue(any("missing" in p for p in self.check(d)))
+        d = self.copy("extra")
+        write(os.path.join(d, "commands", "99-extra.log"), "x")
+        self.assertTrue(any("not in INDEX" in p for p in self.check(d)))
+        d = self.copy("dup")
+        self.edit_json(d, "INDEX.json", lambda o: o["files"].append(dict(o["files"][0])))
+        self.assertTrue(any("more than once" in p for p in self.check(d)))
+        d = self.copy("trunc")
+        p = os.path.join(d, "commands", "01-source-head.log")
+        raw = slurp(p, "rb")
+        write_bytes(p, raw[:-5])
+        self.assertTrue(any("bytes" in x for x in self.check(d)))
+        d = self.copy("altered")
+        write_bytes(os.path.join(d, "commands", "01-source-head.log"), b"X" * len(raw))
+        self.assertTrue(any("sha256" in x for x in self.check(d)))
+        d = self.copy("noindex")
+        os.unlink(os.path.join(d, "INDEX.json"))
+        self.assertTrue(any("INDEX.json is missing" in x for x in self.check(d)))
+
+    def test_ignored_or_unknown_extensions_are_rejected(self):
+        d = self.copy("ext")
+        write(os.path.join(d, "commands", "98-ignored.out"), "x")
+        self.reindex(d)
+        self.assertTrue(any("disallowed extension" in p for p in self.check(d)))
+
+    def test_status_and_required_step_failures(self):
+        d = self.copy("status")
+        self.edit_json(d, "RESULT.json", lambda o: o.update(status="FAIL"))
+        self.reindex(d)
+        self.assertNotEqual(self.check(d), [])
+        d = self.copy("pop")
+        self.edit_json(d, "commands.json", lambda o: o["commands"].pop(5))
+        self.reindex(d)
+        self.assertTrue(any("sequence" in p or "required step" in p for p in self.check(d)))
+        d = self.copy("exit")
+        self.edit_json(d, "commands.json", lambda o: o["commands"][3].update(exit_code=1))
+        self.reindex(d)
+        self.assertTrue(any("exited" in p for p in self.check(d)))
+        d = self.copy("esc")
+        self.edit_json(d, "commands.json", lambda o: o["commands"][3].update(escalated=True))
+        self.reindex(d)
+        self.assertTrue(any("did not end cleanly" in p for p in self.check(d)))
+
+    def test_integration_results_are_rederived_from_raw_output(self):
+        for name, new in (("skip", b"--- SKIP: TestBudgetX (0.0s)\nPASS\n"), ("zero", b"PASS\n"), ("fail", b"--- FAIL: TestBudgetX (0.0s)\nFAIL\n")):
+            with self.subTest(name):
+                d = self.copy("raw-" + name.replace(" ", "-"))
+                entry = [c for c in jload(os.path.join(d, "commands.json"))["commands"] if c["name"] == "test-run"][0]
+                write_bytes(os.path.join(d, entry["log"]), new)
+                self.edit_json(d, "commands.json", lambda o: [c.update(bytes=len(new)) for c in o["commands"] if c["name"] == "test-run"])
+                self.reindex(d)
+                self.assertNotEqual(self.check(d), [])
+
+    def test_coverage_cleanup_gate_and_identity_failures(self):
+        mutations = {
+            "coverage": lambda d: write(os.path.join(d, "integration", "coverage.txt"), "mode: atomic\nexample.com/fake/internal/gateway/budget/a.go:1.1,2.2 9 0\nexample.com/fake/internal/gateway/budget/a.go:3.1,4.2 1 1\n"),
+            "cleanup": lambda d: self.edit_json(d, "fixture.json", lambda o: o["cleanup"].update(absent_verified=False)),
+            "stop exit": lambda d: self.edit_json(d, "fixture.json", lambda o: o["cleanup"].update(stop_exit=1)),
+            "gate": lambda d: self.edit_json(d, "image-gate.json", lambda o: o.update(status="fail")),
+            "image id": lambda d: self.edit_json(d, "image-gate.json", lambda o: o.update(image_id="sha256:" + "0" * 64)),
+            "pinned digest": lambda d: self.edit_json(d, "pins-observed.json", lambda o: o.update(manifest_digest="sha256:" + "0" * 64)),
+            "child digest": lambda d: self.edit_json(d, "pins-observed.json", lambda o: o.update(child_digest="sha256:" + "0" * 64)),
+            "source head": lambda d: self.edit_json(d, "source.json", lambda o: o.update(head="0" * 40)),
+            "source dirty": lambda d: self.edit_json(d, "source.json", lambda o: o.update(clean=False)),
+            "source file": lambda d: self.edit_json(d, "source.json", lambda o: o["files"].update({"go.mod": "0" * 64})),
+            "labels": lambda d: self.edit_json(d, "fixture.json", lambda o: o.update(labels={})),
+            "port": lambda d: self.edit_json(d, "fixture.json", lambda o: o.update(host="0.0.0.0")),
+            "restart": lambda d: self.edit_json(d, "fixture.json", lambda o: o.update(restart="always")),
+            "tools": lambda d: self.edit_json(d, "tools.json", lambda o: o.update(go="go version go1.26.0 x")),
+            "trivy": lambda d: self.edit_json(d, "scan/trivy-version.json", lambda o: o.update(Version="0.1.0")),
+            "report": lambda d: write(os.path.join(d, "scan", "trivy-report.json"), "{}"),
+            "env": lambda d: self.edit_json(d, "integration/results.json", lambda o: o.update(environment={})),
+            "credential": lambda d: write(os.path.join(d, "scan", "scan.log"), "POSTGRES_PASSWORD=hunter2\n"),
+            "dsn": lambda d: write(os.path.join(d, "scan", "scan.log"), "postgres://postgres:secret@127.0.0.1/x\n"),
+        }
+        for name, mut in mutations.items():
+            with self.subTest(name):
+                d = self.copy("m-" + name.replace(" ", "-"))
+                mut(d)
+                self.reindex(d)
+                self.assertNotEqual(self.check(d), [], name)
+
+    def test_cli_check_evidence_exit_codes(self):
+        self.assertEqual(H.run_check_evidence(self.cfg(), self.good.ev), 0)
+        d = self.copy("cli")
+        os.unlink(os.path.join(d, "INDEX.json"))
+        self.assertEqual(H.run_check_evidence(self.cfg(), d), 1)
+        self.assertEqual(H.run_check_evidence(self.cfg(), os.path.join(self.tmp, "absent")), 1)
+
+
+class CheckModeTests(Base):
+    def run_check(self, scenario=None, env=None, repo=None, pins_file=None, without=()):
+        self.n += 1
+        stubs = self.stubs(scenario or {})
+        for tool in without:
+            os.unlink(os.path.join(stubs, tool))
+        write(os.path.join(stubs, "scenario.json"), json.dumps(scenario or {}))
+        wd = os.path.join(self.tmp, "ck%d" % self.n)
+        os.makedirs(wd)
+        e = {"PATH": stubs + ":/usr/bin:/bin", "HOME": self.tmp, "TMPDIR": wd}
+        e.update(env or {})
+        repo = repo or self.new_repo()
+        cfg = H.Config(repo=repo, pins_path=pins_file or os.path.join(repo, "scripts", "budget-store-pins.json"), env=e, tmpdir=wd, out=io.StringIO())
+        cfg.term, cfg.kill = 2.0, 1.0
+        rc = H.run_check(cfg)
+        calls = jlines(os.path.join(stubs, "calls.jsonl")) if os.path.exists(os.path.join(stubs, "calls.jsonl")) else []
+        return rc, cfg.out.getvalue(), calls, wd
+
+    def test_check_never_calls_docker_and_creates_nothing(self):
+        rc, out, calls, wd = self.run_check()
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("docker", [c["tool"] for c in calls])
+        self.assertIn("tool docker: present (not invoked", out)
+        self.assertEqual(os.listdir(wd), [])
+        self.assertIn("tool gitleaks: ABSENT", out)
+
+    def test_check_reports_absent_tools_without_failing(self):
+        rc, out, calls, _ = self.run_check(without=("docker", "go", "trivy"))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("tool go: ABSENT", out)
+        self.assertIn("tool docker: ABSENT", out)
+
+    def test_check_fails_on_wrong_pins_and_wrong_present_tools(self):
+        repo = self.new_repo()
+        p = os.path.join(repo, "go.mod")
+        write(p, slurp(p).replace("pgx/v5 v5.13.0", "pgx/v5 v5.9.0"))
+        rc, out, _, _ = self.run_check(repo=repo)
+        self.assertEqual(rc, 1)
+        self.assertIn("pgx", out)
+        self.assertEqual(self.run_check({"go_version": "1.20.0"})[0], 1)
+        self.assertEqual(self.run_check({"trivy_version": "0.1.0"})[0], 1)
+
+
+class MetaTests(unittest.TestCase):
+    def test_no_skips_or_expected_failures_in_this_suite(self):
+        src = slurp(os.path.join(HERE, "test_budget_store.py"))
+        for marker in ("unittest." + "skip", "skip" + "Test(", "expected" + "Failure"):
+            self.assertNotIn(marker, src)
+
+    def test_the_oracle_rejects_a_stubbed_out_matrix(self):
+        self.assertNotEqual(H.test_output_problems(H.parse_test_output(b"PASS\n")), [])
+        self.assertNotEqual(H.test_output_problems(H.parse_test_output(b"")), [])
+        ok = H.parse_test_output(b"=== RUN   TestA\n--- PASS: TestA (0.00s)\nPASS\n")
+        self.assertEqual(H.test_output_problems(ok), [])
+
+    def test_coverage_arithmetic(self):
+        prof = b"mode: atomic\na/internal/gateway/budget/x.go:1.1,2.2 7 1\na/internal/gateway/budget/x.go:3.1,4.2 3 0\nother/y.go:1.1,2.2 100 0\n"
+        pct, total = H.coverage_of(prof, "/internal/gateway/budget/")
+        self.assertEqual((round(pct, 1), total), (70.0, 10))
+        self.assertEqual(H.coverage_of(b"mode: atomic\n", "/x/"), (0.0, 0))
+
+    def test_the_existing_ownership_libraries_are_reused_unchanged(self):
+        out = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "scripts/lib", "scripts/scan-mock-image.sh"], cwd=REPO).returncode
+        self.assertEqual(out, 0, "scripts/lib and scripts/scan-mock-image.sh are protected")
+
+
+if __name__ == "__main__":
+    unittest.main()
