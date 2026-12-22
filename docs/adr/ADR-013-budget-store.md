@@ -1,6 +1,6 @@
 # ADR-013: Shared PostgreSQL budget ledger before HTTP admission
 
-Status: Accepted — sections 1–2 including the Revision 2 clarification, 2026-12-21
+Status: Accepted — sections 1–2.7 including Revision 2, 2026-12-21; section 2.8 Proposed, awaiting owner approval
 Requirements: FR-GW-4/7, NFR-3/7/8/9; preserves FR-GW-10 and FR-AUD-4/5
 Plan: [P2-T3](../../agents/plans/P2-T3.md)
 
@@ -99,6 +99,18 @@ P2-T3 Revision 2 now supplies the exact implementation and test handoff on merge
 
 Approval of the earlier recommendations did not authorize the runtime lifecycle by itself. The owner subsequently replied “I approve” after the explicit request covering P2-T3 Revision 2, this section and the two disposable database runs. That later approval now authorizes the defined execution scope; no repeated architecture/runtime approval is required.
 
+### 2.8 Revision 3 proposal after P2-T3 reviews (not accepted)
+
+The owner requested the concrete revision and expressly approved nothing before reading it. [P2-T3 Revision 3](../../agents/plans/P2-T3.md) and [pin provenance](../../agents/plans/P2-T3-pins.md) propose the following clarifications; they supersede conflicting earlier wording only after explicit owner approval.
+
+- **Unrepresentable charge boundary:** freeze the Tenant UID and affected Agent UID for any terminal/correction overflow, including Agent-only arithmetic overflow, and quarantine the implicated model under its existing global model key. This intentionally trades shared-model availability for fail-closed accounting. Alternate Agents/models and a new date cannot bypass the same Tenant freeze; a new Tenant UID retains the previously accepted recreation limitation. No unfreeze is provided.
+- **Late correction is unresolved debt, not a new execution:** persist an immutable unresolved-charge record and stable pending unresolved-violation accounting obligation in the same transaction as the freeze/quarantine and unresolved reservation state. Preserve already applied charges, original settlement receipts and release history; never clamp/wrap or re-reserve R for an already settled request. A released empty slot stays empty; a slot now owned by B stays owned by B. B may finish under its own fencing, without unfreezing admission. Releasing already-released A is read-only and cannot clear B. An unresolved never-released slot stays retained. Operator resolution is deferred.
+- **Dependencies:** explicitly approve the previously unapproved x/mod v0.38.0 and x/tools v0.48.0 required by x/text v0.41.0, with only the exact seven-module graph delta and verified checksum closure in the pin provenance. No other selected version/toolchain/Kubernetes change.
+- **Image evidence and decision stages:** retain complete safe scan logs/JSON and identities even for failed runs. Propose one six-pair native scan-only evaluation of the exact current/bookworm/alpine identities, fixed Trivy 0.76.2 and unchanged gate; no container or local lifecycle. A later explicit owner passing-image selection is required before pin change or fixture creation. Existing budget CI also checks a matching owner disposition before creation if the image gate passes. A specific current-image exception is only a separately completed future alternative; accepting this proposal does not waive a finding or gate.
+- **Acceptance unchanged:** two fresh local lifecycles, native-platform identity/gate checks, full SQL/role/overflow/collection matrix, at least 70% coverage where required, meaningful mutations, complete indexed evidence and clean-clone verification remain mandatory. No HTTP admission, real backend bound, audit delivery, cloud, merge or phase completion is added.
+
+The exact debt fields, immutable runtime grants, slot cases, named tests, resource bounds, candidate/platform digests, evidence workflow, exception expiry/scope and approval stages are specified by the revised plan. The proposal is DRAFT; the existing runtime pin and [image disposition](../../agents/plans/P2-T3-image-disposition.json) remain unapproved for new fixture creation under Revision 3.
+
 ## Consequences
 
 Library/store correctness can be reviewed before production admission is enabled. Every request still refuses at P2-T2's boundary. PostgreSQL serializes a Tenant's accounting and adds unmeasured latency. Reserving H is conservative and may reject requests that would fit actual usage. Real-store tests establish accounting behavior under exercised failure models; they do not establish backend termination, host power-loss durability, gateway throughput or NFR-3 end-to-end compliance.
@@ -119,5 +131,5 @@ The revised P2-T3 plan must bind exact commands to real PostgreSQL concurrency, 
 ## Owner acceptance
 
 - Accepted: section 1, based on the owner's 2026-12-21 instruction quoted above and recorded in the P2-T3 plan approval/prerequisites section.
-- Accepted: section 2 including its Revision 2 clarification and the complete P2-T3 Revision 2 implementation/test scope at fee01fb. On 2026-12-21 the owner replied “I approve” immediately after the explicit request to approve that plan and ADR-013 section 2, including two disposable database test runs. This is execution approval, not merely metadata verification.
+- Accepted: section 2 through 2.7 only, including its Revision 2 clarification and the complete P2-T3 Revision 2 implementation/test scope at fee01fb. On 2026-12-21 the owner replied “I approve” immediately after the explicit request to approve that plan and ADR-013 section 2, including two disposable database test runs. This historical approval does not accept the newly proposed section 2.8 or Revision 3.
 - No acceptance of unrelated ADR-004/005/006 proposals, production forwarding, cloud operations, merge or phase completion.

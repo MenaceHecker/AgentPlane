@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "config": {
+    "mediaType": "application/vnd.oci.image.config.v1+json",
+    "digest": "sha256:238018f5393d12a95ed22bbddde1aa97e379d6f8238b6c4708208c06b101e33a",
+    "size": 10186
+  },
+  "layers": [
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:9ecb652be573c707bd41b8b97f2597c2edd52a5ca421b966f5c8fc8a118ba6ed",
+      "size": 30284291
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:24c8e532bb8837693a873066c35d9f48bd883b65a6bdb1391f3fe4e5d5142579",
+      "size": 1326
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:c48618c8d7935e36e1c3f8f6bb488018ea55842117537e3974e257afbc4c9ea8",
+      "size": 6235100
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:434fe47e06273a4c6f29ad6335df889ab5ca8d3c2e4daf065c674c5954213bc5",
+      "size": 1214083
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:0e0ecab06f98e94079711f8631d708991590c3ed97e2c74cb33074a03f29d6d2",
+      "size": 8207905
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:a4af4f49c46a1659041426cf269e229fd98efb2022dc0299fcdb3a2f75939f9a",
+      "size": 1221093
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:555a96d475e765e193b6ddd7d145bdb71959770591ad2bdd21c459e09b3cdb4c",
+      "size": 116
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:1a376b8befa8f1479f55d8733ea81561595d76c59c457471bc95f912a45cf374",
+      "size": 3143
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:61ae16330d070c11fc19571f236e437f08aac5ed259dd4369ca63f41651022b1",
+      "size": 118780360
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:5936c4d2e2a98cc378dffb4de10e0b8610e4436806b119783852435c64fbc4d2",
+      "size": 10452
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:a6168e9d0d2434a60a813726d7399a73583d2d0d05818d5f2d03d0b15b0c45ed",
+      "size": 166
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:018f6fd0c18e6e1f7586117612e42eeeca8933551cf5249a02cdbc63cd7803fe",
+      "size": 6169
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:2abf2e7da2ec319e0d6fde0ca16a816df8190f0e4fdaf2e05129a97e476220b7",
+      "size": 184
+    }
+  ],
+  "annotations": {
+    "com.docker.official-images.bashbrew.arch": "arm64v8",
+    "org.opencontainers.image.base.digest": "sha256:ce37a7687975666b0c8a9df65d81d466f03c8bc7296f4e1d36ecc5e4a592e0e7",
+    "org.opencontainers.image.base.name": "debian:trixie-slim",
+    "org.opencontainers.image.created": "2026-12-19T02:35:10Z",
+    "org.opencontainers.image.revision": "5f4fd2610c1a678ef1bc7ec2962e39f32d895387",
+    "org.opencontainers.image.source": "https://github.com/docker-library/postgres.git#5f4fd2610c1a678ef1bc7ec2962e39f32d895387:17/trixie",
+    "org.opencontainers.image.url": "https://hub.docker.com/_/postgres",
+    "org.opencontainers.image.version": "17.12"
+  }
+}

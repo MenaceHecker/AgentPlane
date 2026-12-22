@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "status": "PENDING_OWNER_IMAGE_SELECTION",
+  "image_index": null,
+  "native_children": {},
+  "scan_evidence": [],
+  "owner_decision": null,
+  "approved_at": null,
+  "exception": null,
+  "fixture_creation_permitted": false
+}

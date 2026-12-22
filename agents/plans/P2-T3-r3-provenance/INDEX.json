@@ -1,0 +1,99 @@
+{
+  "observed_utc": "2026-12-22T15:50:04.614965+00:00",
+  "baseline": "d61d20c1029f36276e1c531a03f73503e580e05b",
+  "implementation": "43d7c99ac082a9df3ca2597fd1c06b4d7813b24b",
+  "go": "1.27.5",
+  "upload_artifact": {
+    "version": "v7.0.2",
+    "commit": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    "source": "https://api.github.com/repos/actions/upload-artifact/git/ref/tags/v7.0.2"
+  },
+  "scope": "Read-only registry manifests and module metadata. No image layers, scan, container or database.",
+  "files": [
+    {
+      "path": "17.12-alpine-amd64-manifest.json",
+      "bytes": 2680,
+      "sha256": "a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006"
+    },
+    {
+      "path": "17.12-alpine-arm64-manifest.json",
+      "bytes": 2681,
+      "sha256": "9124959a4a853dcfc415b43f7f57ba1b40cb44358498014d61bcc5dfc44e0767"
+    },
+    {
+      "path": "17.12-alpine-index.json",
+      "bytes": 10301,
+      "sha256": "84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
+    },
+    {
+      "path": "17.12-alpine-tag.json",
+      "bytes": 5530,
+      "sha256": "0fddb6123410080f8dac277438cd6282059970d19e4b41ba3c6e50b7b2a91a85"
+    },
+    {
+      "path": "17.12-amd64-manifest.json",
+      "bytes": 3440,
+      "sha256": "6114b760ee2297b648beb51c25a7beb32c5096e4a7c20d9f74191a58f6206934"
+    },
+    {
+      "path": "17.12-arm64-manifest.json",
+      "bytes": 3442,
+      "sha256": "25d7ddff033c235c4b4e88271cbb401ad75d2fc90a9cc5f8a1d65c6421bc7ab7"
+    },
+    {
+      "path": "17.12-bookworm-amd64-manifest.json",
+      "bytes": 3453,
+      "sha256": "c971265bf9c7e0a53d124a8d1d08ec8ced4d51476eba8ae119301a925f8b83f5"
+    },
+    {
+      "path": "17.12-bookworm-arm64-manifest.json",
+      "bytes": 3455,
+      "sha256": "b8c48310284a3933076303c9dec9aaab124e08ffd58d974a6241487a8860f23f"
+    },
+    {
+      "path": "17.12-bookworm-index.json",
+      "bytes": 6496,
+      "sha256": "b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8"
+    },
+    {
+      "path": "17.12-bookworm-tag.json",
+      "bytes": 3652,
+      "sha256": "e240bc0fc95d8e7723a154359b559046223686bf74e403406e8d681600f14b4c"
+    },
+    {
+      "path": "17.12-index.json",
+      "bytes": 10237,
+      "sha256": "1b1eb5b6a5814539681da4115da7c68dba070af277f94e0a771b05d3b2ff4b3a"
+    },
+    {
+      "path": "17.12-tag.json",
+      "bytes": 5528,
+      "sha256": "29caf880b9f601723da628b8330b0ec04ba7912756cca98032d48c564070934b"
+    },
+    {
+      "path": "baseline-modules.json",
+      "bytes": 28415,
+      "sha256": "a1f793956c9f5c00ba9225c032bec14cb0fe5378bfdec1c92d416fb3b14d5f37"
+    },
+    {
+      "path": "implementation-modules.json",
+      "bytes": 29230,
+      "sha256": "9e780ce6101d097bb484341821dded7f764c9146eac6beaa7763a2a52d474414"
+    },
+    {
+      "path": "selected-delta.json",
+      "bytes": 690,
+      "sha256": "17dd44f46e319570d3320b8219a8d1eeec8324b538a08539de6203b1e700d195"
+    },
+    {
+      "path": "trivy_0.76.2_checksums.txt",
+      "bytes": 2121,
+      "sha256": "802e4ac1418ed967cd3c4b901f4f71ca00b7363ede67778665a22d9f13f58c83"
+    },
+    {
+      "path": "x-text-v0.41.0.go.mod",
+      "bytes": 190,
+      "sha256": "d9ed44f15d8656abad2642d0052ce966b8135f00c8f80c469d9e6940b49d5e0c"
+    }
+  ]
+}
