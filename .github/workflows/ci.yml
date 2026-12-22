@@ -290,6 +290,7 @@ jobs:
       - name: Install Trivy (checksum-verified)
         run: |
           set -euo pipefail
+          cd "${RUNNER_TEMP}"
           base="https://github.com/aquasecurity/trivy/releases/download/v${IMAGE_SCANNER_VERSION}"
           file="trivy_${IMAGE_SCANNER_VERSION}_Linux-64bit.tar.gz"
           curl -fsSLO "${base}/${file}"
