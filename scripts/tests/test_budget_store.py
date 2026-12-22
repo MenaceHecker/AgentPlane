@@ -303,6 +303,24 @@ def make_template(root):
     return repo
 
 
+
+def _make_sysbin():
+    """A private directory holding symlinks to only the system tools the harness needs, so a test PATH never
+    exposes a real docker, go, trivy or gitleaks that happens to live in /usr/bin on the host."""
+    import atexit
+    import shutil
+    d = tempfile.mkdtemp(prefix="bs-sysbin-")
+    atexit.register(shutil.rmtree, d, ignore_errors=True)
+    for name in ("git", "uname", "sh", "bash", "env", "cat", "rm", "mkdir", "sleep", "true", "false", "id", "ls",
+                 "chmod", "dirname", "basename", "head", "tail", "sed", "grep", "awk", "tr", "wc", "python3", "date", "mktemp"):
+        found = shutil.which(name, path="/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin")
+        if found:
+            os.symlink(found, os.path.join(d, name))
+    return d
+
+
+SYSBIN = _make_sysbin()
+
 class Run:
     def __init__(self, rc, out, ev, stubs, state):
         self.rc, self.out, self.ev, self.stubs = rc, out, ev, stubs
@@ -387,7 +405,7 @@ class Base(unittest.TestCase):
         write(os.path.join(stubs, "scenario.json"), json.dumps(scenario))
         wd = os.path.join(self.tmp, "wd%d" % self.n)
         os.makedirs(wd)
-        e = {"PATH": stubs + ":/usr/bin:/bin", "HOME": self.tmp, "TMPDIR": wd, "LANG": "C", "DOCKER_CONFIG": "/nonexistent/user-docker",
+        e = {"PATH": stubs + ":" + SYSBIN, "HOME": self.tmp, "TMPDIR": wd, "LANG": "C", "DOCKER_CONFIG": "/nonexistent/user-docker",
              "KUBECONFIG": "/nonexistent/kube", "TRIVY_SECRET": "x", "DOCKER_HOST": "unix://" + sockpath}
         if drop_docker_host:
             e.pop("DOCKER_HOST")
@@ -1134,7 +1152,7 @@ class CheckModeTests(Base):
         write(os.path.join(stubs, "scenario.json"), json.dumps(scenario or {}))
         wd = os.path.join(self.tmp, "ck%d" % self.n)
         os.makedirs(wd)
-        e = {"PATH": stubs + ":/usr/bin:/bin", "HOME": self.tmp, "TMPDIR": wd}
+        e = {"PATH": stubs + ":" + SYSBIN, "HOME": self.tmp, "TMPDIR": wd}
         e.update(env or {})
         repo = repo or self.new_repo()
         cfg = H.Config(repo=repo, pins_path=pins_file or os.path.join(repo, "scripts", "budget-store-pins.json"), env=e, tmpdir=wd, out=io.StringIO())
