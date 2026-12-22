@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "task": "P2-T3",
+  "revision": 3,
+  "plan_commit": "2c31369881a865a7de0601010c628514eb24c265",
+  "source_sha": "1975d973819d0ee02bde0ed5d8b7d6724e1f5b47",
+  "scope": "scan-only",
+  "retries_permitted": false,
+  "pairs": [
+    {
+      "candidate": "current",
+      "platform": "linux/amd64"
+    },
+    {
+      "candidate": "current",
+      "platform": "linux/arm64"
+    },
+    {
+      "candidate": "bookworm",
+      "platform": "linux/amd64"
+    },
+    {
+      "candidate": "bookworm",
+      "platform": "linux/arm64"
+    },
+    {
+      "candidate": "alpine",
+      "platform": "linux/amd64"
+    },
+    {
+      "candidate": "alpine",
+      "platform": "linux/arm64"
+    }
+  ]
+}
