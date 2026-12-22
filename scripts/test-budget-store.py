@@ -16,7 +16,9 @@ CI file, the Makefile) before anything is created.
 --run        The one lifecycle (plan P2-T3, "Local database lifecycle"): validate pins, platform and the
              local Unix-socket Docker endpoint; pull only the pinned public image with a private registry
              configuration; verify the manifest, platform child and image identity; scan the image ID with the
-             unchanged scripts/scan-mock-image.sh (stop before any database exists when that fails); build the
+             unchanged scripts/scan-mock-image.sh (stop before any database exists when that fails); require the
+             owner's APPROVED agents/plans/P2-T3-image-disposition.json to match this exact index, native child
+             and platform (a pending, missing or mismatched record stops here, after the scan ran); build the
              tagged integration test binary; create ONE labelled disposable container with tmpfs data, limits
              and a loopback-only daemon-assigned port; run the directly owned test binary against it; stop
              and remove ONLY the recorded container after verifying its labels and image; verify absence;
@@ -70,8 +72,9 @@ PINS_FILE = os.path.join(HERE, "budget-store-pins.json")
 SOURCE_FILES = (
     "scripts/test-budget-store.py", "scripts/budget-store-pins.json", "scripts/scan-mock-image.sh",
     "scripts/lib/owned_process.py", "scripts/lib/owned_workdir.py", "scripts/lib/evaluate_trivy.py",
-    "go.mod", "go.sum", ".github/workflows/ci.yml",
+    "go.mod", "go.sum", ".github/workflows/ci.yml", "agents/plans/P2-T3-image-disposition.json",
 )
+DISPOSITION_FILE = "agents/plans/P2-T3-image-disposition.json"
 EVIDENCE_SUFFIXES = (".log", ".json", ".txt")
 BASE_ENV = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL")
 NET_ENV = ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR")
@@ -291,6 +294,39 @@ def validate_pins(pins, repo):
         p.append("ci.yml has no budget-store job")
     elif not re.search(r"^    timeout-minutes: 15$", job, re.M):
         p.append("the ci.yml budget-store job does not have timeout-minutes: 15")
+    return p
+
+
+def disposition_problems(raw, pins, plat):
+    """Return the reasons the owner-controlled image disposition does NOT permit creating a fixture for this
+    pinned image on this native platform. An empty list means an APPROVED record matches exactly. The record is
+    approval metadata that only Codex/the owner write; this harness only reads it and never decides for them.
+    A recorded exception is refused here: executing under an exception needs a separately approved amendment."""
+    rec = load_json_bytes(raw)
+    if rec is None:
+        return ["the image disposition record is not valid JSON"]
+    keys = {"schema", "status", "image_index", "native_children", "scan_evidence", "owner_decision", "approved_at",
+            "exception", "fixture_creation_permitted"}
+    if not isinstance(rec, dict) or set(rec) != keys:
+        return ["the image disposition record does not have exactly the keys %s" % ", ".join(sorted(keys))]
+    pg, p = pins["postgres"], []
+    if rec["schema"] != 1:
+        p.append("disposition schema must be 1")
+    if rec["status"] != "APPROVED":
+        p.append("the image disposition status is %r, not APPROVED" % (rec["status"],))
+    if rec["fixture_creation_permitted"] is not True:
+        p.append("the image disposition does not permit fixture creation")
+    if rec["image_index"] != pg["reference"]:
+        p.append("the disposition image index %r is not the pinned reference" % (rec["image_index"],))
+    kids = rec["native_children"]
+    if not isinstance(kids, dict) or kids.get(plat) != pg["children"].get(plat):
+        p.append("the disposition does not name the pinned native child for %s" % plat)
+    if not isinstance(rec["scan_evidence"], list) or not rec["scan_evidence"]:
+        p.append("the disposition records no scan evidence")
+    if not rec["owner_decision"] or not rec["approved_at"]:
+        p.append("the disposition has no recorded owner decision and approval time")
+    if rec["exception"] is not None:
+        p.append("a recorded gate exception cannot be executed without a separately approved plan amendment")
     return p
 
 
@@ -747,6 +783,23 @@ class Lifecycle:
                             "config_digest": config_digest, "image_id": rec["id"], "image_id_matches": kind,
                             "repo_digests": digests, "pins_sha256": self.pins_sha}
         self.scan_image()
+        self.disposition_guard(plat)
+
+    def disposition_guard(self, plat):
+        """After the unchanged gate passed and before ANYTHING (build, container, database) is created, require the
+        owner's APPROVED disposition for exactly this index/child/platform. Pending, missing or mismatched means
+        no fixture; the scan is never skipped while waiting."""
+        path = os.path.join(self.cfg.repo, DISPOSITION_FILE)
+        try:
+            raw = read_bytes(path)
+            problems = disposition_problems(raw, self.pins, plat)
+            digest = sha256_bytes(raw)
+        except OSError as exc:
+            problems, digest = ["the image disposition record cannot be read: %s" % exc.strerror], None
+        self.obs["gate"]["disposition"] = {"file": DISPOSITION_FILE, "sha256": digest, "status": "approved" if not problems else "not-approved"}
+        if problems:
+            self.fail("the owner image disposition does not permit creating a database; none was created: " + "; ".join(problems))
+        self.steps_done.append("image-disposition")
 
     def scan_image(self):
         c = self.cfg
@@ -1222,6 +1275,15 @@ def check_evidence(root, cfg=None, require_head=True):
         bad("pins-observed.json lacks the image ID / config digest")
     if gate.get("status") != "pass" or gate.get("scanner_exit") != 0 or gate.get("image_id") != obs.get("image_id"):
         bad("the image vulnerability gate is not recorded as passing for the verified image ID")
+    disp = gate.get("disposition")
+    if not isinstance(disp, dict) or disp.get("status") != "approved" or disp.get("file") != DISPOSITION_FILE or not SHA.fullmatch(str(disp.get("sha256"))):
+        bad("the image gate record lacks an approved owner image disposition")
+    else:
+        try:
+            if sha256_file(os.path.join(cfg.repo, DISPOSITION_FILE)) != disp["sha256"]:
+                bad("the image disposition record differs from the one the run used")
+        except OSError:
+            bad("the image disposition record cannot be read")
     if by.get("image-scan", {}).get("exit_code") != 0:
         bad("the image scan step did not exit 0")
     ver = load_json_bytes(data["scan/trivy-version.json"])

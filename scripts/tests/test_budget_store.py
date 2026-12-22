@@ -279,6 +279,15 @@ def write(path, text, mode=None):
         os.chmod(path, mode)
 
 
+def approved_disposition():
+    """TEST-ONLY simulated owner approval for the stub repositories. The real disposition file stays PENDING and
+    is controlled by Codex/the owner; nothing here approves anything real."""
+    pg = PINS["postgres"]
+    return {"schema": 1, "status": "APPROVED", "image_index": pg["reference"], "native_children": dict(pg["children"]),
+            "scan_evidence": [{"simulated": "stub-test-only"}], "owner_decision": "simulated test approval",
+            "approved_at": "2000-01-01T00:00:00Z", "exception": None, "fixture_creation_permitted": True}
+
+
 def make_template(root):
     """A tiny git repository that has everything the harness hashes and cross-checks."""
     repo = os.path.join(root, "repo")
@@ -297,6 +306,7 @@ def make_template(root):
     os.makedirs(os.path.join(repo, "scripts", "lib"))
     for name in ("owned_process.py", "owned_workdir.py", "evaluate_trivy.py"):
         shutil.copy(os.path.join(REPO, "scripts", "lib", name), os.path.join(repo, "scripts", "lib", name))
+    write(os.path.join(repo, "agents", "plans", "P2-T3-image-disposition.json"), json.dumps(approved_disposition(), indent=2) + "\n")
     write(os.path.join(repo, "scripts", "scan-mock-image.sh"), SCANNER % {"py": sys.executable}, 0o755)
     mods = [dict(module=PINS["pgx"]["module"], version=PINS["pgx"]["version"])] + PINS["go_modules"]
     write(os.path.join(repo, "go.mod"), "module example.com/fake\n\ngo %s\n\nrequire (\n%s)\n" % (
@@ -906,6 +916,97 @@ class PortAndObservationTests(Base):
         self.assertNoCreate(r)
 
 
+def commit_edit(rel, fn):
+    """A mutate_repo hook that edits one tracked file and COMMITS it, so the tree stays clean."""
+    def f(repo):
+        path = os.path.join(repo, rel)
+        write(path, fn(slurp(path) if os.path.exists(path) else ""))
+        sh("git", "add", rel, cwd=repo)
+        sh("git", "commit", "-q", "-m", "edit " + rel, cwd=repo)
+    return f
+
+
+class ImageDispositionGuardTests(Base):
+    """Finding 1 safeguard: the scan always runs, but no build/container/database exists unless the owner's
+    APPROVED disposition matches this exact index/child/platform. The real record is PENDING."""
+    REL = "agents/plans/P2-T3-image-disposition.json"
+
+    def edited(self, fn):
+        def mutate(rec):
+            fn(rec)
+            return json.dumps(rec, indent=2) + "\n"
+        return commit_edit(self.REL, lambda text: mutate(json.loads(text)))
+
+    def assertGuarded(self, r, text):
+        self.assertFailed(r, "owner image disposition")
+        self.assertIn(text, r.out)
+        self.assertNoCreate(r)
+        self.assertEqual([c["argv"][0] for c in r.calls if c["tool"] == "go" and c["argv"] and c["argv"][0] != "version"], [],
+                         "no test binary may even be built while the disposition is not approved")
+        self.assertIn("image-scan", [c["name"] for c in jload(os.path.join(r.ev, "commands.json"))["commands"]],
+                      "the unchanged gate must still run while waiting for disposition")
+        self.assertEqual(jload(os.path.join(r.ev, "image-gate.json"))["disposition"]["status"], "not-approved")
+
+    def test_the_real_disposition_is_pending_and_refused_for_both_platforms(self):
+        raw = slurp(os.path.join(REPO, self.REL), "rb")
+        for plat in ("linux/amd64", "linux/arm64"):
+            problems = H.disposition_problems(raw, PINS, plat)
+            self.assertTrue(any("not APPROVED" in x for x in problems), problems)
+            self.assertTrue(any("does not permit fixture creation" in x for x in problems), problems)
+
+    def test_pending_record_blocks_creation_even_when_the_scan_passes(self):
+        r = self.go(mutate_repo=self.edited(lambda o: o.update(status="PENDING_OWNER_IMAGE_SELECTION", fixture_creation_permitted=False,
+                                                              owner_decision=None, approved_at=None, scan_evidence=[])))
+        self.assertGuarded(r, "not APPROVED")
+
+    def test_missing_unreadable_and_malformed_records_block(self):
+        r = self.go(mutate_repo=commit_edit(self.REL, lambda t: "{not json"))
+        self.assertGuarded(r, "not valid JSON")
+        def gone(repo):
+            sh("git", "rm", "-q", self.REL, cwd=repo)
+            sh("git", "commit", "-q", "-m", "drop", cwd=repo)
+        self.n += 1
+        r = self.go(mutate_repo=gone)
+        self.assertNotEqual(r.rc, 0, r.out)
+        self.assertNoCreate(r)
+
+    def test_each_mismatch_or_missing_decision_blocks(self):
+        other = "sha256:" + "9" * 64
+        cases = {
+            "wrong index": (lambda o: o.update(image_index="docker.io/library/postgres:17.12-alpine@" + other), "pinned reference"),
+            "wrong child": (lambda o: o["native_children"].update({"linux/arm64": other}), "native child"),
+            "missing platform": (lambda o: o["native_children"].pop("linux/arm64"), "native child"),
+            "creation not permitted": (lambda o: o.update(fixture_creation_permitted=False), "does not permit"),
+            "no owner decision": (lambda o: o.update(owner_decision=None), "owner decision"),
+            "no approval time": (lambda o: o.update(approved_at=None), "owner decision"),
+            "no scan evidence": (lambda o: o.update(scan_evidence=[]), "no scan evidence"),
+            "exception recorded": (lambda o: o.update(exception={"digest": "x"}), "exception"),
+            "extra key": (lambda o: o.update(unexpected=True), "exactly the keys"),
+            "truthy but not true": (lambda o: o.update(fixture_creation_permitted="yes"), "does not permit"),
+        }
+        for name, (fn, text) in cases.items():
+            with self.subTest(name):
+                self.n += 1
+                self.assertGuarded(self.go(mutate_repo=self.edited(fn)), text)
+
+    def test_amd64_requires_its_own_child_not_just_the_arm64_one(self):
+        r = self.go({"daemon_arch": "amd64", "image_platform": ["linux", "amd64"]}, tweak=lambda c: setattr(c, "machine", "amd64"),
+                    mutate_repo=self.edited(lambda o: o["native_children"].update({"linux/amd64": "sha256:" + "8" * 64})))
+        self.assertGuarded(r, "native child for linux/amd64")
+
+    def test_an_approved_record_lets_the_run_proceed_and_is_bound_into_the_evidence(self):
+        r = self.ok_run()
+        disp = jload(os.path.join(r.ev, "image-gate.json"))["disposition"]
+        self.assertEqual(disp["status"], "approved")
+        self.assertEqual(disp["sha256"], H.sha256_file(os.path.join(r.repo, self.REL)))
+        self.assertIn(self.REL, jload(os.path.join(r.ev, "source.json"))["files"])
+
+    def test_a_failing_scan_is_still_reported_as_the_gate_even_with_approval(self):
+        r = self.go({"scan_rc": 1})
+        self.assertFailed(r, "did not pass")
+        self.assertNoCreate(r)
+
+
 class CreateAmbiguityTests(Base):
     def test_unusable_create_output_is_not_removed_by_name(self):
         r = self.go({"create_garbage": True})
@@ -1162,6 +1263,20 @@ class EvidenceControlTests(Base):
         self.edit_json(d, "commands.json", lambda o: o["commands"][3].update(escalated=True))
         self.reindex(d)
         self.assertTrue(any("did not end cleanly" in p for p in self.check(d)))
+
+    def test_evidence_without_an_approved_disposition_is_rejected(self):
+        d = self.copy("disp-missing")
+        self.edit_json(d, "image-gate.json", lambda o: o.pop("disposition"))
+        self.reindex(d)
+        self.assertTrue(any("disposition" in p for p in self.check(d)))
+        d = self.copy("disp-pending")
+        self.edit_json(d, "image-gate.json", lambda o: o["disposition"].update(status="not-approved"))
+        self.reindex(d)
+        self.assertTrue(any("disposition" in p for p in self.check(d)))
+        d = self.copy("disp-hash")
+        self.edit_json(d, "image-gate.json", lambda o: o["disposition"].update(sha256="0" * 64))
+        self.reindex(d)
+        self.assertTrue(any("differs from the one the run used" in p for p in self.check(d)))
 
     def test_integration_results_are_rederived_from_raw_output(self):
         for name, new in (("skip", b"--- SKIP: TestBudgetX (0.0s)\nPASS\n"), ("zero", b"PASS\n"), ("fail", b"--- FAIL: TestBudgetX (0.0s)\nFAIL\n")):
