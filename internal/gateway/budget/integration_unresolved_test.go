@@ -621,6 +621,18 @@ func TestBudgetITCollectionProofCountsOtherBudgetSession(t *testing.T) {
 	if err := inspector.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE application_name = 'agentplane-budget' AND pid = pg_backend_pid()`).Scan(&own); err != nil || own != 1 {
 		t.Fatalf("the inspection session must itself carry the budget application name (got %d, %v): the pid exclusion is what is under test", own, err)
 	}
+	// newLedger keeps its own setup session (l.admin), which also carries the budget application name. It is a genuine
+	// other budget session: it must be counted now, and the inspector-only baseline exists only once it is closed.
+	if n, err := count(); err != nil || n != 1 {
+		t.Fatalf("the fixture's setup session must be counted as the one other budget session: %d %v", n, err)
+	}
+	if leakVerdict(0, count, 2, none) == nil {
+		t.Fatal("the open setup session must suppress the proof")
+	}
+	if err := l.admin.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	l.admin = nil // t.Cleanup tolerates a closed or absent setup session and drops the database through its own connection
 	if err := leakVerdict(0, count, 50, func() { time.Sleep(100 * time.Millisecond) }); err != nil {
 		t.Fatalf("the inspector alone must allow the proof: %v", err)
 	}
