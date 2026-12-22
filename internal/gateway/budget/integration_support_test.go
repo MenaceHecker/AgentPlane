@@ -73,6 +73,9 @@ func TestMain(m *testing.M) {
 		if err := leakCheck(); err != nil {
 			fmt.Fprintln(os.Stderr, "LEAK:", err)
 			code = 1
+		} else {
+			// Positive proof for the harness: every owned helper was collected and no budget backend remains.
+			fmt.Fprintln(os.Stderr, "BUDGET-IT-COLLECTED: helpers=all backends=0")
 		}
 	}
 	os.Exit(code)
