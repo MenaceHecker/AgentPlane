@@ -1634,6 +1634,233 @@ class ScanEvidenceControlTests(Base):
         self.assertEqual(H.check_scan_evidence(d, cfg)[0], 2, "losing the report turns a gate failure into incomplete evidence")
 
 
+def _load_script(name, filename):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(REPO, "scripts", filename))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+EXPORT = _load_script("budget_export", "export-budget-evidence.py")
+REQUESTV = _load_script("budget_request", "validate-image-evaluation-request.py")
+
+
+class ExportTests(Base):
+    """Complete, byte-exact, curated evidence export that never hides a gap and never publishes a credential."""
+
+    def make(self, files):
+        ev = os.path.join(self.tmp, "ev-src")
+        for rel, data in files.items():
+            os.makedirs(os.path.dirname(os.path.join(ev, rel)), exist_ok=True)
+            write_bytes(os.path.join(ev, rel), data)
+        return ev
+
+    def export(self, ev, kind="scan-only"):
+        dest = os.path.join(self.tmp, "export-%d" % self.n)
+        self.n += 1
+        return EXPORT.export(kind, ev, dest, "t"), dest
+
+    def test_a_complete_scan_only_evidence_exports_byte_for_byte(self):
+        r = self.scan_good()
+        m, dest = self.export(r.ev)
+        self.assertTrue(m["complete"], m)
+        self.assertEqual(m["missing_expected"], [])
+        for e in m["files"]:
+            self.assertEqual(slurp(os.path.join(dest, e["path"]), "rb"), slurp(os.path.join(r.ev, e["path"]), "rb"))
+            self.assertEqual(e["bytes"], len(slurp(os.path.join(dest, e["path"]), "rb")))
+        self.assertIn("scan/scan.log", [e["path"] for e in m["files"]])
+        self.assertTrue(os.path.isfile(os.path.join(dest, "export-manifest.json")))
+
+    def scan_good(self):
+        return do_scan(self, "current", "arm64")
+
+    def test_a_failed_scan_exports_every_retained_byte_and_is_still_marked_failing(self):
+        r = do_scan(self, "current", "amd64", {"scan_rc": 1})
+        m, dest = self.export(r.ev)
+        self.assertTrue(m["complete"])
+        self.assertEqual(slurp(os.path.join(dest, "scan", "trivy-report.json"), "rb"), slurp(os.path.join(r.ev, "scan", "trivy-report.json"), "rb"))
+        self.assertEqual(jload(os.path.join(dest, "RESULT.json"))["status"], "GATE-FAIL")
+
+    def test_missing_partial_or_absent_evidence_is_recorded_incomplete(self):
+        m, dest = self.export(os.path.join(self.tmp, "no-such-dir"))
+        self.assertFalse(m["complete"])
+        self.assertFalse(m["evidence_directory_present"])
+        self.assertEqual(m["files"], [])
+        self.assertIn("scan/trivy-report.json", m["missing_expected"])
+        self.assertTrue(os.path.isfile(os.path.join(dest, "export-manifest.json")), "an upload always has at least the manifest")
+        ev = self.make({"RESULT.json": b"{}", "commands/01-x.log": b"partial output\n"})
+        m, dest = self.export(ev)
+        self.assertFalse(m["complete"])
+        self.assertIn("scan/scan.log", m["missing_expected"])
+        self.assertEqual(slurp(os.path.join(dest, "commands", "01-x.log"), "rb"), b"partial output\n")
+
+    def test_credentials_links_and_unlisted_files_are_never_published(self):
+        ev = self.make({"RESULT.json": b"{}", "scan/scan.log": b"fine\n", "fixture.env": b"POSTGRES_PASSWORD=x\n", "admin.pw": b"x\n",
+                        "config.json": b"{}", "image.tar": b"tar", "budget.test": b"bin", "leak.log": b"dsn postgres://postgres:hunter2@127.0.0.1/x\n",
+                        "pw.txt": b"password=hunter2\n", "key.json": b"-----BEGIN RSA PRIVATE KEY-----\n"})
+        os.symlink("/etc/hosts", os.path.join(ev, "link.log"))
+        m, dest = self.export(ev)
+        exported = {e["path"] for e in m["files"]}
+        self.assertEqual(exported, {"RESULT.json", "scan/scan.log"})
+        self.assertEqual({w["path"] for w in m["withheld"]}, {"leak.log", "pw.txt", "key.json"})
+        self.assertFalse(m["complete"])
+        excluded = {e["path"] for e in m["excluded"]}
+        for name in ("fixture.env", "admin.pw", "config.json", "image.tar", "budget.test", "link.log"):
+            self.assertIn(name, excluded)
+            self.assertFalse(os.path.exists(os.path.join(dest, name)), name)
+        for leaked in ("leak.log", "pw.txt", "key.json"):
+            self.assertFalse(os.path.exists(os.path.join(dest, leaked)))
+        self.assertEqual(EXPORT.main(["--kind", "scan-only", "--evidence", ev, "--export", os.path.join(self.tmp, "cli-export")]), 1,
+                         "withheld content makes the export step fail")
+
+    def test_cli_refuses_unsafe_destinations(self):
+        for argv in (["--kind", "scan-only", "--evidence", "rel", "--export", os.path.join(self.tmp, "x")],
+                     ["--kind", "scan-only", "--evidence", self.tmp, "--export", self.tmp]):
+            self.assertEqual(EXPORT.main(argv), 2)
+
+
+class RequestValidationTests(Base):
+    def repo_with_request(self, mutate=None, extra_file=None, machine="x86_64"):
+        repo = os.path.join(self.tmp, "rq%d" % self.n)
+        self.n += 1
+        os.makedirs(repo)
+        sh("git", "init", "-q", cwd=repo)
+        sh("git", "config", "user.email", "t@example.invalid", cwd=repo)
+        sh("git", "config", "user.name", "t", cwd=repo)
+        write(os.path.join(repo, "a"), "1\n")
+        sh("git", "add", "a", cwd=repo); sh("git", "commit", "-q", "-m", "plan", cwd=repo)
+        plan = sh("git", "rev-parse", "HEAD", cwd=repo)
+        write(os.path.join(repo, "a"), "2\n")
+        sh("git", "add", "a", cwd=repo); sh("git", "commit", "-q", "-m", "source", cwd=repo)
+        src = sh("git", "rev-parse", "HEAD", cwd=repo)
+        req = {"schema": 1, "task": "P2-T3", "revision": 3, "plan_commit": plan, "source_sha": src, "scope": "scan-only", "retries_permitted": False,
+               "pairs": [{"candidate": c, "platform": p} for c in ("current", "bookworm", "alpine") for p in ("linux/amd64", "linux/arm64")]}
+        if mutate:
+            mutate(req)
+        write(os.path.join(repo, REQUESTV.REQUEST), json.dumps(req))
+        sh("git", "add", REQUESTV.REQUEST, cwd=repo)
+        if extra_file:
+            write(os.path.join(repo, extra_file), "x")
+            sh("git", "add", extra_file, cwd=repo)
+        sh("git", "commit", "-q", "-m", "request", cwd=repo)
+        return repo, sh("git", "rev-parse", "HEAD", cwd=repo), machine
+
+    def env(self, head, attempt="1", ref=REQUESTV.BRANCH):
+        return {"GITHUB_SHA": head, "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REF": ref}
+
+    def check(self, cand="current", plat="linux/amd64", **kw):
+        env_kw = {k: kw.pop(k) for k in ("attempt", "ref") if k in kw}
+        repo, head, machine = self.repo_with_request(**kw)
+        return REQUESTV.problems(self.env(head, **env_kw), cand, plat, repo=repo, machine=machine)
+
+    def test_the_approved_request_is_accepted_for_each_pair_on_its_native_runner(self):
+        for cand in ("current", "bookworm", "alpine"):
+            self.assertEqual(self.check(cand, "linux/amd64"), [])
+            self.assertEqual(self.check(cand, "linux/arm64", machine="aarch64"), [])
+
+    def test_a_rerun_another_ref_or_a_non_native_runner_is_refused_before_any_pull(self):
+        self.assertTrue(any("never rerun" in x for x in self.check(attempt="2")))
+        self.assertTrue(any("is not refs/heads" in x for x in self.check(ref="refs/heads/other")))
+        self.assertTrue(any("not the native" in x for x in self.check(plat="linux/arm64")))
+        self.assertTrue(any("not the native" in x for x in self.check(plat="linux/amd64", machine="aarch64")))
+        self.assertTrue(any("not one of the six" in x for x in self.check("latest")))
+
+    def test_an_altered_request_or_extra_change_is_refused(self):
+        bad = {
+            "five pairs": lambda r: r["pairs"].pop(),
+            "seventh pair": lambda r: r["pairs"].append({"candidate": "current", "platform": "linux/amd64"}),
+            "emulated platform": lambda r: r["pairs"][0].update(platform="linux/386"),
+            "retries": lambda r: r.update(retries_permitted=True),
+            "other revision": lambda r: r.update(revision=2),
+            "extra key": lambda r: r.update(extra=1),
+            "bad source sha": lambda r: r.update(source_sha="abc"),
+            "unrelated source": lambda r: r.update(source_sha="1" * 40),
+            "unrelated plan": lambda r: r.update(plan_commit="2" * 40),
+        }
+        for name, fn in bad.items():
+            with self.subTest(name):
+                self.assertNotEqual(self.check(mutate=fn), [], name)
+        self.assertTrue(any("only" in x and "may change" in x for x in self.check(extra_file="sneaky.sh")))
+
+    def test_the_checkout_must_be_the_triggering_commit(self):
+        repo, head, machine = self.repo_with_request()
+        self.assertTrue(any("triggering commit" in x for x in REQUESTV.problems(self.env("0" * 40), "current", "linux/amd64", repo=repo, machine=machine)))
+
+    def test_missing_request_record_is_refused(self):
+        repo, head, machine = self.repo_with_request()
+        os.unlink(os.path.join(repo, REQUESTV.REQUEST))
+        self.assertTrue(any("cannot be read" in x for x in REQUESTV.problems(self.env(head), "current", "linux/amd64", repo=repo, machine=machine)))
+
+
+class WorkflowControlTests(unittest.TestCase):
+    """Static controls on the CI text: the evaluation is bounded, native, one-time, scan-only; evidence is always kept."""
+    EVAL = slurp(os.path.join(REPO, ".github", "workflows", "budget-image-evaluation.yml"))
+    EVAL_CODE = "\n".join(l for l in EVAL.splitlines() if not l.lstrip().startswith("#"))   # executable lines, not prose
+    CI = slurp(os.path.join(REPO, ".github", "workflows", "ci.yml"))
+
+    @staticmethod
+    def budget_job(ci):
+        i = ci.index("  budget-store:\n")
+        return ci[i:]
+
+    def test_the_evaluation_trigger_and_permissions_are_minimal(self):
+        w = self.EVAL
+        self.assertIn("on:\n  push:\n    branches: [phase-2/budget-accounting]\n    paths:\n      - agents/runs/P2-T3/image-evaluation-request.json\n", w)
+        for forbidden in ("pull_request", "workflow_dispatch", "schedule:", "workflow_run", "repository_dispatch"):
+            self.assertNotIn(forbidden, w)
+        self.assertIn("permissions:\n  contents: read\n", w)
+        self.assertNotIn("secrets.", w)
+        self.assertNotIn("continue-on-error", w)
+
+    def test_exactly_six_native_pairs_two_at_a_time_without_fail_fast(self):
+        w = self.EVAL
+        self.assertIn("fail-fast: false", w)
+        self.assertIn("max-parallel: 2", w)
+        self.assertIn("timeout-minutes: 15", w)
+        rows = re.findall(r"- \{candidate: (\w+), platform: (linux/\w+), runner: ([\w.-]+), trivy_asset: ([\w-]+), trivy_sha256: ([0-9a-f]{64}), gitleaks_asset: (\w+)\}", w)
+        self.assertEqual({(c, p) for c, p, *_ in rows}, {(c, p) for c in ("current", "bookworm", "alpine") for p in ("linux/amd64", "linux/arm64")})
+        self.assertEqual(len(rows), 6)
+        for c, p, runner, asset, sha, gl in rows:
+            want = ("ubuntu-24.04", "Linux-64bit", "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf") if p == "linux/amd64" else (
+                "ubuntu-24.04-arm", "Linux-ARM64", "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3")
+            self.assertEqual((runner, asset, sha), want, (c, p))
+        for tag in ("linux/386", "ubuntu-latest", "qemu", "binfmt", "emulat"):
+            self.assertNotIn(tag, self.EVAL_CODE)
+
+    def test_actions_are_pinned_and_the_request_check_precedes_every_pull_and_scan(self):
+        for uses in re.findall(r"uses: (\S+)", self.EVAL + self.budget_job(self.CI)):
+            self.assertRegex(uses, r"^actions/[a-z-]+@[0-9a-f]{40}$", uses)
+        self.assertIn("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2", self.EVAL)
+        order = [self.EVAL.index(x) for x in ("Validate the one-time request", "Install Trivy and gitleaks", "Scan one candidate on its native platform")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("persist-credentials: false", self.EVAL)
+
+    def test_the_evaluation_can_only_scan_and_never_creates_a_database(self):
+        w = self.EVAL_CODE
+        self.assertIn("--scan-only --candidate", w)
+        for forbidden in ("--run", "docker run", "docker create", "docker exec", "docker start", "docker compose", "postgres:", "psql", "go test", "sudo"):
+            self.assertNotIn(forbidden, w)
+
+    def test_evidence_is_exported_printed_secret_checked_and_uploaded_even_on_failure(self):
+        for text in (self.EVAL, self.budget_job(self.CI)):
+            for name in ("Export evidence", "Show the complete retained output", "Secret-check the export", "Upload evidence"):
+                m = re.search(r"- name: %s\n        if: \$\{\{ always\(\)( && [^}]+)? \}\}" % re.escape(name), text)
+                self.assertIsNotNone(m, name)
+            up = text[text.index("- name: Upload evidence"):]
+            self.assertIn("timeout-minutes: 2", up)
+            self.assertIn("retention-days: 30", up)
+            self.assertIn("if-no-files-found: error", up)
+            self.assertRegex(up, r"name: [\w-]+-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}")
+        self.assertNotIn("tail -n", self.budget_job(self.CI), "tail-only output is insufficient")
+        self.assertIn("gitleaks dir --redact --no-banner", self.EVAL)
+
+    def test_the_budget_job_keeps_its_bound_and_leaves_time_for_export(self):
+        job = self.budget_job(self.CI)
+        self.assertRegex(job, r"(?m)^    timeout-minutes: 15$")
+        total = sum(int(x) for x in re.findall(r"timeout-minutes: (\d+)", job[job.index("    steps:"):]))
+        self.assertLessEqual(total, 15, "the per-step bounds must fit in the job bound so the export steps can still run")
+
+
 class MetaTests(unittest.TestCase):
     def test_no_skips_or_expected_failures_in_this_suite(self):
         src = slurp(os.path.join(HERE, "test_budget_store.py"))

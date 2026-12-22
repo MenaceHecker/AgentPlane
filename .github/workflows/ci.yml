@@ -300,20 +300,51 @@ jobs:
           echo "${IMAGE_SCANNER_LINUX_SHA256}  ${file}" | sha256sum -c -
           tar -xzf "${file}" -C "${RUNNER_TEMP}" trivy
           echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
-      # Stub-only controls: no Docker, database or network.
+      - name: Install gitleaks (checksum-verified)
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          file="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSLO "${base}/${file}"
+          curl -fsSLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${file}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "${file}" -C "${RUNNER_TEMP}" gitleaks
+      # Stub-only controls: no Docker, database or network. Step bounds leave time for the evidence export.
       - name: Offline harness controls
+        timeout-minutes: 4
         run: python3 -B -I -m unittest discover -s scripts/tests -p 'test_budget_store.py' -v
       - name: Validate pins and tool identities
         run: python3 -I scripts/test-budget-store.py --check
       - name: Complete database matrix
+        timeout-minutes: 6
         run: python3 -I scripts/test-budget-store.py --run --evidence "${RUNNER_TEMP}/budget-store-evidence"
       - name: Verify the evidence
         run: python3 -I scripts/test-budget-store.py --check-evidence "${RUNNER_TEMP}/budget-store-evidence"
-      # Failed runs keep their raw output in the job log (nonsensitive by construction).
-      - name: Show retained output
-        if: ${{ failure() }}
+      # Every outcome keeps its complete nonsensitive evidence: a curated export (the harness's own evidence directory,
+      # never the private workdir, Docker config, image tar or test binary), printed in full and uploaded even when a
+      # step above failed or timed out. A missing or partial export is recorded as incomplete, never as a pass. The
+      # artifact is a 30-day convenience copy; acceptance evidence is committed under agents/runs/.
+      - name: Export evidence
+        if: ${{ always() }}
+        run: >-
+          python3 -I scripts/export-budget-evidence.py --kind budget-store --label budget-store
+          --evidence "${RUNNER_TEMP}/budget-store-evidence" --export "${RUNNER_TEMP}/budget-store-export"
+      - name: Show the complete retained output
+        if: ${{ always() }}
         run: |
           set +e
-          dir="${RUNNER_TEMP}/budget-store-evidence"
-          cat "${dir}/RESULT.json" 2>/dev/null
-          for f in "${dir}"/commands/*.log; do echo "=== ${f}"; tail -n 60 "${f}"; done 2>/dev/null
+          cd "${RUNNER_TEMP}/budget-store-export" || exit 0
+          find . -type f | LC_ALL=C sort | while read -r f; do echo "=== ${f} ($(wc -c < "${f}") bytes)"; cat "${f}"; echo; done
+      - name: Secret-check the export
+        if: ${{ always() }}
+        run: gitleaks dir --redact --no-banner "${RUNNER_TEMP}/budget-store-export"
+      - name: Upload evidence
+        if: ${{ always() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: budget-store-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/budget-store-export
+          retention-days: 30
+          if-no-files-found: error

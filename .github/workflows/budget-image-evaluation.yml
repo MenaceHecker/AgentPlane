@@ -1,0 +1,99 @@
+name: budget-image-evaluation
+
+# P2-T3 Revision 3, Stage A: ONE approved, bounded, scan-only evaluation of three official PostgreSQL images on both
+# native platforms (six attempts, no retries). It is triggered only by a push to the task branch that changes the
+# request record, so it needs no workflow file on main, and never by a pull request, schedule or manual dispatch.
+# It never creates a container or a database and changes no runtime pin: it pulls an immutable public image, checks
+# its index/child/config identity, runs the unchanged Trivy gate and keeps every byte of evidence.
+on:
+  push:
+    branches: [phase-2/budget-accounting]
+    paths:
+      - agents/runs/P2-T3/image-evaluation-request.json
+
+# Read-only token, no secrets, no provider calls.
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  IMAGE_SCANNER_VERSION: "0.76.2"
+
+jobs:
+  evaluate:
+    name: ${{ matrix.candidate }} ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {candidate: current, platform: linux/amd64, runner: ubuntu-24.04, trivy_asset: Linux-64bit, trivy_sha256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf, gitleaks_asset: linux_x64}
+          - {candidate: current, platform: linux/arm64, runner: ubuntu-24.04-arm, trivy_asset: Linux-ARM64, trivy_sha256: ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3, gitleaks_asset: linux_arm64}
+          - {candidate: bookworm, platform: linux/amd64, runner: ubuntu-24.04, trivy_asset: Linux-64bit, trivy_sha256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf, gitleaks_asset: linux_x64}
+          - {candidate: bookworm, platform: linux/arm64, runner: ubuntu-24.04-arm, trivy_asset: Linux-ARM64, trivy_sha256: ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3, gitleaks_asset: linux_arm64}
+          - {candidate: alpine, platform: linux/amd64, runner: ubuntu-24.04, trivy_asset: Linux-64bit, trivy_sha256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf, gitleaks_asset: linux_x64}
+          - {candidate: alpine, platform: linux/arm64, runner: ubuntu-24.04-arm, trivy_asset: Linux-ARM64, trivy_sha256: ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3, gitleaks_asset: linux_arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the request names a source commit whose ancestry is verified
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # Refuse before anything is pulled: a rerun (attempt > 1), another ref, an altered request or extra changes.
+      - name: Validate the one-time request
+        run: python3 -I scripts/validate-image-evaluation-request.py --candidate "${{ matrix.candidate }}" --platform "${{ matrix.platform }}"
+      - name: Install Trivy and gitleaks (checksum-verified)
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}"
+          tbase="https://github.com/aquasecurity/trivy/releases/download/v${IMAGE_SCANNER_VERSION}"
+          tfile="trivy_${IMAGE_SCANNER_VERSION}_${{ matrix.trivy_asset }}.tar.gz"
+          curl -fsSLO "${tbase}/${tfile}"
+          curl -fsSLO "${tbase}/trivy_${IMAGE_SCANNER_VERSION}_checksums.txt"
+          grep " ${tfile}\$" "trivy_${IMAGE_SCANNER_VERSION}_checksums.txt" | sha256sum -c -
+          echo "${{ matrix.trivy_sha256 }}  ${tfile}" | sha256sum -c -
+          tar -xzf "${tfile}" -C "${RUNNER_TEMP}" trivy
+          gbase="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          gfile="gitleaks_${GITLEAKS_VERSION}_${{ matrix.gitleaks_asset }}.tar.gz"
+          curl -fsSLO "${gbase}/${gfile}"
+          curl -fsSLO "${gbase}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${gfile}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "${gfile}" -C "${RUNNER_TEMP}" gitleaks
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+      # Bounded: the harness enforces an 8-minute absolute deadline (pull <= 120 s, scanner <= 300 s); this step bound
+      # only backs it up and leaves time to export. No retry, emulation, extra candidate or local Docker fallback.
+      - name: Scan one candidate on its native platform
+        id: scan
+        timeout-minutes: 9
+        run: python3 -I scripts/test-budget-store.py --scan-only --candidate "${{ matrix.candidate }}" --evidence "${RUNNER_TEMP}/scan-evidence"
+      - name: Re-derive the scan evidence
+        if: ${{ always() && steps.scan.conclusion != 'skipped' }}
+        run: python3 -I scripts/test-budget-store.py --check-scan-evidence "${RUNNER_TEMP}/scan-evidence"
+      - name: Export evidence
+        if: ${{ always() }}
+        run: >-
+          python3 -I scripts/export-budget-evidence.py --kind scan-only
+          --label "${{ matrix.candidate }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}"
+          --evidence "${RUNNER_TEMP}/scan-evidence" --export "${RUNNER_TEMP}/scan-export"
+      - name: Show the complete retained output
+        if: ${{ always() }}
+        run: |
+          set +e
+          cd "${RUNNER_TEMP}/scan-export" || exit 0
+          find . -type f | LC_ALL=C sort | while read -r f; do echo "=== ${f} ($(wc -c < "${f}") bytes)"; cat "${f}"; echo; done
+      - name: Secret-check the export
+        if: ${{ always() }}
+        run: gitleaks dir --redact --no-banner "${RUNNER_TEMP}/scan-export"
+      - name: Upload evidence
+        if: ${{ always() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-evaluation-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.candidate }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
+          path: ${{ runner.temp }}/scan-export
+          retention-days: 30
+          if-no-files-found: error
