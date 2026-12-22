@@ -663,3 +663,47 @@ func TestBudgetITCollectionProofCountsOtherBudgetSession(t *testing.T) {
 		t.Fatal("an observation failure must prevent the proof")
 	}
 }
+
+// An earlier successful correction C0 keeps its receipt after a later correction C1 overflows; replaying C0 must be
+// unavailable (never a Duplicate success), must not add a charge, record or event, and must keep every counter.
+func TestBudgetITSuccessfulCorrectionReplayAfterOverflowIsUnavailable(t *testing.T) {
+	l := newLedger(t)
+	s := l.open()
+	a := mustReserve(t, s, newRq("c0-a", "agent-c0"))
+	mustMark(t, s, a)
+	settleOK(t, s, a, OutcomeUsage, 50)
+	ctx, cancel := ctxT()
+	defer cancel()
+	c0, err := s.Correct(ctx, "c0-a", "corr-0", 60) // excess 10, representable
+	if err != nil || c0.Excess != 10 || c0.Duplicate {
+		t.Fatalf("C0: %+v err=%v", c0, err)
+	}
+	l.pushToEdge(overflowTenant, "tenant-a", "agent-c0", a.Day)
+	_, err = s.Correct(ctx, "c0-a", "corr-1", 900) // C1 overflows: the reservation becomes unresolved
+	wantKind(t, err, KindUnavailable)
+	if st, _, _, _ := l.resState("c0-a"); st != StateUnresolved {
+		t.Fatalf("state=%s", st)
+	}
+	tUsed, tRes := l.tenantWin("tenant-a", a.Day)
+	aUsed, aRes := l.agentWin("tenant-a", "agent-c0", a.Day)
+	receipts := l.int(`SELECT count(*) FROM budget.correction WHERE reservation_id = 'c0-a'`)
+	debts, obls := l.debtCount("c0-a"), l.unresolvedObligations("c0-a")
+	all := l.int(`SELECT count(*) FROM budget.obligation WHERE reservation_id = 'c0-a'`)
+
+	r, err := s.Correct(ctx, "c0-a", "corr-0", 60) // original input, historical success
+	wantKind(t, err, KindUnavailable)
+	if r.Duplicate || r.Excess != 0 {
+		t.Fatalf("a replay must not be reported as success: %+v", r)
+	}
+	_, err = s.Correct(ctx, "c0-a", "corr-0", 70) // same identity, changed input
+	wantKind(t, err, KindConflict)
+	l.wantCounters(t, "tenant-a", "agent-c0", a.Day, tUsed, tRes, aUsed, aRes)
+	if l.int(`SELECT count(*) FROM budget.correction WHERE reservation_id = 'c0-a'`) != receipts ||
+		l.debtCount("c0-a") != debts || l.unresolvedObligations("c0-a") != obls ||
+		l.int(`SELECT count(*) FROM budget.obligation WHERE reservation_id = 'c0-a'`) != all {
+		t.Fatal("the replay created or removed a receipt, debt or obligation")
+	}
+	if got := l.int(`SELECT excess FROM budget.correction WHERE reservation_id = 'c0-a' AND correction_id = 'corr-0'`); got != 10 {
+		t.Fatalf("the historical receipt must be preserved, excess=%d", got)
+	}
+}

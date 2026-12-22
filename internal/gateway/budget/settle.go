@@ -399,10 +399,25 @@ func (s *Store) Correct(ctx context.Context, id, correctionID string, usage int6
 			return newErr(KindRefused, "only a settled reservation can be corrected")
 		}
 		var prevUsage, prevExcess int64
+		haveReceipt := false
 		switch err := tx.QueryRow(ctx, `SELECT usage, excess FROM budget.correction WHERE reservation_id = $1 AND correction_id = $2`,
 			id, correctionID).Scan(&prevUsage, &prevExcess); {
 		case err == nil:
-			// A successful historical receipt is preserved: it is never rerun, even after the reservation became unresolved.
+			haveReceipt = true
+		case !isNoRows(err):
+			return err
+		}
+		if rr.State == StateUnresolved {
+			// Unresolved accounting is never answered with success, even for a correction that succeeded earlier: the
+			// historical receipt and counters are preserved (nothing is written) and the outcome is unavailable, or a
+			// conflict when the same identity carries a different report.
+			d, err := loadDebt(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			return unresolvedCorrectionOutcome(haveReceipt, prevUsage, d, correctionID, usage)
+		}
+		if haveReceipt {
 			if prevUsage != usage {
 				return newErr(KindConflict, "correction id was used with a different report")
 			}
@@ -412,18 +427,6 @@ func (s *Store) Correct(ctx context.Context, id, correctionID string, usage int6
 			}
 			res = CorrectResult{Excess: prevExcess, Charge: charge, Duplicate: true}
 			return nil
-		case !isNoRows(err):
-			return err
-		}
-		if rr.State == StateUnresolved {
-			d, err := loadDebt(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			if d.Phase == phaseCorrection && d.Operation == correctionOp(correctionID) && d.Input != usage {
-				return newErr(KindConflict, "correction id was used with a different report")
-			}
-			return newErr(KindUnavailable, "reservation is unresolved; no further report resolves it implicitly")
 		}
 		recorded := *rr.Charge
 		excess := correctionExcess(recorded, usage)
@@ -612,6 +615,19 @@ func (s *Store) AckObligation(ctx context.Context, key, content string) error {
 // unresolvedSettleRetry answers a Settle on an unresolved reservation. It never settles, refunds or reopens:
 // an identical retry of the failed operation is the same unavailable outcome (no new record or event) and
 // anything else conflicts or is fenced.
+// unresolvedCorrectionOutcome is the answer to any correction on an unresolved reservation. A changed report under a
+// correction identity that already has a receipt or is the recorded debt operation conflicts; everything else,
+// including a replay of an earlier successful correction, is unavailable.
+func unresolvedCorrectionOutcome(haveReceipt bool, receiptUsage int64, d debtRow, correctionID string, usage int64) error {
+	if haveReceipt && receiptUsage != usage {
+		return newErr(KindConflict, "correction id was used with a different report")
+	}
+	if d.Phase == phaseCorrection && d.Operation == correctionOp(correctionID) && d.Input != usage {
+		return newErr(KindConflict, "correction id was used with a different report")
+	}
+	return newErr(KindUnavailable, "reservation is unresolved; no further report resolves it implicitly")
+}
+
 func unresolvedSettleRetry(ctx context.Context, tx pgx.Tx, rr resRow, c lockedChain, req SettleRequest) error {
 	d, err := loadDebt(ctx, tx, rr.ID)
 	if err != nil {

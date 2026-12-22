@@ -215,3 +215,32 @@ func TestBudgetOwnerOperationsRefuseInvalidInputBeforeTouchingStorage(t *testing
 		t.Errorf("pending: %v", err)
 	}
 }
+
+func TestBudgetUnresolvedCorrectionOutcomeNeverSucceeds(t *testing.T) {
+	debtC1 := debtRow{Phase: phaseCorrection, Operation: correctionOp("c1"), Input: 900}
+	debtTerm := debtRow{Phase: phaseTerminal, Operation: settleOp(OutcomeUsage, 1), Input: 50}
+	cases := []struct {
+		name    string
+		receipt bool
+		prev    int64
+		d       debtRow
+		id      string
+		usage   int64
+		want    Kind
+	}{
+		{"earlier successful correction replayed with its original report", true, 60, debtC1, "c0", 60, KindUnavailable},
+		{"earlier successful correction replayed with a changed report", true, 60, debtC1, "c0", 70, KindConflict},
+		{"identical overflowing report retried", false, 0, debtC1, "c1", 900, KindUnavailable},
+		{"overflowing identity with a changed report", false, 0, debtC1, "c1", 901, KindConflict},
+		{"a new identity never resolves the debt", false, 0, debtC1, "c2", 5, KindUnavailable},
+		{"terminal-phase debt, replayed earlier correction", true, 60, debtTerm, "c0", 60, KindUnavailable},
+		{"terminal-phase debt, new identity", false, 0, debtTerm, "c9", 60, KindUnavailable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := KindOf(unresolvedCorrectionOutcome(c.receipt, c.prev, c.d, c.id, c.usage)); got != c.want {
+				t.Fatalf("kind=%v want %v", got, c.want)
+			}
+		})
+	}
+}
