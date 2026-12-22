@@ -400,6 +400,9 @@ class Runner:
 # ======================================================================================================
 # Evidence parsing (shared by the run and --check-evidence, always re-derived from raw bytes)
 # ======================================================================================================
+COLLECTED_MARKER = "BUDGET-IT-COLLECTED: helpers=all backends=0"
+
+
 def parse_test_output(data):
     text = data.decode("utf-8", "replace")
     top = {"PASS": [], "FAIL": [], "SKIP": []}
@@ -588,6 +591,8 @@ class Lifecycle:
         self.created_ambiguous = False
         self.port = None
         self.test_child = None
+        self.test_started = False
+        self.test_output = ''
         self.obs = {"source": {}, "tools": {}, "pins": {}, "gate": {"status": "not-run"}, "fixture": {}, "integration": {}}
         self.cleanup_info = {"container": "none", "workdir": "none"}
         self.output_failed = False
@@ -783,13 +788,15 @@ class Lifecycle:
                 "--restart", "no", "--tmpfs", "%s:size=%s" % (self.pins["postgres"]["data_path"], f["tmpfs_size"]),
                 "--memory", f["memory"], "--cpus", f["cpus"], "--pids-limit", str(f["pids_limit"]),
                 "--publish", "127.0.0.1::5432", "--env-file", self.wd.file_path("fixture.env"), self.pins["postgres"]["reference"]]
+        # Ambiguous until a usable ID is recorded: an interrupt or crash inside docker create must not look like "no fixture".
+        self.created_ambiguous = True
         res = self.cmd("fixture-create", argv, c.t["create"], d)
         out = res.text().strip()
         if not res.ok or not re.fullmatch(r"[0-9a-f]{64}", out):
-            self.created_ambiguous = True
             self.fail("docker create gave no usable container ID (%s); the container %s may exist and is NOT removed by name; inspect it manually" % (
                 res.describe(), self.container_name))
         self.container = out
+        self.created_ambiguous = False
         self.steps_done.append("fixture-create")
         info = self.inspect_container("fixture-inspect", honor=True)
         self.verify_container(info, creating=True)
@@ -868,8 +875,10 @@ class Lifecycle:
                    BUDGET_IT_PASSWORD_FILE=self.wd.file_path("admin.pw"))
         self.obs["integration"]["environment"] = {k: v for k, v in env.items() if k.startswith("BUDGET_IT_")}
         argv = [self.binary, "-test.v", "-test.count=1", "-test.timeout=" + i["test_timeout"], "-test.coverprofile=" + profile]
+        self.test_started = True
         res = self.cmd("test-run", argv, c.t["test"], env, os.path.join(c.repo, *i["package"][2:].split("/")))
         self.test_child = res.child
+        self.test_output = res.text()
         parsed = parse_test_output(res.output)
         self.obs["integration"]["parsed"] = parsed
         try:
@@ -895,6 +904,18 @@ class Lifecycle:
         self.steps_done.append("test-run")
 
     # ---- cleanup --------------------------------------------------------------------------
+    def helpers_confirmed_collected(self):
+        """The test binary spawns its own database clients (helper processes). Destroying the fixture or the private
+        files is safe only on positive proof that it collected them: the binary exited by itself (never signalled or
+        escalated) and its TestMain printed the collection marker after its leak check passed. Reaping the binary alone
+        proves nothing about helpers it could not reap itself after a forced termination."""
+        if not self.test_started:
+            return True
+        tc = self.test_child
+        if tc is None or tc.state != op.State.REAPED or tc.escalated or tc.signal_number is not None:
+            return False
+        return COLLECTED_MARKER in (self.test_output or "")
+
     def cleanup(self):
         info = self.cleanup_info
         c, d = self.cfg, self.docker_env
@@ -909,7 +930,7 @@ class Lifecycle:
             self.failures.append("cleanup: shutdown raised %s: %s" % (type(exc).__name__, exc))
         children = self.owner.children
         all_reaped = all(ch.state == op.State.REAPED for ch in children)
-        readers_collected = all_reaped and (self.test_child is None or self.test_child.state == op.State.REAPED)
+        readers_collected = all_reaped and self.helpers_confirmed_collected()
         removed = True
         if self.container is not None:
             removed = False
@@ -919,7 +940,9 @@ class Lifecycle:
             else:
                 removed = self.remove_fixture()
         elif self.created_ambiguous:
+            removed = False
             info["container"] = "ambiguous: creation outcome unknown, not removed by name"
+            self.failures.append("cleanup incomplete: docker create did not give a confirmed container ID, so a fixture named %s may exist; the private files were RETAINED for inspection and nothing was removed by name" % self.container_name)
         try:
             self.owner.close()
         except BaseException as exc:

@@ -198,9 +198,14 @@ sys.stderr.write("stub docker: unexpected subcommand %%s\n" %% sub); done(97)
 '''
 
 BINARY = r'''#!%(py)s
-import json, os, signal, stat, sys, time
+import json, os, signal, stat, subprocess, sys, time
 sys.stdout.reconfigure(line_buffering=True)
 cfg = json.loads(%(cfg)r)
+helper = None
+if cfg.get("helper"):
+    # A real child of the binary, like the Go suite's database client helpers; it is bounded so a forced
+    # termination of the binary leaves at most a short-lived orphan, never a stray process.
+    helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(4)"])
 keys = sorted(os.environ)
 print("ENVKEYS " + " ".join(keys))
 need = ("BUDGET_IT_HOST", "BUDGET_IT_PORT", "BUDGET_IT_ADMIN_USER", "BUDGET_IT_PASSWORD_FILE")
@@ -231,6 +236,10 @@ cover = cfg.get("cover", ["mode: atomic", "example.com/fake/internal/gateway/bud
                           "example.com/fake/internal/gateway/budget/store.go:14.2,16.3 2 0"])
 if prof and cover is not None:
     open(prof[0].split("=", 1)[1], "w").write("\n".join(cover) + "\n")
+if helper is not None:
+    helper.terminate(); helper.wait()
+if not cfg.get("no_marker"):
+    sys.stderr.write("BUDGET-IT-COLLECTED: helpers=all backends=0\n")
 sys.exit(cfg.get("rc", 0))
 '''
 
@@ -339,6 +348,9 @@ class Run:
 
     def result(self):
         return jload(os.path.join(self.ev, "RESULT.json"))
+
+    def summary(self):
+        return jload(os.path.join(self.ev, "fixture.json"))["cleanup_summary"]
 
     def log(self, name):
         for c in jload(os.path.join(self.ev, "commands.json"))["commands"]:
@@ -802,7 +814,8 @@ class FailureFlowTests(Base):
                 r = self.go({"binary": {"rc": 1, "lines": lines}})
                 self.assertFailed(r, "integration test binary failed")
                 raw = r.log("test-run").decode()
-                self.assertTrue(raw.endswith("\n".join(lines) + "\n"), raw)
+                # The binary's own collection marker follows its test lines; both are kept byte for byte.
+                self.assertTrue(raw.endswith("\n".join(lines) + "\nBUDGET-IT-COLLECTED: helpers=all backends=0\n"), raw)
                 self.assertEqual(r.containers(), {})
                 self.assertEqual(H.check_evidence(r.ev, r.cfg) != [], True)
 
@@ -899,6 +912,9 @@ class CreateAmbiguityTests(Base):
         self.assertFailed(r, "NOT removed by name")
         self.assertNoDestruction(r)
         self.assertEqual(len(r.containers()), 1, "the possibly created container is left for manual inspection")
+        self.assertNotEqual(self.workdir_left(r), [], "private files stay until the fixture is confirmed gone")
+        self.assertIn("RETAINED for inspection", r.out)
+        self.assertEqual(r.summary()["workdir"], "RETAINED")
 
     def test_create_timeout_is_ambiguous_and_not_removed(self):
         r = self.go({"actions": {"docker create": {"sleep": 30, "ignore_term": True}}}, tweak=lambda cfg: (cfg.t.update(create=0.3), setattr(cfg, "term", 0.2), setattr(cfg, "kill", 0.5)))
@@ -906,11 +922,21 @@ class CreateAmbiguityTests(Base):
         self.assertNoDestruction(r)
         entry = [c for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["name"] == "fixture-create"][0]
         self.assertTrue(entry["timed_out"] and entry["escalated"])
+        self.assertNotEqual(self.workdir_left(r), [])
+        self.assertEqual(r.summary()["workdir"], "RETAINED")
 
     def test_create_failure_with_nonzero_exit_is_ambiguous_too(self):
         r = self.go({"actions": {"docker create": {"rc": 1}}})
         self.assertFailed(r, "NOT removed by name")
         self.assertNoDestruction(r)
+        self.assertNotEqual(self.workdir_left(r), [])
+
+    def test_interrupt_inside_create_is_ambiguous_and_retains_private_files(self):
+        r = self.go({"actions": {"docker create": {"sig": "SIGTERM", "sleep": 30}}})
+        self.assertEqual(r.rc, 143, r.out)
+        self.assertNoDestruction(r)
+        self.assertNotEqual(self.workdir_left(r), [])
+        self.assertEqual(r.summary()["workdir"], "RETAINED")
 
 
 class ForeignAndBroadDeleteTests(Base):
@@ -989,8 +1015,11 @@ class CancellationTests(Base):
         entry = [c for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["name"] == "test-run"][0]
         self.assertTrue(entry["interrupted"])
         self.assertEqual(entry["state"], "REAPED")
-        self.assertEqual(r.containers(), {})
-        self.assertEqual(self.workdir_left(r), [])
+        # Reaping the binary is not proof that its helpers were collected: nothing is destroyed.
+        self.assertEqual(len(r.containers()), 1)
+        self.assertNotEqual(self.workdir_left(r), [])
+        self.assertNotIn("stop", r.subs())
+        self.assertIn("RETAINED", r.out)
 
     def test_deadline_kills_a_child_that_ignores_term_and_fails(self):
         r = self.go({"binary": {"sleep": 30, "ignore_term": True}}, tweak=lambda cfg: (cfg.t.update(test=0.4), setattr(cfg, "term", 0.2), setattr(cfg, "kill", 1.0)))
@@ -999,7 +1028,36 @@ class CancellationTests(Base):
         self.assertTrue(entry["timed_out"])
         self.assertTrue(entry["escalated"])
         self.assertEqual(entry["state"], "REAPED")
-        self.assertEqual(r.containers(), {}, "once the test process is collected the fixture is removed")
+        self.assertEqual(len(r.containers()), 1, "a forcibly terminated binary cannot have collected its helpers: fixture retained")
+        self.assertNotEqual(self.workdir_left(r), [])
+        self.assertNotIn("stop", r.subs())
+        self.assertNotIn("rm", r.subs())
+
+    def test_forced_termination_with_a_live_helper_retains_fixture_and_private_files(self):
+        r = self.go({"binary": {"helper": True, "sleep": 30, "ignore_term": True}},
+                    tweak=lambda cfg: (cfg.t.update(test=0.6), setattr(cfg, "term", 0.2), setattr(cfg, "kill", 1.0)))
+        self.assertFailed(r, "RETAINED")
+        entry = [c for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["name"] == "test-run"][0]
+        self.assertTrue(entry["timed_out"] and entry["escalated"])
+        self.assertEqual(len(r.containers()), 1)
+        self.assertNotEqual(self.workdir_left(r), [])
+        self.assertEqual(r.summary()["workdir"], "RETAINED")
+        self.assertTrue(r.summary()["container"].startswith("RETAINED"))
+        self.assertNotIn("stop", r.subs())
+        self.assertNotIn("rm", r.subs())
+
+    def test_clean_exit_without_the_collection_marker_is_not_proof(self):
+        r = self.go({"binary": {"helper": True, "no_marker": True}})
+        self.assertEqual(len(r.containers()), 1)
+        self.assertNotEqual(self.workdir_left(r), [])
+        self.assertEqual(r.summary()["workdir"], "RETAINED")
+        self.assertNotEqual(r.rc, 0)
+
+    def test_failing_tests_with_collected_helpers_still_clean_up(self):
+        r = self.go({"binary": {"helper": True, "rc": 1, "lines": ["--- FAIL: TestBudgetX (0.1s)", "FAIL"]}})
+        self.assertFailed(r)
+        self.assertEqual(r.containers(), {}, "positive collection proof allows the fixture to be removed")
+        self.assertEqual(self.workdir_left(r), [])
 
     def test_pull_deadline_stops_the_run_before_the_database(self):
         r = self.go({"actions": {"docker pull": {"sleep": 30}}}, tweak=lambda cfg: (cfg.t.update(pull=0.3), setattr(cfg, "term", 0.2)))
