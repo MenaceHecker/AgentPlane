@@ -14,6 +14,61 @@ func insertObligation(ctx context.Context, tx pgx.Tx, resID, kind string, seq in
 	return err
 }
 
+// debtRow is the stored first unresolved record of a reservation.
+type debtRow struct {
+	Phase, Operation string
+	Input            int64
+}
+
+func loadDebt(ctx context.Context, tx pgx.Tx, id string) (debtRow, error) {
+	var d debtRow
+	err := tx.QueryRow(ctx, `SELECT phase, operation_id, input_usage FROM budget.unresolved_charge WHERE reservation_id = $1`, id).
+		Scan(&d.Phase, &d.Operation, &d.Input)
+	if isNoRows(err) {
+		return debtRow{}, newErr(KindUnavailable, "unresolved reservation has no durable debt record")
+	}
+	return d, err
+}
+
+// unresolvedDebt describes one charge that cannot be represented.
+type unresolvedDebt struct {
+	rr                                  resRow
+	phase, op                           string
+	input, previous, authoritative, due int64
+	slot                                string
+	now                                 time.Time
+}
+
+// recordUnresolved is the single place an unrepresentable charge becomes durable state. In the caller's
+// transaction (existing lock order: model, Tenant guard, Agent guard, windows, reservation) it freezes the
+// Tenant AND the affected Agent, quarantines the implicated model, marks the reservation unresolved, stores
+// one immutable debt record and one stable pending 'unresolved' obligation. It never touches counters or the
+// Agent's execution slot, so a released slot that now belongs to another request keeps its owner.
+func recordUnresolved(ctx context.Context, tx pgx.Tx, d unresolvedDebt) error {
+	rr := d.rr
+	if _, err := tx.Exec(ctx, `UPDATE budget.tenant_guard SET frozen = true WHERE tenant_uid = $1`, rr.Tenant); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE budget.agent_guard SET frozen = true WHERE tenant_uid = $1 AND agent_uid = $2`, rr.Tenant, rr.Agent); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE budget.model_policy SET quarantined = true WHERE model_id = $1`, rr.Model); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE budget.reservation SET state = 'unresolved' WHERE id = $1`, rr.ID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO budget.unresolved_charge (reservation_id, tenant_uid, agent_uid, model_id, day, phase, operation_id, input_usage,
+		        previous_charge, authoritative_charge, unapplied_amount, slot_disposition, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (reservation_id) DO NOTHING`,
+		rr.ID, rr.Tenant, rr.Agent, rr.Model, rr.Day, d.phase, d.op, d.input, d.previous, d.authoritative, d.due, d.slot, d.now); err != nil {
+		return err
+	}
+	return insertObligation(ctx, tx, rr.ID, "unresolved", 0,
+		unresolvedContent(rr.ID, rr.Tenant, rr.Agent, rr.Model, rr.Day, d.phase, d.op, d.previous, d.authoritative, d.due, d.slot))
+}
+
 // activeOwner loads the chain and reservation for an owner operation (renew/mark) and fences stale or
 // expired owners. The model row is taken shared (these paths never mutate it).
 func (s *Store) activeOwner(ctx context.Context, tx pgx.Tx, op, id string, epoch int64) (resRow, time.Time, error) {
@@ -100,15 +155,17 @@ type terminal struct {
 	epoch       int64
 	releaseSlot bool
 	basis       string
-	usage       int64 // authoritative usage, for the quarantine check (OutcomeUsage only)
-	h           int64 // the locked model policy's hard bound; unknown work is charged H, never a smaller R
+	usage       int64  // authoritative usage, for the quarantine check (OutcomeUsage only)
+	op          string // stable operation identity, stored if the charge turns out to be unrepresentable
+	h           int64  // the locked model policy's hard bound; unknown work is charged H, never a smaller R
 	checkUsage  bool
 	now         time.Time
 }
 
-// applyTerminal performs the single terminal transition. If the charge cannot be represented, it freezes
-// the affected scope, retains the reservation and slot as unresolved, persists a violation obligation
-// and returns a commitThenErr (unavailable).
+// applyTerminal performs the single terminal transition. If the charge cannot be represented in either
+// scope (even only the Agent's), it freezes the Tenant and the Agent, quarantines the model, retains the
+// reservation and its held slot as unresolved with a durable debt record and obligation, and returns a
+// commitThenErr (unavailable). Counters are left exactly as they were.
 func applyTerminal(ctx context.Context, tx pgx.Tx, t terminal) (SettleResult, error) {
 	rr := t.rr
 	if t.tw.Reserved < rr.Reserved || t.aw.Reserved < rr.Reserved {
@@ -117,26 +174,15 @@ func applyTerminal(ctx context.Context, tx pgx.Tx, t terminal) (SettleResult, er
 	nuT, nrT, okT := scopeAfter(t.tw.Used, t.tw.Reserved, rr.Reserved, t.charge)
 	nuA, nrA, okA := scopeAfter(t.aw.Used, t.aw.Reserved, rr.Reserved, t.charge)
 	if !okT || !okA {
-		scope := "agent"
-		if !okT {
-			scope = "tenant"
-			if _, err := tx.Exec(ctx, `UPDATE budget.tenant_guard SET frozen = true WHERE tenant_uid = $1`, rr.Tenant); err != nil {
-				return SettleResult{}, err
-			}
+		slot, ok := slotDisposition(false, t.chain.agent.Slot, rr.ID)
+		if !ok {
+			return SettleResult{}, newErr(KindUnavailable, "execution slot state is inconsistent")
 		}
-		if !okA {
-			if _, err := tx.Exec(ctx, `UPDATE budget.agent_guard SET frozen = true WHERE tenant_uid = $1 AND agent_uid = $2`, rr.Tenant, rr.Agent); err != nil {
-				return SettleResult{}, err
-			}
-		}
-		if _, err := tx.Exec(ctx, `UPDATE budget.reservation SET state = 'unresolved' WHERE id = $1`, rr.ID); err != nil {
+		if err := recordUnresolved(ctx, tx, unresolvedDebt{rr: rr, phase: phaseTerminal, op: t.op, input: t.usage, previous: 0,
+			authoritative: t.charge, due: t.charge, slot: slot, now: t.now}); err != nil {
 			return SettleResult{}, err
 		}
-		if err := insertObligation(ctx, tx, rr.ID, "violation", 0,
-			violationContent(rr.ID, rr.Model, "unrepresentable_charge", scope, t.charge, t.h)); err != nil {
-			return SettleResult{}, err
-		}
-		return SettleResult{}, &commitThenErr{unavailable("charge is not representable; scope frozen and reservation unresolved", nil)}
+		return SettleResult{}, &commitThenErr{unavailable("charge is not representable; tenant frozen and reservation unresolved", nil)}
 	}
 	if err := setTenantWindow(ctx, tx, rr.Tenant, rr.Day, window{Used: nuT, Reserved: nrT}); err != nil {
 		return SettleResult{}, err
@@ -227,7 +273,7 @@ func (s *Store) Settle(ctx context.Context, req SettleRequest) (SettleResult, er
 		}
 		switch rr.State {
 		case StateUnresolved:
-			return newErr(KindUnavailable, "reservation is unresolved")
+			return unresolvedSettleRetry(ctx, tx, rr, c, req)
 		case StateSettled:
 			if rr.SettleEpoch == nil || *rr.SettleEpoch != req.Epoch {
 				return newErr(KindFenced, "stale reservation epoch")
@@ -255,7 +301,8 @@ func (s *Store) Settle(ctx context.Context, req SettleRequest) (SettleResult, er
 			basis = "no_work"
 		}
 		res, err = applyTerminal(ctx, tx, terminal{rr: rr, chain: c, tw: tw, aw: aw, charge: charge, outcome: string(req.Outcome),
-			epoch: rr.Epoch, releaseSlot: release, basis: basis, h: c.model.H, usage: req.Usage, checkUsage: req.Outcome == OutcomeUsage, now: now})
+			epoch: rr.Epoch, releaseSlot: release, basis: basis, h: c.model.H, usage: req.Usage, checkUsage: req.Outcome == OutcomeUsage,
+			op: settleOp(req.Outcome, rr.Epoch), now: now})
 		return err
 	})
 	if err != nil {
@@ -289,12 +336,17 @@ func (s *Store) ReleaseSlot(ctx context.Context, id string, proof ReleaseProof) 
 		if err != nil {
 			return err
 		}
-		if rr.State != StateSettled {
-			return newErr(KindRefused, "reservation must be settled before its slot is released")
-		}
-		if rr.SlotReleased {
+		// A recorded release is read first: it is a historical fact even while the accounting is unresolved, and
+		// reporting it never touches the guard (which may now belong to another request).
+		if rr.SlotReleased && (rr.State == StateSettled || rr.State == StateUnresolved) {
 			res.AlreadyReleased = true
 			return nil
+		}
+		if rr.State == StateUnresolved {
+			return newErr(KindUnavailable, "reservation is unresolved; its held slot waits for operator resolution")
+		}
+		if rr.State != StateSettled {
+			return newErr(KindRefused, "reservation must be settled before its slot is released")
 		}
 		if proof == ProofHorizon {
 			now, err := s.now(ctx, tx)
@@ -339,24 +391,39 @@ func (s *Store) Correct(ctx context.Context, id, correctionID string, usage int6
 	var res CorrectResult
 	err := s.inTx(ctx, "correct", func(ctx context.Context, tx pgx.Tx) error {
 		res = CorrectResult{}
-		rr, c, tw, aw, _, err := s.loadTerminalContext(ctx, tx, "correct", id)
+		rr, c, tw, aw, now, err := s.loadTerminalContext(ctx, tx, "correct", id)
 		if err != nil {
 			return err
 		}
-		if rr.State != StateSettled {
+		if rr.State != StateSettled && rr.State != StateUnresolved {
 			return newErr(KindRefused, "only a settled reservation can be corrected")
 		}
 		var prevUsage, prevExcess int64
 		switch err := tx.QueryRow(ctx, `SELECT usage, excess FROM budget.correction WHERE reservation_id = $1 AND correction_id = $2`,
 			id, correctionID).Scan(&prevUsage, &prevExcess); {
 		case err == nil:
+			// A successful historical receipt is preserved: it is never rerun, even after the reservation became unresolved.
 			if prevUsage != usage {
 				return newErr(KindConflict, "correction id was used with a different report")
 			}
-			res = CorrectResult{Excess: prevExcess, Charge: *rr.Charge, Duplicate: true}
+			var charge int64
+			if rr.Charge != nil {
+				charge = *rr.Charge
+			}
+			res = CorrectResult{Excess: prevExcess, Charge: charge, Duplicate: true}
 			return nil
 		case !isNoRows(err):
 			return err
+		}
+		if rr.State == StateUnresolved {
+			d, err := loadDebt(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if d.Phase == phaseCorrection && d.Operation == correctionOp(correctionID) && d.Input != usage {
+				return newErr(KindConflict, "correction id was used with a different report")
+			}
+			return newErr(KindUnavailable, "reservation is unresolved; no further report resolves it implicitly")
 		}
 		recorded := *rr.Charge
 		excess := correctionExcess(recorded, usage)
@@ -372,23 +439,15 @@ func (s *Store) Correct(ctx context.Context, id, correctionID string, usage int6
 		nuA, okA := checkedAdd(aw.Used, excess)
 		seq := rr.CorrectionSeq + 1
 		if !okT || !okA {
-			scope := "agent"
-			if !okT {
-				scope = "tenant"
-				if _, err := tx.Exec(ctx, `UPDATE budget.tenant_guard SET frozen = true WHERE tenant_uid = $1`, rr.Tenant); err != nil {
-					return err
-				}
+			slot, ok := slotDisposition(rr.SlotReleased, c.agent.Slot, rr.ID)
+			if !ok {
+				return newErr(KindUnavailable, "execution slot state is inconsistent")
 			}
-			if !okA {
-				if _, err := tx.Exec(ctx, `UPDATE budget.agent_guard SET frozen = true WHERE tenant_uid = $1 AND agent_uid = $2`, rr.Tenant, rr.Agent); err != nil {
-					return err
-				}
-			}
-			if err := insertObligation(ctx, tx, id, "violation", seq,
-				violationContent(id, rr.Model, "unrepresentable_correction", scope, usage, c.model.H)); err != nil {
+			if err := recordUnresolved(ctx, tx, unresolvedDebt{rr: rr, phase: phaseCorrection, op: correctionOp(correctionID), input: usage,
+				previous: recorded, authoritative: usage, due: excess, slot: slot, now: now}); err != nil {
 				return err
 			}
-			return &commitThenErr{unavailable("correction is not representable; scope frozen", nil)}
+			return &commitThenErr{unavailable("correction is not representable; tenant frozen and reservation unresolved", nil)}
 		}
 		if err := setTenantWindow(ctx, tx, rr.Tenant, rr.Day, window{Used: nuT, Reserved: tw.Reserved}); err != nil {
 			return err
@@ -470,7 +529,7 @@ func (s *Store) Recover(ctx context.Context, limit int) (RecoverReport, error) {
 			if rr.State != StateReserved || now.Before(rr.LeaseExpires) {
 				return nil // renewed or settled since the scan
 			}
-			t := terminal{rr: rr, chain: c, tw: tw, aw: aw, epoch: rr.Epoch + 1, h: c.model.H, now: now}
+			t := terminal{rr: rr, chain: c, tw: tw, aw: aw, epoch: rr.Epoch + 1, h: c.model.H, now: now, op: recoverOp(rr.Epoch + 1)}
 			if rr.Marked {
 				t.charge, t.outcome, t.releaseSlot = c.model.H, "recovered_unknown", false
 				retained = true
@@ -548,4 +607,29 @@ func (s *Store) AckObligation(ctx context.Context, key, content string) error {
 		_, err = tx.Exec(ctx, `UPDATE budget.obligation SET state = 'acknowledged', acknowledged_content = $2 WHERE key = $1`, key, content)
 		return err
 	})
+}
+
+// unresolvedSettleRetry answers a Settle on an unresolved reservation. It never settles, refunds or reopens:
+// an identical retry of the failed operation is the same unavailable outcome (no new record or event) and
+// anything else conflicts or is fenced.
+func unresolvedSettleRetry(ctx context.Context, tx pgx.Tx, rr resRow, c lockedChain, req SettleRequest) error {
+	d, err := loadDebt(ctx, tx, rr.ID)
+	if err != nil {
+		return err
+	}
+	if d.Phase == phaseTerminal {
+		if d.Operation != settleOp(req.Outcome, req.Epoch) || d.Input != req.Usage {
+			return newErr(KindConflict, "reservation is unresolved by a different operation")
+		}
+		return newErr(KindUnavailable, "reservation is unresolved")
+	}
+	// A late correction made an earlier successful settlement unresolved: its recorded receipt is not rerun.
+	if rr.SettleEpoch == nil || *rr.SettleEpoch != req.Epoch {
+		return newErr(KindFenced, "stale reservation epoch")
+	}
+	want, err := chargeFor(req.Outcome, c.model.H, req.Usage, rr.Marked)
+	if err != nil || rr.Outcome == nil || *rr.Outcome != string(req.Outcome) || rr.SettleCharge == nil || *rr.SettleCharge != want {
+		return newErr(KindConflict, "reservation was settled with a different outcome")
+	}
+	return newErr(KindUnavailable, "reservation is unresolved")
 }

@@ -373,6 +373,23 @@ func TestBudgetMigrationAndGrantsGiveTheRuntimeRoleOnlyWhatItNeeds(t *testing.T)
 			t.Errorf("table %s is not created by the embedded migration", table)
 		}
 	}
+	for _, table := range insertOnlyTables {
+		if !strings.Contains(ledgerSQL, "CREATE TABLE budget."+table+" ") {
+			t.Errorf("immutable table %s is not created by the embedded migration", table)
+		}
+		want := "GRANT SELECT, INSERT ON BUDGET." + strings.ToUpper(table) + " TO"
+		if !strings.Contains(all, want) {
+			t.Errorf("immutable table %s must be granted SELECT, INSERT only: %s", table, all)
+		}
+		for _, g := range grants {
+			if strings.Contains(strings.ToUpper(g), "BUDGET."+strings.ToUpper(table)) && strings.Contains(strings.ToUpper(g), "UPDATE") {
+				t.Errorf("immutable table %s must not be updatable by the runtime role: %s", table, g)
+			}
+		}
+	}
+	if !strings.Contains(ledgerSQL, "'unresolved'))") && !strings.Contains(ledgerSQL, "'violation', 'unresolved'") {
+		t.Error("the obligation kinds must include 'unresolved'")
+	}
 	for _, bad := range []string{"", "Budget", "a b", "x;DROP", `a"b`, strings.Repeat("a", 64), "1abc"} {
 		if _, err := runtimeGrants(bad); KindOf(err) != KindInvalid {
 			t.Errorf("role %q must be refused", bad)
@@ -496,5 +513,56 @@ func TestBudgetConnectionIgnoresAmbientPostgresDiscovery(t *testing.T) {
 	}
 	if matches, _ := filepath.Glob(filepath.Join(os.TempDir(), "agentplane-budget-svc-*")); len(matches) != 0 {
 		t.Errorf("private service files were not removed: %v", matches)
+	}
+}
+
+func TestBudgetSlotDispositionObservesButNeverAssigns(t *testing.T) {
+	a, b := "res-a", "res-b"
+	cases := []struct {
+		name     string
+		released bool
+		guard    *string
+		want     string
+		ok       bool
+	}{
+		{"still held by the reservation", false, &a, slotHeld, true},
+		{"unreleased but the guard is empty", false, nil, slotHeld, false},
+		{"unreleased but the guard names another request", false, &b, slotHeld, false},
+		{"released and the guard is empty", true, nil, slotReleasedEmpty, true},
+		{"released and another request owns the guard", true, &b, slotReleasedOccupied, true},
+		{"released yet the guard still names it", true, &a, "", false},
+	}
+	for _, c := range cases {
+		got, ok := slotDisposition(c.released, c.guard, "res-a")
+		if got != c.want && c.ok || ok != c.ok {
+			t.Errorf("%s: got (%q, %v) want (%q, %v)", c.name, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestBudgetUnresolvedIdentityAndContentAreStableAndNonsensitive(t *testing.T) {
+	day := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	if obligationKey("r1", "unresolved", 0) != "r1/unresolved/0" {
+		t.Fatal("the unresolved obligation key must be <reservation>/unresolved/0")
+	}
+	if settleOp(OutcomeUsage, 2) != "settle:usage:2" || recoverOp(3) != "recover:3" || correctionOp("c-1") != "correction:c-1" {
+		t.Fatal("operation identities changed")
+	}
+	if settleOp(OutcomeUsage, 1) == settleOp(OutcomeUnknown, 1) || settleOp(OutcomeUsage, 1) == recoverOp(1) {
+		t.Fatal("distinct operations must have distinct identities")
+	}
+	got := unresolvedContent("r1", "t1", "a1", "m1", day, phaseCorrection, correctionOp("c-1"), 100, 250, 150, slotReleasedOccupied)
+	want := "v1|unresolved|reservation=r1|tenant=t1|agent=a1|model=m1|day=2026-12-21|phase=correction|op=correction:c-1|previous=100|authoritative=250|unapplied=150|slot=released_occupied"
+	if got != want {
+		t.Fatalf("unresolved content\n got %q\nwant %q", got, want)
+	}
+	for _, bad := range []string{"password", "token", "secret", "prompt", "bearer"} {
+		if strings.Contains(strings.ToLower(got), bad) {
+			t.Errorf("unresolved content mentions %q", bad)
+		}
+	}
+	// The debt components are int64 as given: no wrapped aggregate is ever constructed from them.
+	if !strings.Contains(unresolvedContent("r", "t", "a", "m", day, phaseTerminal, "settle:usage:1", 0, math.MaxInt64, math.MaxInt64, slotHeld), "unapplied=9223372036854775807") {
+		t.Fatal("a maximal int64 component must be recorded exactly")
 	}
 }

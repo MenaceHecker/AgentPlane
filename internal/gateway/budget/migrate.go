@@ -23,6 +23,9 @@ var ledgerTables = []string{
 	"reservation", "correction", "obligation",
 }
 
+// insertOnlyTables are immutable once written: the runtime role gets SELECT and INSERT, never UPDATE.
+var insertOnlyTables = []string{"unresolved_charge"}
+
 var roleNamePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,62}$`)
 
 // runtimeGrants returns the complete grant list for the runtime role. The role name is validated and
@@ -35,6 +38,9 @@ func runtimeGrants(role string) ([]string, error) {
 	stmts := []string{"GRANT USAGE ON SCHEMA budget TO " + q, "GRANT SELECT ON budget.schema_version TO " + q}
 	for _, t := range ledgerTables {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT, UPDATE ON budget.%s TO %s", t, q))
+	}
+	for _, t := range insertOnlyTables {
+		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON budget.%s TO %s", t, q))
 	}
 	return stmts, nil
 }

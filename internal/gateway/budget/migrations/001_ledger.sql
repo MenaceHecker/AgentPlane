@@ -91,12 +91,32 @@ CREATE TABLE budget.correction (
 CREATE TABLE budget.obligation (
     key                  text PRIMARY KEY,
     reservation_id       text NOT NULL REFERENCES budget.reservation (id),
-    kind                 text NOT NULL CHECK (kind IN ('completion', 'correction', 'violation')),
+    kind                 text NOT NULL CHECK (kind IN ('completion', 'correction', 'violation', 'unresolved')),
     seq                  bigint NOT NULL CHECK (seq >= 0),
     content              text NOT NULL,
     state                text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'acknowledged')),
     acknowledged_content text,
     UNIQUE (reservation_id, kind, seq)
+);
+
+-- The first and only durable record of an unrepresentable charge. It is written with the Tenant and Agent
+-- freeze, the model quarantine, the unresolved reservation state and one pending 'unresolved' obligation in a
+-- single transaction. The runtime role has SELECT and INSERT only: a record is never updated or deleted.
+-- Every numeric component stays an int64; an unrepresentable aggregate is never stored as a wrapped sum.
+CREATE TABLE budget.unresolved_charge (
+    reservation_id       text PRIMARY KEY REFERENCES budget.reservation (id),
+    tenant_uid           text NOT NULL,
+    agent_uid            text NOT NULL,
+    model_id             text NOT NULL,
+    day                  date NOT NULL,
+    phase                text NOT NULL CHECK (phase IN ('terminal', 'correction')),
+    operation_id         text NOT NULL CHECK (operation_id ~ '^[A-Za-z0-9._:-]{1,256}$'),
+    input_usage          bigint NOT NULL CHECK (input_usage >= 0),
+    previous_charge      bigint NOT NULL CHECK (previous_charge >= 0),
+    authoritative_charge bigint NOT NULL CHECK (authoritative_charge >= 0),
+    unapplied_amount     bigint NOT NULL CHECK (unapplied_amount >= 0),
+    slot_disposition     text NOT NULL CHECK (slot_disposition IN ('held', 'released_empty', 'released_occupied')),
+    created_at           timestamptz NOT NULL
 );
 
 INSERT INTO budget.schema_version (version) VALUES (1);

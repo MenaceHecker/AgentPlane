@@ -374,6 +374,44 @@ func violationContent(res, model, reason, scope string, usage, h int64) string {
 	return fmt.Sprintf("v1|violation|reservation=%s|model=%s|reason=%s|scope=%s|usage=%d|h=%d", res, model, reason, scope, usage, h)
 }
 
+// Debt phases and the observed execution-slot dispositions recorded with an unresolved charge.
+const (
+	phaseTerminal   = "terminal"
+	phaseCorrection = "correction"
+
+	slotHeld             = "held"
+	slotReleasedEmpty    = "released_empty"
+	slotReleasedOccupied = "released_occupied"
+)
+
+// slotDisposition classifies the execution slot of a reservation whose charge cannot be applied. It only
+// observes: the slot is never reassigned, released or re-reserved. ok is false for a state that cannot be
+// reached through the ledger's own transitions (the caller then fails closed without writing anything).
+func slotDisposition(released bool, guardSlot *string, id string) (string, bool) {
+	switch {
+	case !released:
+		return slotHeld, guardSlot != nil && *guardSlot == id
+	case guardSlot == nil:
+		return slotReleasedEmpty, true
+	case *guardSlot == id:
+		return "", false
+	}
+	return slotReleasedOccupied, true
+}
+
+// settleOp and correctionOp are the stable operation identities stored with an unresolved charge, so an
+// identical retry is recognised and a different input for the same reservation conflicts.
+func settleOp(o Outcome, epoch int64) string  { return fmt.Sprintf("settle:%s:%d", o, epoch) }
+func recoverOp(epoch int64) string            { return fmt.Sprintf("recover:%d", epoch) }
+func correctionOp(correctionID string) string { return "correction:" + correctionID }
+
+// unresolvedContent is the fixed, nonsensitive obligation text for an unresolved charge: identifiers and
+// numbers only.
+func unresolvedContent(res, tenant, agent, model string, day time.Time, phase, op string, previous, authoritative, unapplied int64, slot string) string {
+	return fmt.Sprintf("v1|unresolved|reservation=%s|tenant=%s|agent=%s|model=%s|day=%s|phase=%s|op=%s|previous=%d|authoritative=%d|unapplied=%d|slot=%s",
+		res, tenant, agent, model, day.UTC().Format("2006-01-02"), phase, op, previous, authoritative, unapplied, slot)
+}
+
 func validateOpID(id string) error {
 	if !validID(id) {
 		return newErr(KindInvalid, "invalid identifier")

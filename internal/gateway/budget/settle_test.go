@@ -105,27 +105,67 @@ func TestBudgetApplyTerminalQuarantinesAndPersistsViolationForUsageAboveH(t *tes
 }
 
 func TestBudgetApplyTerminalFreezesAndRetainsWhenTheChargeCannotBeRepresented(t *testing.T) {
+	// Tenant-only, Agent-only and both-counter overflow must all freeze the Tenant AND the Agent, quarantine the
+	// model, keep the held slot, leave every counter alone and persist exactly one debt record and obligation.
+	for _, c := range []struct {
+		name         string
+		tenantUsed   int64
+		agentUsed    int64
+		wantUnapplie int64
+	}{
+		{"tenant only", math.MaxInt64 - 5, 10, 10},
+		{"agent only", 40, math.MaxInt64 - 5, 10},
+		{"both", math.MaxInt64 - 5, math.MaxInt64 - 5, 10},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tx := &recTx{}
+			tf := termFixture(10, true)
+			held := "r1"
+			tf.chain.agent.Slot = &held
+			tf.tw.Used, tf.aw.Used = c.tenantUsed, c.agentUsed
+			tf.op = settleOp(OutcomeUsage, 1)
+			_, err := applyTerminal(context.Background(), tx, tf)
+			cte, ok := err.(*commitThenErr)
+			if !ok || KindOf(cte.err) != KindUnavailable {
+				t.Fatalf("want commit-then-unavailable, got %T %v", err, err)
+			}
+			for _, want := range []string{
+				"UPDATE budget.tenant_guard SET frozen = true", "UPDATE budget.agent_guard SET frozen = true",
+				"UPDATE budget.model_policy SET quarantined = true", "UPDATE budget.reservation SET state = 'unresolved'",
+				"INSERT INTO budget.unresolved_charge", "INSERT INTO budget.obligation",
+			} {
+				if _, ok := tx.find(want); !ok {
+					t.Fatalf("missing %q: %v", want, tx.stmts)
+				}
+			}
+			i, _ := tx.find("INSERT INTO budget.unresolved_charge")
+			if tx.args[i][5] != phaseTerminal || tx.args[i][6] != "settle:usage:1" || tx.args[i][10] != int64(10) || tx.args[i][11] != slotHeld {
+				t.Fatalf("debt record args: %v", tx.args[i])
+			}
+			i, _ = tx.find("INSERT INTO budget.obligation")
+			if tx.args[i][0] != "r1/unresolved/0" || tx.args[i][2] != "unresolved" || tx.args[i][3] != int64(0) {
+				t.Fatalf("the stable unresolved obligation identity is wrong: %v", tx.args[i])
+			}
+			for _, forbidden := range []string{"UPDATE budget.tenant_window", "UPDATE budget.agent_window", "UPDATE budget.agent_guard SET slot_reservation_id", "DELETE"} {
+				if _, ok := tx.find(forbidden); ok {
+					t.Fatalf("an unrepresentable charge must not %s (no wrap, no clamp, no release)", forbidden)
+				}
+			}
+		})
+	}
+}
+
+func TestBudgetApplyTerminalFailsClosedWhenTheHeldSlotIsNotTheReservations(t *testing.T) {
 	tx := &recTx{}
 	tf := termFixture(10, true)
+	other := "someone-else"
+	tf.chain.agent.Slot = &other
 	tf.tw.Used = math.MaxInt64 - 5
-	_, err := applyTerminal(context.Background(), tx, tf)
-	cte, ok := err.(*commitThenErr)
-	if !ok || KindOf(cte.err) != KindUnavailable {
-		t.Fatalf("want commit-then-unavailable, got %T %v", err, err)
+	if _, err := applyTerminal(context.Background(), tx, tf); KindOf(err) != KindUnavailable {
+		t.Fatalf("want a plain unavailable error, got %v", err)
 	}
-	if _, ok := tx.find("UPDATE budget.tenant_guard SET frozen = true"); !ok {
-		t.Fatal("the overflowing Tenant scope must be frozen")
-	}
-	if _, ok := tx.find("UPDATE budget.reservation SET state = 'unresolved'"); !ok {
-		t.Fatal("the reservation must stay unresolved")
-	}
-	if _, ok := tx.find("INSERT INTO budget.obligation"); !ok {
-		t.Fatal("a violation obligation must be persisted before reporting unavailable")
-	}
-	for _, forbidden := range []string{"UPDATE budget.tenant_window", "UPDATE budget.agent_window", "UPDATE budget.agent_guard SET slot_reservation_id = NULL"} {
-		if _, ok := tx.find(forbidden); ok {
-			t.Fatalf("an unrepresentable charge must not %s (no wrap, no clamp, no release)", forbidden)
-		}
+	if len(tx.stmts) != 0 {
+		t.Fatalf("an impossible slot state must write nothing: %v", tx.stmts)
 	}
 }
 

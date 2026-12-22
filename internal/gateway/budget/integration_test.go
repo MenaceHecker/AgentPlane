@@ -684,11 +684,14 @@ func TestBudgetITUnrepresentableChargeFreezesTheTenantAndRetainsTheSlot(t *testi
 		t.Fatal("the slot must stay retained")
 	}
 	if l.int(`SELECT count(*) FROM budget.tenant_guard WHERE tenant_uid='tenant-a' AND frozen`) != 1 ||
-		l.int(`SELECT count(*) FROM budget.obligation WHERE reservation_id='ovf-1' AND kind='violation'`) != 1 {
-		t.Fatal("freeze and violation obligation must persist before reporting unavailable")
+		l.int(`SELECT count(*) FROM budget.obligation WHERE reservation_id='ovf-1' AND kind='unresolved'`) != 1 {
+		t.Fatal("freeze and unresolved obligation must persist before reporting unavailable")
 	}
-	// Another Agent in the frozen Tenant cannot bypass the freeze.
-	be := wantKind(t, reserveErr(s, newRq("ovf-2", "agent-other")), KindFrozen)
+	// Another Agent in the frozen Tenant cannot bypass the freeze (the implicated model is quarantined too).
+	wantKind(t, reserveErr(s, newRq("ovf-2", "agent-other")), KindQuarantined)
+	otherModel := newRq("ovf-3", "agent-other")
+	otherModel.model = "model-m2"
+	be := wantKind(t, reserveErr(s, otherModel), KindFrozen)
 	if be.Scope != ScopeTenant {
 		t.Fatalf("scope=%v", be.Scope)
 	}
@@ -697,20 +700,9 @@ func TestBudgetITUnrepresentableChargeFreezesTheTenantAndRetainsTheSlot(t *testi
 	wantKind(t, err, KindUnavailable)
 }
 
-func TestBudgetITAgentScopeOverflowFreezesOnlyThatAgent(t *testing.T) {
-	l := newLedger(t)
-	s := l.open()
-	res := mustReserve(t, s, newRq("aovf-1", "agent-a1"))
-	mustMark(t, s, res)
-	l.exec(`UPDATE budget.agent_window SET used = $2 WHERE tenant_uid='tenant-a' AND agent_uid='agent-a1' AND day=$1`,
-		res.Day, int64(math.MaxInt64-10))
-	ctx, cancel := ctxT()
-	defer cancel()
-	_, err := s.Settle(ctx, SettleRequest{ID: "aovf-1", Epoch: 1, Outcome: OutcomeUsage, Usage: 50})
-	wantKind(t, err, KindUnavailable)
-	wantKind(t, reserveErr(s, newRq("aovf-2", "agent-a1")), KindFrozen)
-	mustReserve(t, s, newRq("aovf-3", "agent-a2")) // a different Agent of the same Tenant is unaffected
-}
+// TestBudgetITAgentScopeOverflowFreezesOnlyThatAgent was replaced by TestBudgetITAgentOnlyOverflowFreezesTenant in
+// integration_unresolved_test.go: it asserted that another Agent of the same Tenant is admitted after an Agent-only
+// overflow, which contradicts the approved Tenant-wide freeze (review r1 finding 2, Revision 3 decision 2).
 
 func TestBudgetITInconsistentReservedStateFailsClosedWithoutUnderflow(t *testing.T) {
 	l := newLedger(t)
