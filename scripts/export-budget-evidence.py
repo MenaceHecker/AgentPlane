@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Curate the nonsensitive evidence of a budget-store run for upload, keeping every original byte.
 
-  python3 -I scripts/export-budget-evidence.py --kind budget-store|scan-only --evidence DIR --export NEWDIR --gitleaks ABSPATH [--label TEXT]
+  python3 -I scripts/export-budget-evidence.py --kind budget-store|scan-only|image-rebuild --evidence DIR --export NEWDIR --gitleaks ABSPATH [--label TEXT]
 
 The evidence directory is the harness's own output (never the private working directory, Docker configuration, image
 archives, test binaries or caches). Only regular files named *.log, *.json or *.txt are copied, byte for byte; links,
@@ -44,6 +44,9 @@ CREDENTIAL_PATTERNS = (
 EXPECTED = {
     "budget-store": ("RESULT.json", "commands.json", "source.json", "tools.json", "pins-observed.json", "image-gate.json", "fixture.json",
                      "integration/results.json", "scan/trivy-report.json", "scan/trivy-version.json", "scan/scan.log", "INDEX.json"),
+    "image-rebuild": ("RESULT.json", "commands.json", "source.json", "tools.json", "inputs-observed.json", "compiler-observed.json",
+                      "image-gate-compiler.json", "scan-compiler/trivy-report.json", "scan-compiler/trivy-version.json", "scan-compiler/scan.log",
+                      "INDEX.json"),
     "scan-only": ("RESULT.json", "commands.json", "source.json", "tools.json", "candidate-observed.json", "image-gate.json",
                   "scan/trivy-report.json", "scan/trivy-version.json", "scan/scan.log", "INDEX.json"),
 }

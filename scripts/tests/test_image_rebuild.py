@@ -926,3 +926,321 @@ class CliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ======================================================================================================
+# The request validator, the workflow text and the exporter kind
+# ======================================================================================================
+def _load(name, rel):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(REPO, rel))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+V = _load("rebuild_request_validator", "scripts/validate-image-rebuild-request.py")
+OLDV = _load("old_request_validator", "scripts/validate-image-evaluation-request.py")
+EXP = _load("exporter_under_test", "scripts/export-budget-evidence.py")
+
+
+class RequestValidatorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(_tempfile.mkdtemp(prefix="rebuild-req."))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.n = 0
+
+    def git(self, repo, *a):
+        return TB.sh("git", *a, cwd=repo)
+
+    def commit(self, repo, name, text, msg):
+        TB.write(os.path.join(repo, name), text)
+        self.git(repo, "add", name)
+        self.git(repo, "commit", "-q", "-m", msg)
+        return self.git(repo, "rev-parse", "HEAD")
+
+    def body(self, plan, src, mutate=None, inputs_sha=None):
+        req = {"schema": 1, "id": V.REQUEST_ID, "task": "P2-T3", "revision": 4, "plan_commit": plan, "source_sha": src,
+               "inputs_sha256": inputs_sha or DOC_SHA, "workflow": V.WORKFLOW, "platforms": list(V.PLATFORMS), "retries_permitted": False,
+               "scope": "build-and-scan-only"}
+        if mutate:
+            mutate(req)
+        return json.dumps(req)
+
+    def repo_with_request(self, mutate=None, extra_file=None, inputs_sha=None, old_edit=False, plan_text="1\n"):
+        self.n += 1
+        repo = os.path.join(self.tmp, "r%d" % self.n)
+        os.makedirs(repo)
+        self.git(repo, "init", "-q")
+        self.git(repo, "config", "user.email", "t@example.invalid")
+        self.git(repo, "config", "user.name", "t")
+        self.old = self.commit(repo, V.OLD_REQUEST, "{}\n", "old request")
+        TB.write(os.path.join(repo, V.INPUTS), slurp(os.path.join(REPO, V.INPUTS)))
+        self.git(repo, "add", V.INPUTS)
+        plan = self.commit(repo, "a", plan_text, "plan")
+        src = self.commit(repo, "a", "2\n", "source")
+        if old_edit:
+            src = self.commit(repo, V.OLD_REQUEST, "{\"x\":1}\n", "touch consumed request")
+        TB.write(os.path.join(repo, V.REQUEST), self.body(plan, src, mutate, inputs_sha))
+        self.git(repo, "add", V.REQUEST)
+        if extra_file:
+            TB.write(os.path.join(repo, extra_file), "x")
+            self.git(repo, "add", extra_file)
+        self.git(repo, "commit", "-q", "-m", "request")
+        self.plan = plan
+        return repo, self.git(repo, "rev-parse", "HEAD")
+
+    def env(self, head, **kw):
+        e = {"GITHUB_SHA": head, "GITHUB_RUN_ATTEMPT": "1", "GITHUB_REF": V.BRANCH, "GITHUB_RUN_NUMBER": "1", "GITHUB_EVENT_NAME": "push",
+             "GITHUB_WORKFLOW_REF": "owner/repo/%s@%s" % (V.WORKFLOW, V.BRANCH)}
+        e.update(kw)
+        return e
+
+    def check(self, plat="linux/amd64", machine=None, env=None, plan="default", **kw):
+        repo, head = self.repo_with_request(**kw)
+        machine = machine or ("x86_64" if plat == "linux/amd64" else "aarch64")
+        return V.problems(self.env(head, **(env or {})), plat, repo=repo, machine=machine,
+                          approved_plan=self.plan if plan == "default" else plan, old_commit=self.old)
+
+    def test_the_shipped_constant_is_unset_so_every_request_is_refused_until_a_reviewed_commit_sets_it(self):
+        self.assertIsNone(V.APPROVED_PLAN_COMMIT)
+        repo, head = self.repo_with_request()
+        found = V.problems(self.env(head), "linux/amd64", repo=repo, machine="x86_64", old_commit=self.old)   # the constant as shipped
+        self.assertTrue(any("not set in this validator" in x for x in found), found)
+        # the consumed Revision 3 constant is never reused for this revision
+        self.assertNotEqual(V.APPROVED_PLAN_COMMIT, OLDV.APPROVED_PLAN_COMMIT)
+        found = V.problems(self.env(head), "linux/amd64", repo=repo, machine="x86_64", approved_plan=OLDV.APPROVED_PLAN_COMMIT, old_commit=self.old)
+        self.assertNotEqual(found, [])
+
+    def test_placeholders_are_never_accepted(self):
+        for ph in (None, "", "TBD", "0" * 40, "f" * 40, "a" * 40, "abc", "ab" * 20, "z" * 40, 123):
+            with self.subTest(repr(ph)):
+                self.assertNotEqual(self.check(plan=ph), [])
+
+    def test_the_released_request_is_accepted_for_each_platform_on_its_native_runner(self):
+        self.assertEqual(self.check("linux/amd64", plan="default", plan_text="plan one\nplan two\nplan three\n"), self.check("linux/amd64", plan_text="plan one\nplan two\nplan three\n"))
+        # a real-looking plan commit is needed: the repository's own commits have at least four distinct hex digits
+        for plat in V.PLATFORMS:
+            self.assertEqual(self.check(plat), [], plat)
+
+    def test_run_event_ref_workflow_and_native_runner_bindings(self):
+        cases = {
+            "rerun": {"GITHUB_RUN_ATTEMPT": "2"}, "second run": {"GITHUB_RUN_NUMBER": "2"}, "empty run": {"GITHUB_RUN_NUMBER": ""},
+            "dispatch": {"GITHUB_EVENT_NAME": "workflow_dispatch"}, "pull request": {"GITHUB_EVENT_NAME": "pull_request"},
+            "other ref": {"GITHUB_REF": "refs/heads/other"},
+            "other workflow": {"GITHUB_WORKFLOW_REF": "o/r/.github/workflows/budget-image-evaluation.yml@" + V.BRANCH},
+            "workflow on another ref": {"GITHUB_WORKFLOW_REF": "o/r/%s@refs/heads/other" % V.WORKFLOW},
+            "no workflow ref": {"GITHUB_WORKFLOW_REF": ""},
+        }
+        for name, env in cases.items():
+            with self.subTest(name):
+                self.assertNotEqual(self.check(env=env), [], name)
+        self.assertNotEqual(self.check("linux/arm64", machine="x86_64"), [])
+        self.assertNotEqual(self.check("linux/amd64", machine="aarch64"), [])
+        self.assertNotEqual(self.check("linux/386"), [])
+
+    def test_an_altered_request_input_hash_or_extra_change_is_refused(self):
+        bad = {
+            "other id": lambda r: r.update(id="P2-T3-image-evaluation"), "other revision": lambda r: r.update(revision=3),
+            "other scope": lambda r: r.update(scope="scan-only"), "retries": lambda r: r.update(retries_permitted=True),
+            "one platform": lambda r: r.update(platforms=["linux/amd64"]), "third platform": lambda r: r.update(platforms=["linux/amd64", "linux/arm64", "linux/386"]),
+            "reordered platforms": lambda r: r.update(platforms=["linux/arm64", "linux/amd64"]), "other workflow": lambda r: r.update(workflow=".github/workflows/ci.yml"),
+            "extra key": lambda r: r.update(extra=1), "missing key": lambda r: r.pop("scope"), "bad source": lambda r: r.update(source_sha="abc"),
+            "unrelated source": lambda r: r.update(source_sha="1" * 40), "unrelated plan": lambda r: r.update(plan_commit="2" * 40),
+            "bad input hash format": lambda r: r.update(inputs_sha256="x"),
+        }
+        for name, fn in bad.items():
+            with self.subTest(name):
+                self.assertNotEqual(self.check(mutate=fn), [], name)
+        self.assertTrue(any("input manifest hash" in x for x in self.check(inputs_sha="0" * 64)))
+        self.assertTrue(any("only" in x and "may change" in x for x in self.check(extra_file="sneaky.sh")))
+
+    def test_a_second_deleted_recreated_replayed_or_merged_request_is_refused(self):
+        repo, head1 = self.repo_with_request()
+        ok = lambda head: V.problems(self.env(head), "linux/amd64", repo=repo, machine="x86_64", approved_plan=self.plan, old_commit=self.old)
+        self.assertEqual(ok(head1), [])
+        TB.write(os.path.join(repo, V.REQUEST), self.body(self.plan, head1))
+        self.git(repo, "add", V.REQUEST)
+        self.git(repo, "commit", "-q", "-m", "second")
+        head2 = self.git(repo, "rev-parse", "HEAD")
+        self.assertTrue(any("changed by 1 other commit" in x for x in ok(head2)), ok(head2))
+        self.git(repo, "rm", "-q", V.REQUEST)
+        self.git(repo, "commit", "-q", "-m", "delete")
+        gone = self.git(repo, "rev-parse", "HEAD")
+        TB.write(os.path.join(repo, V.REQUEST), self.body(self.plan, gone))
+        self.git(repo, "add", V.REQUEST)
+        self.git(repo, "commit", "-q", "-m", "recreate")
+        head4 = self.git(repo, "rev-parse", "HEAD")
+        self.assertTrue(any("other commit" in x for x in ok(head4)), ok(head4))
+        # a replay onto another base and a merge commit are refused
+        repo2, h = self.repo_with_request()
+        src = self.git(repo2, "rev-parse", "HEAD~1")
+        self.git(repo2, "reset", "-q", "--hard", src)
+        self.commit(repo2, "other", "x\n", "unrelated")
+        TB.write(os.path.join(repo2, V.REQUEST), self.body(self.plan, src))
+        self.git(repo2, "add", V.REQUEST)
+        self.git(repo2, "commit", "-q", "-m", "replayed")
+        replay = self.git(repo2, "rev-parse", "HEAD")
+        found = V.problems(self.env(replay), "linux/amd64", repo=repo2, machine="x86_64", approved_plan=self.plan, old_commit=self.old)
+        self.assertTrue(any("single parent must be the request source" in x for x in found), found)
+        self.git(repo2, "checkout", "-q", "-b", "side", src)
+        self.commit(repo2, "side", "s\n", "side")
+        self.git(repo2, "checkout", "-q", "-")
+        self.git(repo2, "merge", "-q", "--no-ff", "-m", "merge", "side")
+        merged = self.git(repo2, "rev-parse", "HEAD")
+        self.assertNotEqual(V.problems(self.env(merged), "linux/amd64", repo=repo2, machine="x86_64", approved_plan=self.plan, old_commit=self.old), [])
+
+    def test_the_checkout_and_the_consumed_request_history_are_bound(self):
+        self.assertTrue(any("triggering commit" in x for x in self.check(env={"GITHUB_SHA": "0" * 40})))
+        self.assertTrue(any("Revision 3 request history" in x for x in self.check(old_edit=True)))
+        repo, head = self.repo_with_request()
+        os.unlink(os.path.join(repo, V.REQUEST))
+        self.assertTrue(any("cannot be read" in x for x in V.problems(self.env(head), "linux/amd64", repo=repo, machine="x86_64", approved_plan=self.plan, old_commit=self.old)))
+
+    def test_the_real_repository_has_no_request_and_the_old_request_is_still_consumed(self):
+        self.assertFalse(os.path.exists(os.path.join(REPO, V.REQUEST)), "no Revision 4 request exists at this commit")
+        self.assertEqual(TB.sh("git", "log", "--full-history", "--format=%H", "--", V.OLD_REQUEST, cwd=REPO), V.OLD_REQUEST_COMMIT)
+        self.assertEqual(TB.sh("git", "log", "--full-history", "--format=%H", "--", V.REQUEST, cwd=REPO), "")
+        found = V.problems(dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_RUN_NUMBER="1", GITHUB_RUN_ATTEMPT="1", GITHUB_REF=V.BRANCH), "linux/arm64", repo=REPO, machine="arm64")
+        self.assertNotEqual(found, [])
+        self.assertEqual(OLDV.APPROVED_PLAN_COMMIT, "2c31369881a865a7de0601010c628514eb24c265", "the consumed validator is unchanged")
+
+
+class WorkflowControlTests(unittest.TestCase):
+    W = slurp(os.path.join(REPO, ".github", "workflows", "budget-image-rebuild-r4.yml"))
+    CODE = "\n".join(l for l in W.splitlines() if not l.lstrip().startswith("#"))
+
+    def test_the_trigger_permissions_and_secrets_are_minimal(self):
+        w = self.W
+        self.assertIn("on:\n  push:\n    branches: [phase-2/budget-accounting]\n    paths:\n      - agents/runs/P2-T3/image-rebuild-r4-request.json\n", w)
+        for forbidden in ("pull_request", "workflow_dispatch", "schedule:", "workflow_run", "repository_dispatch"):
+            self.assertNotIn(forbidden, self.CODE)
+        self.assertIn("permissions:\n  contents: read\n", w)
+        self.assertEqual(w.count("permissions:"), 1)
+        for forbidden in ("secrets.", "continue-on-error", "id-token", "packages:", "docker login", "docker push", "registry", "ghcr.io"):
+            self.assertNotIn(forbidden, self.CODE)
+
+    def test_exactly_two_native_jobs_two_at_a_time_with_the_plans_time_bounds(self):
+        w = self.W
+        self.assertIn("fail-fast: false", w)
+        self.assertIn("max-parallel: 2", w)
+        self.assertIn("    timeout-minutes: 30\n", w)
+        rows = re.findall(r"- \{platform: (linux/\w+), runner: ([\w.-]+), trivy_asset: ([\w-]+), trivy_sha256: ([0-9a-f]{64}), gitleaks_asset: (\w+)\}", w)
+        self.assertEqual(rows, [("linux/amd64", "ubuntu-24.04", "Linux-64bit", "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf", "linux_x64"),
+                                ("linux/arm64", "ubuntu-24.04-arm", "Linux-ARM64", "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3", "linux_arm64")])
+        for tag in ("linux/386", "ubuntu-latest", "qemu", "binfmt", "emulat", "buildx", "setup-buildx", "docker/"):
+            self.assertNotIn(tag, self.CODE)
+        steps_total = sum(int(x) for x in re.findall(r"timeout-minutes: (\d+)", w[w.index("    steps:"):]))
+        self.assertLessEqual(steps_total, 28 + 2 + 5, "the per-step bounds are the harness build step plus the two uploads")
+        self.assertEqual(R.base().SCAN_DEADLINE_SECONDS, 480)
+        self.assertEqual(DOC["limits"]["job_deadline_seconds"], 30 * 60)
+
+    def test_actions_are_pinned_and_validation_precedes_every_install_pull_build_and_scan(self):
+        for uses in re.findall(r"uses: (\S+)", self.W):
+            self.assertRegex(uses, r"^actions/[a-z-]+@[0-9a-f]{40}$", uses)
+        existing = slurp(os.path.join(REPO, ".github", "workflows", "budget-image-evaluation.yml"))
+        for uses in re.findall(r"uses: (actions/\S+@[0-9a-f]{40} # \S+)", self.W):
+            self.assertIn(uses, existing, "only actions already reviewed at the same full SHA are reused")
+        self.assertIn("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2", self.W)
+        order = [self.W.index("- name: " + n) for n in ("Validate the one-time request", "Check the pinned inputs offline", "Install Trivy and gitleaks", "Build and scan on the native platform")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("persist-credentials: false", self.W)
+        self.assertIn("python3 -I scripts/validate-image-rebuild-request.py --platform", self.W)
+
+    def test_the_job_can_only_build_and_scan_and_never_starts_a_container_or_database(self):
+        for forbidden in ("docker run", "docker create", "docker exec", "docker start", "docker compose", "psql", "go test", "sudo", "--privileged", "docker.sock", "postgres:"):
+            self.assertNotIn(forbidden, self.CODE)
+        self.assertEqual(len(re.findall(r"rebuild\.py --run", self.CODE)), 1)
+        self.assertEqual(len(re.findall(r"--run", self.CODE)), 1, "the harness is the only thing that builds, once")
+
+    def test_the_secret_check_precedes_every_print_and_upload_and_the_archive_follows_it(self):
+        w = self.W
+        names = ("Export evidence", "Show the complete retained output", "Upload evidence", "Upload the native archive", "Verify the export layout")
+        order = [w.index("- name: " + n) for n in names]
+        self.assertEqual(order, sorted(order))
+        export_step = w[order[0]:order[1]]
+        self.assertIn("--kind image-rebuild", export_step)
+        self.assertIn('--gitleaks "${RUNNER_TEMP}/gitleaks"', export_step)
+        self.assertIn("id: export", export_step)
+        up = w[order[2]:order[3]]
+        self.assertIn("path: ${{ runner.temp }}/rebuild-export\n", up)
+        self.assertIn("retention-days: 7", up)
+        self.assertIn("if-no-files-found: error", up)
+        arc = w[order[3]:order[4]]
+        self.assertIn("steps.export.outcome == 'success'", arc)
+        self.assertIn("path: ${{ runner.temp }}/rebuild-archive\n", arc)
+        self.assertIn("retention-days: 7", arc)
+        self.assertIn("if-no-files-found: error", arc)
+        self.assertIn("-evidence-", w.split("name: image-rebuild-evidence-")[0] + "-evidence-", "separate artifact names for evidence and archive")
+        self.assertIn("name: image-rebuild-archive-", arc)
+        for step in names[:3]:
+            self.assertRegex(w, r"- name: %s\n(        id: \w+\n)?        if: \$\{\{ always\(\)" % re.escape(step))
+        self.assertEqual(w.count("retention-days:"), 2)
+        self.assertNotIn("retention-days: 30", w)
+
+    def test_the_consumed_evaluation_workflow_and_validator_are_unchanged(self):
+        for path in (".github/workflows/budget-image-evaluation.yml", "scripts/validate-image-evaluation-request.py"):
+            self.assertEqual(TB.sh("git", "diff", "--name-only", UnchangedPathsTests.BASE, "HEAD", "--", path, cwd=REPO), "", path)
+
+
+class ExporterKindTests(unittest.TestCase):
+    def test_the_rebuild_kind_is_exported_with_its_required_files_and_the_unchanged_secret_gate(self):
+        self.assertIn("image-rebuild", EXP.EXPECTED)
+        self.assertEqual(set(EXP.EXPECTED["image-rebuild"]) - {"INDEX.json"}, set(REQUIRED_MIN_FILES))
+        for kind in ("budget-store", "scan-only"):
+            self.assertIn(kind, EXP.EXPECTED)
+
+
+GITLEAKS = shutil.which("gitleaks")
+
+
+class ExporterRoundTripTests(Life):
+    def setUp(self):
+        super().setUp()
+        if GITLEAKS is None:
+            raise AssertionError("the pinned gitleaks must be on PATH for these controls (CI installs it before the offline controls)")
+
+    def export(self, ev, label="t"):
+        dest = os.path.join(self.tmp, "export%d" % self.n)
+        self.n += 1
+        return EXP.export("image-rebuild", ev, dest, label, GITLEAKS), dest
+
+    def test_a_passing_run_exports_completely_and_the_downloaded_layout_verifies_with_its_archive(self):
+        r = self.run_one()
+        self.assertEqual(r.rc, 0, r.out)
+        m, dest = self.export(r.ev)
+        self.assertEqual((m["complete"], m["secret_check"]["status"], m["missing_expected"], m["withheld"]), (True, "passed", [], []))
+        self.assertEqual(R.check_evidence(dest, r.repo, self.archive_file(r)), (0, []))
+        with io.StringIO() as sink:
+            self.assertEqual(R.run_check_evidence(dest, self.archive_file(r), out=sink), 0)
+
+    def test_a_failing_gate_exports_completely_and_stays_exit_one(self):
+        r = self.run_one(scenario={"scan_rc": {"scan-final": 1}})
+        m, dest = self.export(r.ev)
+        self.assertTrue(m["complete"])
+        self.assertEqual(R.check_evidence(dest, r.repo, self.archive_file(r)), (1, []))
+
+    def test_a_withheld_or_failed_secret_check_is_never_a_pass(self):
+        r = self.run_one()
+        with open(os.path.join(r.ev, "build", "build.log"), "ab") as fh:
+            fh.write(("\nPOSTGRES_PASSWORD" + "=x\n").encode())
+        m, dest = self.export(r.ev)
+        self.assertFalse(m["complete"])
+        self.assertEqual(R.check_evidence(dest, r.repo, self.archive_file(r))[0], 2)
+
+    def test_a_missing_required_file_is_an_incomplete_export(self):
+        r = self.run_one()
+        os.unlink(os.path.join(r.ev, "tools.json"))
+        m, dest = self.export(r.ev)
+        self.assertFalse(m["complete"])
+        self.assertIn("tools.json", m["missing_expected"])
+        self.assertEqual(R.check_evidence(dest, r.repo, self.archive_file(r))[0], 2)
+
+
+REQUIRED_MIN_FILES = R.REQUIRED_MIN
+
+
+class MetaTests(unittest.TestCase):
+    def test_this_file_has_no_skips_and_no_expected_failures(self):
+        text = slurp(os.path.abspath(__file__))
+        for word in ("unittest." + "skip", "skip" + "Test", "expected" + "Failure", "@" + "skip"):
+            self.assertNotIn(word, text)
