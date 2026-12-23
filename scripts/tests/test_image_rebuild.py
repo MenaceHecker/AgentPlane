@@ -1345,30 +1345,51 @@ class WorkflowControlTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"rebuild\.py --run", self.CODE)), 1)
         self.assertEqual(len(re.findall(r"--run", self.CODE)), 1, "the harness is the only thing that builds, once")
 
-    def test_the_secret_check_precedes_every_print_and_upload_and_the_archive_follows_it(self):
+    def test_verification_and_the_secret_check_precede_every_upload_and_the_archive_needs_explicit_eligibility(self):
         w = self.W
-        names = ("Export evidence", "Show the complete retained output", "Upload evidence", "Upload the native archive", "Verify the export layout")
+        names = ("Re-derive the evidence and the archive", "Export evidence", "Show the complete retained output", "Verify the export layout",
+                 "Decide archive publication", "Upload evidence", "Upload the native archive", "Require the archive of a passing run")
         order = [w.index("- name: " + n) for n in names]
-        self.assertEqual(order, sorted(order))
-        export_step = w[order[0]:order[1]]
-        self.assertIn("--kind image-rebuild", export_step)
-        self.assertIn('--gitleaks "${RUNNER_TEMP}/gitleaks"', export_step)
-        self.assertIn("id: export", export_step)
-        up = w[order[2]:order[3]]
+        self.assertEqual(order, sorted(order), "required verification and the eligibility decision come BEFORE any upload")
+        steps = {n: w[o:(order[k + 1] if k + 1 < len(order) else len(w))] for k, (n, o) in enumerate(zip(names, order))}
+        self.assertIn("--kind image-rebuild", steps["Export evidence"])
+        self.assertIn('--gitleaks "${RUNNER_TEMP}/gitleaks"', steps["Export evidence"])
+        self.assertIn("id: export", steps["Export evidence"])
+        self.assertIn("id: rederive", steps["Re-derive the evidence and the archive"])
+        self.assertIn("--archive-eligible", steps["Decide archive publication"])
+        self.assertIn("--github-output", steps["Decide archive publication"])
+        self.assertIn("id: eligible", steps["Decide archive publication"])
+        up = steps["Upload evidence"]
         self.assertIn("path: ${{ runner.temp }}/rebuild-export\n", up)
         self.assertIn("retention-days: 7", up)
         self.assertIn("if-no-files-found: error", up)
-        arc = w[order[3]:order[4]]
-        self.assertIn("steps.export.outcome == 'success'", arc)
-        self.assertIn("path: ${{ runner.temp }}/rebuild-archive\n", arc)
+        arc = steps["Upload the native archive"]
+        self.assertIn("steps.eligible.outputs.eligible == 'true'", arc, "publication depends on explicit eligibility, not on log export alone")
+        self.assertIn("path: ${{ steps.eligible.outputs.path }}\n", arc, "only the exact cleared file is uploaded, never a directory")
+        self.assertNotIn("rebuild-archive\n", arc.split("path:")[1].split("\n")[0])
         self.assertIn("retention-days: 7", arc)
         self.assertIn("if-no-files-found: error", arc)
-        self.assertIn("-evidence-", w.split("name: image-rebuild-evidence-")[0] + "-evidence-", "separate artifact names for evidence and archive")
         self.assertIn("name: image-rebuild-archive-", arc)
-        for step in names[:3]:
+        self.assertIn("name: image-rebuild-evidence-", up)
+        for step in ("Re-derive the evidence and the archive", "Export evidence", "Show the complete retained output", "Verify the export layout",
+                     "Decide archive publication", "Upload evidence"):
             self.assertRegex(w, r"- name: %s\n(        id: \w+\n)?        if: \$\{\{ always\(\)" % re.escape(step))
         self.assertEqual(w.count("retention-days:"), 2)
         self.assertNotIn("retention-days: 30", w)
+
+    def test_no_condition_uses_hashfiles_on_the_runner_temp_directory(self):
+        # hashFiles only searches GITHUB_WORKSPACE, so a runner.temp pattern never matches and a gated upload silently skips.
+        self.assertNotIn("hashFiles", self.CODE)
+        self.assertNotIn("rebuild-archive/*.tar", self.CODE)
+
+    def test_a_passing_rederivation_with_an_uncleared_archive_is_a_workflow_failure_not_a_silent_skip(self):
+        w = self.W
+        step = w[w.index("- name: Require the archive of a passing run"):]
+        self.assertIn("steps.rederive.outcome == 'success'", step)
+        self.assertIn("steps.eligible.outputs.eligible != 'true'", step)
+        self.assertIn("steps.export.outcome != 'success'", step)
+        self.assertIn("exit 1", step)
+        self.assertNotIn("continue-on-error", w)
 
     def test_the_rebuild_suite_runs_in_ordinary_ci_after_gitleaks_and_before_the_image_gate(self):
         ci = slurp(os.path.join(REPO, ".github", "workflows", "ci.yml"))
@@ -1390,6 +1411,74 @@ class WorkflowControlTests(unittest.TestCase):
     def test_the_consumed_evaluation_workflow_and_validator_are_unchanged(self):
         for path in (".github/workflows/budget-image-evaluation.yml", "scripts/validate-image-evaluation-request.py"):
             self.assertEqual(TB.sh("git", "diff", "--name-only", UnchangedPathsTests.BASE, "HEAD", "--", path, cwd=REPO), "", path)
+
+
+class ArchiveEligibilityTests(Life):
+    """The publication decision is independent of whether the logs could be exported, and is behavioral, not textual."""
+
+    def decide(self, r, ad=None):
+        return R.archive_eligibility(r.ev, ad or r.ad, r.repo)
+
+    def test_only_a_complete_passing_run_with_the_one_exact_file_is_eligible(self):
+        r = self.run_one()
+        self.assertEqual(r.rc, 0, r.out)
+        ok, path, problems = self.decide(r)
+        self.assertEqual((ok, problems), (True, []))
+        self.assertEqual(path, os.path.abspath(self.archive_file(r)))
+        out = os.path.join(self.tmp, "gh-output")
+        with open(os.devnull, "w") as sink:
+            R.run_archive_eligible(r.ev, r.ad, out, sink)  # the real repo is not the temp repo: it must stay ineligible there
+        self.assertIn("eligible=false", slurp(out))
+
+    def test_failed_new_layer_analysis_never_publishes_even_though_the_log_export_succeeds(self):
+        r = self.run_one(binary=fake_gosu("arm64", extra=b"tampered"), log_sha="0" * 64)
+        self.assertNotEqual(r.rc, 0, r.out)
+        self.assertTrue(os.path.exists(self.archive_file(r)), "the failed analysis leaves the archive in place")
+        ok, path, problems = self.decide(r)
+        self.assertEqual((ok, path), (False, None), problems)
+        # the safe failed-gate logs are still exportable (exit 1 = withheld/failed gate, never represented as a pass)
+        dest = os.path.join(self.tmp, "failed-export")
+        gl = shutil.which("gitleaks")
+        m = EXP.export("image-rebuild", r.ev, dest, "failed", gl)
+        self.assertNotEqual(m.get("complete") and m.get("result"), "PASS")
+
+    def test_an_extra_unreferenced_payload_or_second_file_makes_the_archive_ineligible(self):
+        r = self.run_one()
+        extra = os.path.join(self.tmp, "ar-extra")
+        shutil.copytree(r.ad, extra)
+        TB.write(os.path.join(extra, "second.tar"), "x")
+        self.assertFalse(self.decide(r, extra)[0])
+        r2 = self.run_one(extra_members=[("stray/payload.bin", b"synthetic bytes")])
+        self.assertFalse(self.decide(r2)[0])
+
+    def test_a_partial_save_a_link_or_a_missing_archive_is_ineligible(self):
+        r = self.run_one()
+        arc = self.archive_file(r)
+        raw = slurp(arc, "rb")
+        with open(arc, "wb") as fh:
+            fh.write(raw[: len(raw) // 2])
+        self.assertFalse(self.decide(r)[0])
+        os.unlink(arc)
+        self.assertFalse(self.decide(r)[0])
+        os.symlink("/etc/hosts", arc)
+        self.assertFalse(self.decide(r)[0])
+        self.assertFalse(self.decide(r, os.path.join(self.tmp, "nonexistent"))[0])
+
+    def test_a_forged_but_reindexed_record_is_ineligible(self):
+        r = self.run_one()
+        dst = os.path.join(self.tmp, "forged-ev")
+        shutil.copytree(r.ev, dst)
+        doc = jload(os.path.join(dst, "commands.json"))
+        next(c for c in doc["commands"] if c["name"] == "build-final")["argv"].insert(2, "--privileged")
+        os.unlink(os.path.join(dst, "commands.json"))
+        B.write_json(dst, "commands.json", doc)
+        idx = {k: v for k, v in jload(os.path.join(dst, "INDEX.json")).items()}
+        os.unlink(os.path.join(dst, "INDEX.json"))
+        names = sorted(f for f in os.listdir(dst))
+        B.write_json(dst, "INDEX.json", B.build_index(dst, names) if hasattr(B, "build_index") else idx)
+        ok, _, problems = R.archive_eligibility(dst, r.ad, r.repo)
+        self.assertFalse(ok)
+        self.assertTrue(any("privileged" in x or "approved command" in x for x in problems), problems)
 
 
 class ExporterKindTests(unittest.TestCase):

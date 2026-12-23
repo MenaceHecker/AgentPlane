@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tarfile
@@ -1184,6 +1185,52 @@ def check_evidence(root, repo=REPO, archive=None):
     return fd, []
 
 
+def archive_eligibility(evidence, archive_dir, repo=REPO):
+    """Decide whether the private archive may be published as a retained artifact. Eligibility is independent of whether the
+    logs could be exported: it needs the complete re-derivation to PASS (both gates, full identity and inventory analysis of
+    this exact file) and an archive directory holding exactly that one regular, unlinked file. A gate-failing or unproven
+    archive is never eligible. Returns (eligible, path, problems)."""
+    probs = []
+    try:
+        res = json.loads(read(os.path.join(evidence, "RESULT.json")).decode("utf-8"))
+        plat = res.get("platform")
+        if plat not in PLATFORMS:
+            return False, None, ["RESULT.json has no approved platform"]
+        name = "%s-%s.tar" % (res.get("id"), plat.replace("/", "-"))
+        st = os.lstat(archive_dir)
+        if not stat.S_ISDIR(st.st_mode):
+            return False, None, ["the archive directory is not a real directory"]
+        listing = sorted(os.listdir(archive_dir))
+        if listing != [name]:
+            return False, None, ["the archive directory must hold exactly %s, found %s" % (name, listing)]
+        path = os.path.join(archive_dir, name)
+        ast = os.lstat(path)
+        if not stat.S_ISREG(ast.st_mode) or ast.st_nlink != 1:
+            return False, None, ["the archive is not a regular, unlinked file"]
+        if ast.st_size > MAX_ARCHIVE:
+            return False, None, ["the archive exceeds the 1 GiB limit"]
+        code, problems = check_evidence(evidence, repo, path)
+    except (OSError, ValueError) as exc:
+        return False, None, ["eligibility cannot be established: %s" % exc]
+    if code != 0:
+        probs.append("the re-derivation is %s, not a complete passing result: the archive stays private" % {1: "a gate failure", 2: "incomplete or invalid"}.get(code, code))
+        probs.extend(problems)
+        return False, None, probs
+    return True, os.path.abspath(path), []
+
+
+def run_archive_eligible(evidence, archive_dir, github_output=None, out=None):
+    out = out or sys.stdout
+    eligible, path, problems = archive_eligibility(evidence, archive_dir)
+    for pr in problems:
+        print("rebuild: archive NOT eligible: " + pr, file=out)
+    print("rebuild: archive eligible=%s%s" % ("true" if eligible else "false", " path=" + path if path else ""), file=out)
+    if github_output:
+        with open(github_output, "a") as fh:
+            fh.write("eligible=%s\npath=%s\n" % ("true" if eligible else "false", path or ""))
+    return 0
+
+
 def run_check(out=None):
     out = out or sys.stdout
     doc, digest = load_inputs()
@@ -1214,11 +1261,19 @@ def main(argv=None):
     g.add_argument("--check", action="store_true")
     g.add_argument("--run", action="store_true")
     g.add_argument("--check-evidence", metavar="DIR")
+    g.add_argument("--archive-eligible", metavar="EVIDENCE_DIR")
+    ap.add_argument("--github-output", metavar="FILE")
     ap.add_argument("--platform", choices=PLATFORMS)
     ap.add_argument("--evidence", metavar="DIR")
     ap.add_argument("--archive-dir", metavar="DIR")
     ap.add_argument("--archive", metavar="FILE")
     a = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if a.archive_eligible:
+        if not a.archive_dir or a.platform or a.evidence or a.archive:
+            ap.error("--archive-eligible needs --archive-dir (and optionally --github-output) only")
+        return run_archive_eligible(a.archive_eligible, a.archive_dir, a.github_output)
+    if a.github_output:
+        ap.error("--github-output is only for --archive-eligible")
     if a.run != bool(a.platform and a.evidence and a.archive_dir) or (not a.run and (a.platform or a.evidence or a.archive_dir)):
         ap.error("--run needs --platform, --evidence and --archive-dir, which are not allowed otherwise")
     if a.archive and not a.check_evidence:

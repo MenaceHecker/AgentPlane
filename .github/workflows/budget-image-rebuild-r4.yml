@@ -73,6 +73,7 @@ jobs:
           python3 -I scripts/budget-image-rebuild/rebuild.py --run --platform "${{ matrix.platform }}"
           --evidence "${RUNNER_TEMP}/rebuild-evidence" --archive-dir "${RUNNER_TEMP}/rebuild-archive"
       - name: Re-derive the evidence and the archive
+        id: rederive
         if: ${{ always() && steps.rebuild.conclusion != 'skipped' }}
         run: >-
           python3 -I scripts/budget-image-rebuild/rebuild.py --check-evidence "${RUNNER_TEMP}/rebuild-evidence"
@@ -93,6 +94,21 @@ jobs:
           set +e
           cd "${RUNNER_TEMP}/rebuild-export" || exit 0
           find . -type f | LC_ALL=C sort | while read -r f; do echo "=== ${f} ($(wc -c < "${f}") bytes)"; cat "${f}"; echo; done
+      # The downloaded layout is verified strictly BEFORE any upload: export-manifest.json inventory plus INDEX.json, no extra file.
+      - name: Verify the export layout
+        if: ${{ always() }}
+        run: >-
+          python3 -I scripts/budget-image-rebuild/rebuild.py --check-evidence "${RUNNER_TEMP}/rebuild-export"
+          --archive "${RUNNER_TEMP}/rebuild-archive/P2-T3-image-rebuild-r4-${{ matrix.platform == 'linux/amd64' && 'linux-amd64' || 'linux-arm64' }}.tar"
+      # Archive eligibility is decided here, independently of the log export: only a complete passing re-derivation of this
+      # exact file (identity, inventory, both gates) is eligible. The step output carries the exact validated path; nothing
+      # is tested with hashFiles (it only sees GITHUB_WORKSPACE, and the archive lives under RUNNER_TEMP).
+      - name: Decide archive publication
+        id: eligible
+        if: ${{ always() }}
+        run: >-
+          python3 -I scripts/budget-image-rebuild/rebuild.py --archive-eligible "${RUNNER_TEMP}/rebuild-evidence"
+          --archive-dir "${RUNNER_TEMP}/rebuild-archive" --github-output "${GITHUB_OUTPUT}"
       - name: Upload evidence
         if: ${{ always() }}
         timeout-minutes: 2
@@ -102,20 +118,19 @@ jobs:
           path: ${{ runner.temp }}/rebuild-export
           retention-days: 7
           if-no-files-found: error
-      # The archive is a separate private artifact and is uploaded only after the evidence export (with its secret check)
-      # succeeded and an archive exists. It is never published to a registry and never committed to Git.
+      # A separate private artifact of the one exact cleared file, never a registry publication or a Git commit.
       - name: Upload the native archive
-        if: ${{ always() && steps.export.outcome == 'success' && hashFiles(format('{0}/rebuild-archive/*.tar', runner.temp)) != '' }}
+        if: ${{ always() && steps.export.outcome == 'success' && steps.eligible.outputs.eligible == 'true' }}
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-rebuild-archive-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
-          path: ${{ runner.temp }}/rebuild-archive
+          path: ${{ steps.eligible.outputs.path }}
           retention-days: 7
           if-no-files-found: error
-      # The downloaded layout is verified strictly: export-manifest.json inventory plus INDEX.json, no extra file.
-      - name: Verify the export layout
-        if: ${{ always() }}
-        run: >-
-          python3 -I scripts/budget-image-rebuild/rebuild.py --check-evidence "${RUNNER_TEMP}/rebuild-export"
-          --archive "${RUNNER_TEMP}/rebuild-archive/P2-T3-image-rebuild-r4-${{ matrix.platform == 'linux/amd64' && 'linux-amd64' || 'linux-arm64' }}.tar"
+      # A passing re-derivation whose archive was not retained is a failure, never a silent skip.
+      - name: Require the archive of a passing run
+        if: ${{ always() && steps.rederive.outcome == 'success' && (steps.export.outcome != 'success' || steps.eligible.outputs.eligible != 'true') }}
+        run: |
+          echo "the evidence passed but the archive was not cleared for retention" >&2
+          exit 1
