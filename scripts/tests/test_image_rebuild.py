@@ -153,6 +153,14 @@ class InputIdentityTests(WorkRepo):
             "cache mount": lambda t: t.replace("RUN go version", "RUN --mount=type=cache,target=/root go version"),
             "external frontend": lambda t: "# syntax=docker/dockerfile:1\n" + t,
             "fourth stage": lambda t: t.replace("FROM modules AS build", "FROM alpine AS extra\nFROM modules AS build"),
+            "extra RUN in a non-final stage": lambda t: t.replace("FROM modules AS build", "RUN printf unapproved-step\nFROM modules AS build"),
+            "extra RUN in the module stage": lambda t: t.replace("WORKDIR /src", "WORKDIR /src\nRUN touch /src/x"),
+            "extra ENV in the build stage": lambda t: t.replace("COPY gosu-src/ ./", "ENV EVIL=1\nCOPY gosu-src/ ./"),
+            "extra COPY in the build stage": lambda t: t.replace("COPY gosu-src/ ./", "COPY gosu-src/ ./\nCOPY /etc/passwd /x"),
+            "an extra command appended to the compile": lambda t: t.replace("sha256sum /out/gosu", "sha256sum /out/gosu && true"),
+            "reordered instructions": lambda t: t.replace("ARG BASE_REF\nARG GOLANG_REF", "ARG GOLANG_REF\nARG BASE_REF"),
+            "a dropped instruction": lambda t: t.replace("WORKDIR /src\n", ""),
+            "an extra label": lambda t: t + '\nLABEL x=y\n',
         }
         for name, fn in mutations.items():
             with self.subTest(name):

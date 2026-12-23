@@ -158,9 +158,53 @@ def input_problems(doc, repo=REPO):
     return p
 
 
+DOCKERFILE_RECIPE = (
+    "ARG BASE_REF",
+    "ARG GOLANG_REF",
+    "FROM ${GOLANG_REF} AS modules",
+    "ARG TARGETOS",
+    "ARG TARGETARCH",
+    "ENV GOTOOLCHAIN=local GOFLAGS=-mod=readonly CGO_ENABLED=0 GOPROXY=https://proxy.golang.org GOSUMDB=sum.golang.org GOTELEMETRY=off",
+    "WORKDIR /src",
+    "COPY gosu-src/go.mod gosu-src/go.sum ./",
+    "RUN go version && go env GOOS GOARCH GOTOOLCHAIN GOFLAGS && go mod download -x && go mod verify && go list -m all",
+    "FROM modules AS build",
+    "ARG TARGETOS",
+    "ARG TARGETARCH",
+    "COPY gosu-src/ ./",
+    "RUN --network=none GOPROXY=off GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -mod=readonly -trimpath -buildvcs=false -o /out/gosu . && go version -m /out/gosu && sha256sum /out/gosu",
+    "FROM ${BASE_REF}",
+    "COPY --from=build --chown=0:0 --chmod=0755 /out/gosu /usr/local/bin/gosu",
+    'LABEL org.agentplane.rebuild="P2-T3-image-rebuild-r4" org.agentplane.rebuild.gosu-commit="29b939aa5bd4dc588af765b8248f6e39150d2565" org.agentplane.rebuild.go-version="go1.27.5"',
+)
+
+
+def dockerfile_instructions(text):
+    """The Dockerfile's instructions, comments dropped, continuations joined, whitespace normalized."""
+    out, cur = [], ""
+    for line in text.splitlines():
+        if not cur and line.lstrip().startswith("#"):
+            continue
+        if line.rstrip().endswith("\\"):
+            cur += line.rstrip()[:-1] + " "
+            continue
+        cur += line
+        if cur.strip():
+            out.append(" ".join(cur.split()))
+        cur = ""
+    if cur.strip():
+        out.append(" ".join(cur.split()))
+    return tuple(out)
+
+
 def dockerfile_problems(repo=REPO):
     p = []
     text = read(os.path.join(repo, DOCKERFILE)).decode("utf-8")
+    got = dockerfile_instructions(text)
+    if got != DOCKERFILE_RECIPE:
+        n = next((i for i in range(min(len(got), len(DOCKERFILE_RECIPE))) if got[i] != DOCKERFILE_RECIPE[i]), min(len(got), len(DOCKERFILE_RECIPE)))
+        p.append("the Dockerfile is not exactly the approved recipe: instruction %d is %r, the recipe has %r" % (
+            n + 1, got[n] if n < len(got) else None, DOCKERFILE_RECIPE[n] if n < len(DOCKERFILE_RECIPE) else None))
     code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
     froms = re.findall(r"(?m)^FROM\s+(\S+)(?:\s+AS\s+(\w+))?\s*$", code)
     if [f[0] for f in froms] != ["${GOLANG_REF}", "modules", "${BASE_REF}"]:
