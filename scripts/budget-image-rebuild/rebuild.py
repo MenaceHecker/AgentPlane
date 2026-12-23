@@ -10,11 +10,15 @@ never publishes to a registry and changes no runtime pin. Inputs are the exact i
 re-derived here from the committed provenance bytes. Exit 0 pass, 1 complete gate failure, 2 incomplete or invalid.
 Standard library only; the generic budget harness (scripts/test-budget-store.py) is reused but its permissions are not widened.
 """
+import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import tarfile
+import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -190,6 +194,760 @@ def unchanged_problems(repo=REPO):
     return p
 
 
+
+# ======================================================================================================
+# Pure analysis helpers (offline-testable on synthetic archives and byte strings)
+# ======================================================================================================
+NEW_LABELS = {"org.agentplane.rebuild": "P2-T3-image-rebuild-r4",
+              "org.agentplane.rebuild.gosu-commit": "29b939aa5bd4dc588af765b8248f6e39150d2565",
+              "org.agentplane.rebuild.go-version": "go1.27.5"}
+CFG_KEYS = ("Env", "Cmd", "Entrypoint", "User", "Volumes", "ExposedPorts", "WorkingDir", "StopSignal", "Healthcheck", "OnBuild", "Shell")
+GOSU_PATH = "usr/local/bin/gosu"
+MAX_BINARY = 64 << 20
+MAX_LAYER_SCAN = 1 << 30
+ELF_MACHINE = {"amd64": 0x3E, "arm64": 0xB7}
+
+
+def norm_cfg(cfg):
+    cfg = cfg if isinstance(cfg, dict) else {}
+    return {k: cfg[k] for k in CFG_KEYS if cfg.get(k)}
+
+
+def go_sum_lines(repo=REPO):
+    """The archive's own module sums, as {(module, version): h1 hash}."""
+    import io
+    raw = read(os.path.join(repo, PROVENANCE, "gosu-source.tar.gz"))
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as t:
+        text = t.extractfile("gosu-1.20/go.sum").read().decode("utf-8")
+    out = {}
+    for line in text.splitlines():
+        mod, ver, h = line.split()
+        if not ver.endswith("/go.mod"):
+            out[(mod, ver)] = h
+    return out
+
+
+def binary_problems(data, arch, sums):
+    """The rebuilt gosu must be a static native ELF carrying the intact, unstripped Go build record of the approved build."""
+    p = []
+    if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        return ["the rebuilt gosu is not a 64-bit little-endian ELF executable"]
+    if int.from_bytes(data[18:20], "little") != ELF_MACHINE.get(arch):
+        p.append("the ELF machine type is not native %s" % arch)
+    phoff, phentsize, phnum = int.from_bytes(data[32:40], "little"), int.from_bytes(data[54:56], "little"), int.from_bytes(data[56:58], "little")
+    if phentsize < 56 or phoff + phentsize * phnum > len(data):
+        p.append("the ELF program headers are malformed")
+    else:
+        types = {int.from_bytes(data[phoff + i * phentsize:phoff + i * phentsize + 4], "little") for i in range(phnum)}
+        if 3 in types or 2 in types:
+            p.append("the binary is dynamically linked (PT_INTERP/PT_DYNAMIC present); a CGO_ENABLED=0 static build is required")
+    if b"\xff Go buildinf:" not in data:
+        p.append("the Go build information is missing (stripped or not a Go binary)")
+    want = [b"go1.27.5", b"path\tgithub.com/tianon/gosu", b"build\t-buildmode=exe", b"build\t-trimpath=true", b"build\tCGO_ENABLED=0",
+            b"build\tGOOS=linux", ("build\tGOARCH=%s" % arch).encode()]
+    for (mod, ver), h in sorted(sums.items()):
+        want.append(("dep\t%s\t%s\t%s" % (mod, ver, h)).encode())
+    for w in want:
+        if w not in data:
+            p.append("the Go build information lacks %r" % w.decode("ascii", "replace"))
+    for bad in (b"vcs.revision", b"-ldflags", b"vcs.modified", b"build\tCGO_ENABLED=1"):
+        if bad in data:
+            p.append("the Go build information contains %r, which the approved build cannot produce" % bad.decode())
+    if b"dep\t" in data:
+        deps = set(re.findall(rb"dep\t(\S+)\t(\S+)\t", data))
+        expected = {(m.encode(), v.encode()) for (m, v) in sums}
+        if deps != expected:
+            p.append("the module graph differs from the approved closure: %s" % sorted(d[0].decode("ascii", "replace") for d in deps ^ expected))
+    return p
+
+
+def open_layer_tar(blob_fh):
+    head = blob_fh.read(2)
+    blob_fh.seek(0)
+    return tarfile.open(fileobj=blob_fh, mode="r:gz" if head == b"\x1f\x8b" else "r:")
+
+
+def new_layer_problems(blob_fh, arch, sums):
+    """The single new layer must hold exactly /usr/local/bin/gosu (root:root 0755, regular, not setuid) and nothing else.
+    Returns (problems, binary_bytes_or_None)."""
+    p, binary = [], None
+    try:
+        t = open_layer_tar(blob_fh)
+    except (tarfile.TarError, OSError, EOFError) as exc:
+        return ["the new layer cannot be read: %s" % exc], None
+    with t:
+        files, total = [], 0
+        for m in t:
+            name = m.name.lstrip("./").rstrip("/")
+            total += m.size
+            if total > MAX_LAYER_SCAN:
+                return p + ["the new layer is unreasonably large"], None
+            if m.isdir():
+                if name not in ("usr", "usr/local", "usr/local/bin"):
+                    p.append("the new layer contains the directory %r" % name)
+                continue
+            if name.startswith(".wh.") or "/.wh." in name:
+                p.append("the new layer contains a whiteout %r: nothing may be deleted" % name)
+                continue
+            if not m.isreg() or name != GOSU_PATH:
+                p.append("the new layer contains %r, but only %s may change" % (name, GOSU_PATH))
+                continue
+            files.append(m)
+            if m.uid != 0 or m.gid != 0 or m.mode & 0o7777 != 0o755:
+                p.append("the rebuilt gosu is uid %s gid %s mode %o, want 0:0 0755 (no setuid/setgid)" % (m.uid, m.gid, m.mode & 0o7777))
+            if m.size > MAX_BINARY:
+                p.append("the rebuilt gosu is unreasonably large")
+            else:
+                binary = t.extractfile(m).read()
+        if len(files) != 1:
+            p.append("the new layer must contain exactly one file (%s), found %d" % (GOSU_PATH, len(files)))
+    if binary is not None:
+        p.extend(binary_problems(binary, arch, sums))
+    return p, binary
+
+
+def analyze_archive(path, arch, base_config, sums):
+    """Parse a `docker save` archive (docker-archive or OCI layout) without extracting it and compare it with the pinned
+    base config. Returns (record, problems). Layers are hashed from the archive's own bytes."""
+    p, rec = [], {"archive_sha256": None, "archive_bytes": None}
+    try:
+        rec["archive_bytes"] = os.path.getsize(path)
+        import hashlib
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        rec["archive_sha256"] = h.hexdigest()
+    except OSError as exc:
+        return rec, ["the archive cannot be read: %s" % exc]
+    if rec["archive_bytes"] > (1 << 30):
+        p.append("the archive exceeds the 1 GiB limit")
+    try:
+        t = tarfile.open(path, "r:")
+    except (tarfile.TarError, OSError) as exc:
+        return rec, p + ["the archive is not a readable tar: %s" % exc]
+    with t:
+        names = {m.name: m for m in t if m.isreg()}
+
+        def blob(name):
+            m = names.get(name)
+            if m is None:
+                raise KeyError(name)
+            return t.extractfile(m)
+
+        try:
+            if "index.json" in names and "oci-layout" in names:
+                rec["format"] = "oci-layout"
+                idx = json.loads(blob("index.json").read())
+                rec["index_sha256"] = sha(blob("index.json").read())
+                ms = [m for m in idx.get("manifests", []) if "manifest" in str(m.get("mediaType", ""))]
+                if len(ms) != 1:
+                    return rec, p + ["the OCI index must reference exactly one image manifest, found %d" % len(ms)]
+                mpath = "blobs/sha256/" + ms[0]["digest"].split(":", 1)[1]
+                mraw = blob(mpath).read()
+                if "sha256:" + sha(mraw) != ms[0]["digest"]:
+                    p.append("the image manifest blob does not match its descriptor digest")
+                man = json.loads(mraw)
+                if "manifests" in man:
+                    return rec, p + ["the archive's top descriptor is an index, not a single native image manifest"]
+                cfg_name = "blobs/sha256/" + man["config"]["digest"].split(":", 1)[1]
+                layer_names = ["blobs/sha256/" + l["digest"].split(":", 1)[1] for l in man["layers"]]
+                rec["manifest_digest"] = ms[0]["digest"]
+                rec["config_descriptor"] = man["config"]["digest"]
+                rec["layer_descriptors"] = [l["digest"] for l in man["layers"]]
+            elif "manifest.json" in names:
+                rec["format"] = "docker-archive"
+                mraw = blob("manifest.json").read()
+                rec["manifest_json_sha256"] = sha(mraw)
+                man = json.loads(mraw)
+                if not isinstance(man, list) or len(man) != 1:
+                    return rec, p + ["the archive must hold exactly one image"]
+                cfg_name, layer_names = man[0]["Config"], list(man[0]["Layers"])
+            else:
+                return rec, p + ["the archive has neither an OCI index nor a Docker manifest"]
+            craw = blob(cfg_name).read()
+            rec["config_sha256"] = sha(craw)
+            if cfg_name.startswith("blobs/sha256/") and cfg_name.split("/")[-1] != rec["config_sha256"]:
+                p.append("the config blob does not match its descriptor digest")
+            cfg = json.loads(craw)
+            layer_hashes = []
+            for ln in layer_names:
+                import hashlib
+                h, n = hashlib.sha256(), 0
+                with blob(ln) as fh:
+                    for chunk in iter(lambda: fh.read(1 << 20), b""):
+                        h.update(chunk)
+                        n += len(chunk)
+                layer_hashes.append({"name": ln, "sha256": h.hexdigest(), "bytes": n})
+                if ln.startswith("blobs/sha256/") and ln.split("/")[-1] != h.hexdigest():
+                    p.append("layer blob %s does not match its descriptor digest" % ln)
+            rec["layers"] = layer_hashes
+        except (KeyError, ValueError, TypeError, AttributeError, IndexError, tarfile.TarError, OSError) as exc:
+            return rec, p + ["the archive structure is not valid: %s: %s" % (type(exc).__name__, exc)]
+        diff_ids = (cfg.get("rootfs") or {}).get("diff_ids") or []
+        base_ids = (base_config.get("rootfs") or {}).get("diff_ids") or []
+        rec["diff_ids"] = diff_ids
+        if diff_ids[:len(base_ids)] != base_ids or len(base_ids) == 0:
+            p.append("the base image's layers are not preserved unchanged at the bottom of the rebuilt image")
+        if len(diff_ids) != len(base_ids) + 1 or len(layer_names) != len(diff_ids):
+            p.append("the rebuilt image must add exactly one layer to the %d base layers (found %d, with %d blobs)" % (len(base_ids), len(diff_ids), len(layer_names)))
+        if norm_cfg(cfg.get("config")) != norm_cfg(base_config.get("config")):
+            p.append("the entrypoint, command, user, environment, volumes or ports differ from the base image")
+        base_labels = dict((base_config.get("config") or {}).get("Labels") or {})
+        labels = dict((cfg.get("config") or {}).get("Labels") or {})
+        if labels != dict(base_labels, **NEW_LABELS):
+            p.append("the labels differ from the base image plus the three provenance labels")
+        if cfg.get("architecture") != arch or cfg.get("os") != "linux":
+            p.append("the rebuilt image is not native linux/%s" % arch)
+        if len(layer_names) == len(base_ids) + 1:
+            with blob(layer_names[-1]) as fh:
+                import io
+                lp, binary = new_layer_problems(io.BytesIO(fh.read()) if (names[layer_names[-1]].size <= MAX_LAYER_SCAN) else fh, arch, sums)
+            p.extend(lp)
+            if binary is not None:
+                rec["binary_sha256"] = sha(binary)
+                rec["binary_bytes"] = len(binary)
+    return rec, p
+
+
+# ======================================================================================================
+# The native build-and-scan lifecycle (hosted use only; every command goes through its own allowlist)
+# ======================================================================================================
+REBUILD_TOOLS = ("git", "trivy", "uname", "docker", "scan-mock-image.sh")
+REBUILD_DOCKER = (("context", "inspect"), ("version",), ("pull",), ("image", "inspect"), ("manifest", "inspect"), ("build",), ("save",))
+FORBIDDEN_DOCKER = ("create", "run", "start", "exec", "stop", "rm", "kill", "restart", "rmi", "prune", "cp", "commit", "load", "push",
+                    "login", "tag", "exec", "attach", "container", "buildx", "builder", "system", "network", "volume", "compose")
+REBUILD_SOURCE_FILES = (
+    "scripts/budget-image-rebuild/rebuild.py", "scripts/budget-image-rebuild/inputs.json", "scripts/budget-image-rebuild/Dockerfile",
+    "scripts/test-budget-store.py", "scripts/budget-store-pins.json", "scripts/scan-mock-image.sh", "scripts/lib/owned_process.py",
+    "scripts/lib/owned_workdir.py", "scripts/lib/evaluate_trivy.py", "agents/plans/P2-T3-image-disposition.json", PLAN_FILE,
+    "agents/plans/P2-T3-r4-provenance/INDEX.json",
+)
+STEP_COMPILER_SCAN, STEP_BUILD, STEP_SAVE, STEP_FINAL_SCAN = "scan-compiler", "build-final", "export-archive", "scan-final"
+REQUIRED_MIN = ("RESULT.json", "commands.json", "source.json", "tools.json", "inputs-observed.json", "compiler-observed.json",
+                "image-gate-compiler.json", "scan-compiler/trivy-report.json", "scan-compiler/trivy-version.json", "scan-compiler/scan.log")
+REQUIRED_BUILT = ("build.json", "final-observed.json", "image-gate-final.json", "build/build.log",
+                  "scan-final/trivy-report.json", "scan-final/trivy-version.json", "scan-final/scan.log")
+SIZE_LIMIT_EVIDENCE = 256 << 20
+BUILD_TIMEOUT, SAVE_TIMEOUT = 380, 100      # inside the 480 s build/export phase; module-level only so the offline controls can shorten them
+_BASE = None
+
+
+def base():
+    """The generic harness module, loaded by path so its permissions and tests are untouched."""
+    global _BASE
+    if _BASE is None:
+        spec = importlib.util.spec_from_file_location("budget_store_harness", os.path.join(REPO, "scripts", "test-budget-store.py"))
+        _BASE = importlib.util.module_from_spec(spec)
+        sys.modules["budget_store_harness"] = _BASE
+        spec.loader.exec_module(_BASE)
+    return _BASE
+
+
+def pg_view(doc, which, plat):
+    blk = doc[which]
+    ent = blk["platforms"][plat]
+    return ({"reference": "%s:%s@%s" % (blk["repository"], blk["tag"], blk["index"]), "repository": blk["repository"],
+             "manifest_digest": blk["index"], "children": {pl: e["child"] for pl, e in blk["platforms"].items()}},
+            {pl: e["config"] for pl, e in blk["platforms"].items()}, ent)
+
+
+def build_argv(doc, plat, ctx):
+    """The ONE docker build command this harness may issue. Nothing is added: no cache, output, secret, network, builder or
+    privilege options, and no external frontend."""
+    pg, _, _ = pg_view(doc, "postgres", plat)
+    go, _, _ = pg_view(doc, "golang", plat)
+    return ["docker", "build", "--platform", plat, "--no-cache", "--progress=plain", "--file", os.path.join(ctx, "Dockerfile"),
+            "--build-arg", "BASE_REF=" + pg["reference"], "--build-arg", "GOLANG_REF=" + go["reference"],
+            "--tag", doc["output_tag"], ctx]
+
+
+def safe_extract_gosu(archive_bytes, dest, top="gosu-1.20", created=None):
+    """Validate every member, then write only regular files and directories under `dest`; each created path is appended to
+    `created` so cleanup can remove exactly those paths and nothing else."""
+    import io
+    created = created if created is not None else []
+    n = 0
+    with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:gz") as t:
+        for m in t:
+            name = m.name
+            if name != top and not name.startswith(top + "/") or ".." in name.split("/") or name.startswith("/"):
+                raise ValueError("unsafe archive member %r" % name)
+            if m.issym() and name == top + "/.dockerignore" and m.linkname == ".gitignore":
+                continue       # the one upstream symlink; it is never materialised and has no part in `go build`
+            if not (m.isreg() or m.isdir()):
+                raise ValueError("archive member %r is not a regular file or directory" % name)
+            n += m.size
+            if n > 32 << 20:
+                raise ValueError("the source archive expands beyond 32 MiB")
+    with tarfile.open(fileobj=io.BytesIO(archive_bytes), mode="r:gz") as t:
+        for m in t:
+            if m.issym():
+                continue
+            rel = m.name[len(top):].lstrip("/")
+            target = os.path.join(dest, rel) if rel else dest
+            if m.isdir():
+                if not os.path.isdir(target):
+                    os.mkdir(target, 0o700)
+                    created.append(target)
+            else:
+                parent = os.path.dirname(target)
+                if not os.path.isdir(parent):
+                    os.mkdir(parent, 0o700)
+                    created.append(parent)
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                created.append(target)
+                try:
+                    os.write(fd, t.extractfile(m).read())
+                finally:
+                    os.close(fd)
+
+
+def make_lifecycle_class():
+    B = base()
+
+    class Rebuild(B.Lifecycle):
+        source_files = REBUILD_SOURCE_FILES
+
+        def __init__(self, cfg, pins, pins_sha, doc, doc_sha, plat, archive_dir):
+            super().__init__(cfg, pins, pins_sha)
+            self.doc, self.doc_sha, self.plat, self.archive_dir = doc, doc_sha, plat, archive_dir
+            self.arch = None
+            self.ctx = None
+            self.ctx_created = []
+            self.final = {}
+            self.build_info = {}
+            self.phases = {}
+            self.absolute = None
+            self.sums = None
+
+        # ---- the allowlist: its own, never the generic harness's ----------------------------------------------
+        def cmd(self, name, argv, timeout, env, cwd=None, honor=True):
+            self.refuse_unlisted(name, argv)
+            return super().cmd(name, argv, timeout, env, cwd, honor)
+
+        def refuse_unlisted(self, name, argv):
+            tool = os.path.basename(argv[0]) if argv else ""
+            if tool not in REBUILD_TOOLS:
+                raise B.StepFailure("rebuild mode refuses to run %r" % tool)
+            if tool == "docker":
+                rest = tuple(argv[1:])
+                if not any(rest[:len(a)] == a for a in REBUILD_DOCKER) or any(x in FORBIDDEN_DOCKER for x in rest[:2]):
+                    raise B.StepFailure("rebuild mode refuses the docker command %r" % (" ".join(rest[:2]),))
+                if rest[:1] == ("build",) and (name != STEP_BUILD or list(argv) != build_argv(self.doc, self.plat, self.ctx)):
+                    raise B.StepFailure("rebuild mode refuses a docker build that is not the one approved command")
+                if rest[:1] == ("save",) and (name != STEP_SAVE or list(rest) != ["save", "--output", self.archive_path(), self.doc["output_tag"]]):
+                    raise B.StepFailure("rebuild mode refuses a docker save that is not the one approved export")
+
+        def archive_path(self):
+            return os.path.join(self.archive_dir, "%s-%s.tar" % (self.doc["id"], self.plat.replace("/", "-")))
+
+        def phase(self, name, seconds):
+            now = time.monotonic()
+            self.deadline = min(now + seconds, self.absolute)
+            self.phases[name] = {"budget_seconds": seconds, "started_utc": B.utc_now()}
+
+        # ---- stages -------------------------------------------------------------------------------------------
+        def preflight(self):
+            problems = input_problems(self.doc, self.cfg.repo)
+            if problems:
+                self.fail("the rebuild inputs failed the offline identity controls: " + "; ".join(problems))
+            self.sums = go_sum_lines(self.cfg.repo)
+            self.obs["inputs"] = {"inputs_sha256": self.doc_sha, "platform": self.plat, "output_tag": self.doc["output_tag"]}
+
+        def tool_identity(self):
+            B.ScanOnly.scan_tool_identity(self)
+
+        def private_files(self):
+            B.ScanOnly.scan_private_files(self)
+
+        def compiler_stage(self):
+            pg, configs, ent = pg_view(self.doc, "golang", self.plat)
+            self.resolve_image(pg, {self.plat: ent["config"]})
+            self.obs["compiler"] = dict(self.obs["pins"], role="compiler", go_version=self.doc["go_version"])
+            self.gate(STEP_COMPILER_SCAN, self.image_id, "scan-compiler", "image-gate-compiler.json")
+
+        def gate(self, step, image, subdir, gate_name):
+            c = self.cfg
+            env = dict(B.pick(c.env, B.SCAN_ENV), DOCKER_HOST=self.endpoint, DOCKER_CONFIG=self.wd.path,
+                       SCAN_TRIVY_VERSION=self.pins["trivy"]["version"], SCAN_EVIDENCE_DIR=os.path.join(self.root, subdir))
+            res = self.cmd(step, [os.path.join(c.repo, "scripts", "scan-mock-image.sh"), image], c.t["scan"], env)
+            gate = {"scanner_exit": res.code, "scanner_state": res.state, "image": image, "scanner": "scripts/scan-mock-image.sh"}
+            self.obs.setdefault("gates", {})[gate_name] = gate
+            if not res.ok:
+                gate["status"] = "fail"
+                self.fail("the unchanged image vulnerability gate did not pass for %s (%s)" % (step, res.describe()))
+            for name in ("trivy-report.json", "trivy-version.json", "scan.log"):
+                if not os.path.isfile(os.path.join(self.root, subdir, name)):
+                    gate["status"] = "fail"
+                    self.fail("the scanner exited 0 but %s/%s is missing" % (subdir, name))
+            ver = B.load_json_bytes(B.read_bytes(os.path.join(self.root, subdir, "trivy-version.json")))
+            if not isinstance(ver, dict) or ver.get("Version") != self.pins["trivy"]["version"]:
+                gate["status"] = "fail"
+                self.fail("%s/trivy-version.json does not record Trivy %s" % (subdir, self.pins["trivy"]["version"]))
+            gate.update(status="pass", trivy_version=ver.get("Version"))
+            self.steps_done.append(step)
+
+        def source_stage(self):
+            raw = B.read_bytes(os.path.join(self.cfg.repo, self.doc["gosu"]["archive"]))
+            if B.sha256_bytes(raw) != self.doc["gosu"]["archive_sha256"]:
+                self.fail("the gosu source archive does not match the pinned SHA-256")
+            self.ctx = tempfile.mkdtemp(prefix="budget-rebuild-ctx.", dir=self.cfg.tmpdir)
+            self.ctx_created = []
+            dest = os.path.join(self.ctx, "gosu-src")
+            os.mkdir(dest, 0o700)
+            self.ctx_created.append(dest)
+            safe_extract_gosu(raw, dest, created=self.ctx_created)
+            for name, key in (("go.mod", "go_mod_sha256"), ("go.sum", "go_sum_sha256")):
+                if B.sha256_file(os.path.join(dest, name)) != self.doc["gosu"][key]:
+                    self.fail("%s in the extracted source does not match the pin" % name)
+            fd = os.open(os.path.join(self.ctx, "Dockerfile"), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            self.ctx_created.append(os.path.join(self.ctx, "Dockerfile"))
+            try:
+                os.write(fd, B.read_bytes(os.path.join(self.cfg.repo, DOCKERFILE)))
+            finally:
+                os.close(fd)
+            self.build_info["source"] = {"archive_sha256": self.doc["gosu"]["archive_sha256"], "gosu_commit": self.doc["gosu"]["commit"],
+                                         "dockerfile_sha256": B.sha256_file(os.path.join(self.ctx, "Dockerfile"))}
+            self.steps_done.append("source-prepare")
+
+        def build_stage(self):
+            c = self.cfg
+            env = dict(B.pick(c.env, B.BASE_ENV + B.NET_ENV), DOCKER_HOST=self.endpoint, DOCKER_CONFIG=self.wd.path, DOCKER_BUILDKIT="1")
+            res = self.cmd(STEP_BUILD, build_argv(self.doc, self.plat, self.ctx), BUILD_TIMEOUT, env)
+            os.makedirs(os.path.join(self.root, "build"), exist_ok=True)
+            B.write_evidence(self.root, "build/build.log", res.output)
+            if not res.ok:
+                self.fail("the single native build failed (%s); no retry is allowed" % res.describe())
+            self.steps_done.append(STEP_BUILD)
+            text = res.text()
+            m = re.findall(r"([0-9a-f]{64})\s+/out/gosu", text)
+            self.build_info["log_binary_sha256"] = m[-1] if m else None
+            self.build_info["log_buildinfo_go"] = bool(re.search(r"/out/gosu:\s+go1\.27\.5\b", text))
+            if not m or not self.build_info["log_buildinfo_go"]:
+                self.fail("the build log lacks the recorded `go version -m` header or binary hash")
+            rec = B.load_json_bytes(self.must("final-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, self.doc["output_tag"]],
+                                              c.t["docker"], self.docker_env).output)
+            if not isinstance(rec, dict) or not B.DIGEST.fullmatch(str(rec.get("id"))) or "%s/%s" % (rec.get("os"), rec.get("arch")) != self.plat:
+                self.fail("the built image is not a native %s image with a sha256 ID" % self.plat)
+            self.final = {"image_id": rec["id"], "tag": self.doc["output_tag"], "platform": self.plat}
+
+        def export_stage(self):
+            c = self.cfg
+            res = self.cmd(STEP_SAVE, ["docker", "save", "--output", self.archive_path(), self.doc["output_tag"]], SAVE_TIMEOUT,
+                           dict(self.docker_env))
+            if not res.ok:
+                self.fail("exporting the native archive failed (%s)" % res.describe())
+            self.steps_done.append(STEP_SAVE)
+            _, _, _ = pg_view(self.doc, "postgres", self.plat)
+            cfg_raw = B.read_bytes(os.path.join(self.cfg.repo, PROVENANCE, "postgres-%s-config.json" % ARCH[self.plat]))
+            rec, problems = analyze_archive(self.archive_path(), ARCH[self.plat], json.loads(cfg_raw.decode("utf-8")), self.sums)
+            self.final.update(rec)
+            self.final["analysis_problems"] = problems
+            if rec.get("binary_sha256") != self.build_info.get("log_binary_sha256"):
+                problems.append("the binary in the new layer (%s) is not the one the build recorded (%s)" % (rec.get("binary_sha256"), self.build_info.get("log_binary_sha256")))
+            if problems:
+                self.fail("the rebuilt image failed the identity analysis: " + "; ".join(problems))
+            self.steps_done.append("archive-analysis")
+
+        def final_stage(self):
+            self.gate(STEP_FINAL_SCAN, self.final["image_id"], "scan-final", "image-gate-final.json")
+
+        def cleanup(self):
+            super().cleanup()
+            self.cleanup_context()
+
+        def cleanup_context(self):
+            """Remove exactly the files and directories this run created in the build context, newest first. Anything
+            unexpected, or any failure, RETAINS the directory and is reported; nothing is removed recursively."""
+            if self.ctx is None:
+                return
+            left = []
+            for path in reversed(self.ctx_created):
+                try:
+                    (os.rmdir if os.path.isdir(path) and not os.path.islink(path) else os.unlink)(path)
+                except OSError as exc:
+                    left.append("%s (%s)" % (path, exc.strerror))
+            try:
+                if not left and os.listdir(self.ctx) == []:
+                    os.rmdir(self.ctx)
+                    self.cleanup_info["context"] = "removed"
+                    return
+                left.append("%s still holds %s" % (self.ctx, sorted(os.listdir(self.ctx))))
+            except OSError as exc:
+                left.append("%s (%s)" % (self.ctx, exc.strerror))
+            self.cleanup_info["context"] = "RETAINED"
+            self.failures.append("cleanup incomplete: the build context was RETAINED (nothing was deleted recursively): " + "; ".join(left))
+
+        def sequence(self):
+            self.absolute = time.monotonic() + self.doc["limits"]["harness_deadline_seconds"]
+            lim = self.doc["limits"]
+            self.phase("compiler", lim["compiler_phase_seconds"])
+            self.source_identity()
+            self.preflight()
+            self.tool_identity()
+            self.docker_endpoint()
+            self.private_files()
+            self.platform_check()
+            if "linux/%s" % self.arch != self.plat:
+                self.fail("the runner is native linux/%s, not the requested %s: emulation is refused" % (self.arch, self.plat))
+            self.compiler_stage()
+            self.phase("source", lim["source_phase_seconds"])
+            self.source_stage()
+            self.phase("build", lim["build_phase_seconds"])
+            self.build_stage()
+            self.export_stage()
+            self.phase("final-scan", lim["final_scan_phase_seconds"])
+            self.final_stage()
+
+        def finish(self, interrupted):
+            if interrupted:
+                self.failures.append("interrupted by signal %s" % self.owner.interrupted)
+            try:
+                self.write_evidence_files()
+            except BaseException as exc:
+                self.say("FAIL: could not write the evidence: %s: %s" % (type(exc).__name__, exc))
+                return self.owner.interrupt_exit_code if interrupted and self.owner.interrupt_exit_code else 2
+            code, problems = check_evidence(self.root, self.cfg.repo, archive=self.archive_path() if os.path.exists(self.archive_path()) else None)
+            for pr in problems:
+                self.say("evidence check: " + pr)
+            if interrupted:
+                code = self.owner.interrupt_exit_code or 2
+            elif self.failures and code == 0:
+                code = 2
+            self.say("scope=build-and-scan-only database_created=false acceptance_eligible=false platform=%s result=%s" % (
+                self.plat, {0: "PASS", 1: "GATE-FAIL", 2: "INCOMPLETE"}.get(code, code)))
+            for f in self.failures:
+                self.say("FAIL: " + f)
+            return code
+
+        def write_evidence_files(self):
+            root, obs = self.root, self.obs
+            gates = obs.get("gates", {})
+            B.write_json(root, "source.json", obs["source"])
+            B.write_json(root, "tools.json", obs["tools"])
+            B.write_json(root, "inputs-observed.json", dict(obs.get("inputs", {}), phases=self.phases))
+            B.write_json(root, "compiler-observed.json", obs.get("compiler", {}))
+            B.write_json(root, "commands.json", {"schema": 1, "commands": self.runner.ledger})
+            for name in ("image-gate-compiler.json", "image-gate-final.json"):
+                if name in gates:
+                    B.write_json(root, name, gates[name])
+            if self.final:
+                B.write_json(root, "final-observed.json", self.final)
+            if self.build_info or self.final:
+                B.write_json(root, "build.json", dict(self.build_info, archive=os.path.basename(self.archive_path()) if os.path.exists(self.archive_path()) else None))
+            cg, fg = gates.get("image-gate-compiler.json", {}), gates.get("image-gate-final.json", {})
+            gate_failed = (cg.get("scanner_exit") == 1 and cg.get("status") == "fail") or (fg.get("scanner_exit") == 1 and fg.get("status") == "fail")
+            status = "PASS" if not self.failures else ("GATE-FAIL" if gate_failed else "INCOMPLETE")
+            B.write_json(root, "RESULT.json", {"schema": 1, "scope": "build-and-scan-only", "database_created": False, "acceptance_eligible": False,
+                                              "id": self.doc["id"], "run_id": self.run_id, "platform": self.plat, "inputs_sha256": self.doc_sha,
+                                              "status": status, "failures": self.failures, "steps_completed": self.steps_done,
+                                              "finished_utc": B.utc_now(),
+                                              "lifecycle": "no database or runtime container of the final image is created or started"})
+            B.write_json(root, "INDEX.json", B.build_index(root, self.run_id))
+
+    return Rebuild
+
+
+def run_rebuild(cfg, plat, evidence, archive_dir, out=None):
+    B = base()
+    out = out or cfg.out
+    if plat not in PLATFORMS:
+        print("rebuild: %r is not an approved native platform" % plat, file=out)
+        return 2
+    try:
+        doc, doc_sha = load_inputs(cfg.repo)
+        pins, pins_sha = B.load_pins(cfg.pins_path)
+    except (OSError, ValueError) as exc:
+        print("rebuild: FAIL: cannot read the inputs or pins: %s" % exc, file=out)
+        return 2
+    problems = input_problems(doc, cfg.repo)
+    if problems:
+        for pr in problems:
+            print("rebuild: FAIL: " + pr, file=out)
+        return 2
+    try:
+        root = B.prepare_evidence_dir(evidence, cfg.repo, subdirs=("commands", "scan-compiler", "scan-final", "build"))
+        adir = B.prepare_evidence_dir(archive_dir, cfg.repo, subdirs=())
+    except (B.Refused, OSError) as exc:
+        print("rebuild: FAIL: refused: %s" % exc, file=out)
+        return 2
+    if os.path.realpath(evidence) == os.path.realpath(archive_dir) or os.path.realpath(archive_dir).startswith(os.path.realpath(evidence) + os.sep) \
+            or os.path.realpath(evidence).startswith(os.path.realpath(archive_dir) + os.sep):
+        print("rebuild: FAIL: the archive and evidence directories must be separate", file=out)
+        return 2
+    for key, cap in (("pull", 120), ("scan", 300), ("docker", 120), ("manifest", 120)):
+        cfg.t[key] = min(cfg.t[key], cap)
+    life = make_lifecycle_class()(cfg, pins, pins_sha, doc, doc_sha, plat, adir)
+    life.root = root
+    try:
+        life.wd = B.ow.Workdir.create("budget-rebuild", cfg.tmpdir)
+    except (B.ow.WorkdirError, OSError) as exc:
+        print("rebuild: FAIL: cannot create the private workdir: %s" % exc, file=out)
+        return 2
+    try:
+        life.owner = B.op.Owner()
+    except BaseException:
+        life.wd.cleanup()
+        raise
+    life.runner = B.Runner(life.owner, logdir=root, term=cfg.term, kill=cfg.kill)
+    life.owner.install_signal_handlers()
+    try:
+        return life.run()
+    finally:
+        life.owner.restore_signal_handlers()
+
+
+# ======================================================================================================
+# Evidence re-derivation (--check-evidence): exit 0 gate-pass evidence, 1 complete gate failure, 2 incomplete or invalid
+# ======================================================================================================
+def check_evidence(root, repo=REPO, archive=None):
+    B = base()
+    probs = []
+
+    def bad(m):
+        probs.append(m)
+
+    data, problems = B.read_indexed(root, REQUIRED_MIN, wrapper_kind="image-rebuild")
+    probs.extend(problems)
+    if any("is missing" in x for x in problems) and not data:
+        return 2, probs
+    j = lambda rel: B.load_json_bytes(data.get(rel, b""))
+    result, ledger_doc, inputs_obs, comp = j("RESULT.json"), j("commands.json"), j("inputs-observed.json"), j("compiler-observed.json")
+    gate_c, tools = j("image-gate-compiler.json"), j("tools.json")
+    if not all(isinstance(x, dict) for x in (result, ledger_doc, inputs_obs, comp, gate_c, tools)):
+        return 2, probs + ["required evidence is not valid JSON objects"]
+    try:
+        doc, doc_sha = load_inputs(repo)
+        pins, _ = B.load_pins(os.path.join(repo, "scripts", "budget-store-pins.json"))
+    except (OSError, ValueError) as exc:
+        return 2, probs + ["cannot read the committed inputs or pins: %s" % exc]
+    probs.extend("inputs: " + x for x in input_problems(doc, repo))
+    if result.get("scope") != "build-and-scan-only" or result.get("database_created") is not False or result.get("acceptance_eligible") is not False \
+            or result.get("id") != "P2-T3-image-rebuild-r4":
+        bad("RESULT.json is not a build-and-scan-only, no-database, not-acceptance-eligible record of this revision")
+    plat = result.get("platform")
+    if plat not in PLATFORMS:
+        return 2, probs + ["RESULT.json platform %r is not an approved native platform" % (plat,)]
+    arch = ARCH[plat]
+    if result.get("inputs_sha256") != doc_sha or inputs_obs.get("inputs_sha256") != doc_sha:
+        bad("the evidence was produced from different inputs than the committed inputs.json")
+    ledger = ledger_doc.get("commands") or []
+    names = [c.get("name") for c in ledger]
+    if len(set(names)) != len(names) or [c.get("seq") for c in ledger] != list(range(1, len(ledger) + 1)):
+        bad("commands.json repeats a step or has non-contiguous sequence numbers")
+    by = {c.get("name"): c for c in ledger}
+    docker_verbs = []
+    for c in ledger:
+        argv = c.get("argv") or []
+        tool = os.path.basename(str(argv[0])) if argv else ""
+        if tool not in REBUILD_TOOLS:
+            bad("step %s ran %r, which rebuild mode never runs" % (c.get("name"), tool))
+        if tool == "docker":
+            rest = tuple(str(x) for x in argv[1:])
+            docker_verbs.append(rest[:1])
+            if not any(rest[:len(a)] == a for a in REBUILD_DOCKER) or any(x in FORBIDDEN_DOCKER for x in rest[:2]):
+                bad("step %s ran a docker command that can create, start or change a container: %r" % (c.get("name"), rest[:2]))
+        log = c.get("log")
+        if log not in data:
+            bad("the log %r for step %s is not indexed" % (log, c.get("name")))
+        elif len(data[log]) != c.get("bytes"):
+            bad("the log for step %s has %d bytes, the ledger says %r" % (c.get("name"), len(data[log]), c.get("bytes")))
+        if c.get("state") != "REAPED" or c.get("escalated") or c.get("timed_out") or c.get("interrupted"):
+            bad("step %s did not end cleanly (state %s)" % (c.get("name"), c.get("state")))
+        if c.get("name") not in (STEP_COMPILER_SCAN, STEP_FINAL_SCAN) and c.get("exit_code") != 0:
+            bad("step %s exited %r" % (c.get("name"), c.get("exit_code")))
+    if docker_verbs.count(("build",)) > 1 or docker_verbs.count(("save",)) > 1:
+        bad("more than one build or export was run: a retry consumes the attempt and is not allowed")
+    scans = [n for n in names if n in (STEP_COMPILER_SCAN, STEP_FINAL_SCAN)]
+    if len(scans) > 2:
+        bad("more than two scans were run")
+    pos = {n: i for i, n in enumerate(names)}
+    if STEP_BUILD in pos and (STEP_COMPILER_SCAN not in pos or pos[STEP_COMPILER_SCAN] > pos[STEP_BUILD]):
+        bad("the build ran without a prior compiler-image scan")
+    if STEP_FINAL_SCAN in pos and (STEP_BUILD not in pos or pos[STEP_BUILD] > pos[STEP_FINAL_SCAN]):
+        bad("the final scan ran before the build")
+    # --- the platform, tools and compiler identity
+    want_c = {"platform": plat, "child_digest": doc["golang"]["platforms"][plat]["child"], "config_digest": doc["golang"]["platforms"][plat]["config"],
+              "manifest_digest": doc["golang"]["index"]}
+    for k, v in want_c.items():
+        if comp.get(k) != v:
+            bad("compiler-observed.json %s is %r, the pinned compiler has %r" % (k, comp.get(k), v))
+    if tools.get("docker_platform") != plat or not tools.get("uname") or pins["trivy"]["version"] not in str(tools.get("trivy")):
+        bad("tools.json does not record this native platform, uname and the pinned Trivy")
+    for need in ("scan-compiler",):
+        pass
+
+    def derive(subdir, image_id, gate_step, gate_rec):
+        rep = B.load_json_bytes(data.get(subdir + "/trivy-report.json", b""))
+        ver = B.load_json_bytes(data.get(subdir + "/trivy-version.json", b""))
+        db = (ver or {}).get("VulnerabilityDB") if isinstance(ver, dict) else None
+        if not isinstance(ver, dict) or ver.get("Version") != pins["trivy"]["version"] or not isinstance(db, dict) or not db.get("UpdatedAt") or not db.get("DownloadedAt"):
+            bad("%s/trivy-version.json does not record the pinned Trivy and its database" % subdir)
+        if not isinstance(rep, dict) or not rep.get("Results") or (rep.get("Metadata") or {}).get("ImageID") != image_id:
+            bad("%s/trivy-report.json is missing, empty or for a different image than %s" % (subdir, image_id))
+        derived = 2
+        if subdir + "/trivy-report.json" in data:
+            try:
+                r = subprocess.run([sys.executable, "-I", os.path.join(repo, "scripts", "lib", "evaluate_trivy.py"),
+                                    os.path.join(root, subdir, "trivy-report.json"), pins["trivy"]["version"]],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+                derived = r.returncode
+            except (OSError, subprocess.SubprocessError):
+                derived = 2
+        if derived not in (0, 1):
+            bad("the unchanged evaluator did not accept %s as valid scan evidence" % subdir)
+        if gate_rec.get("scanner_exit") != derived or by.get(gate_step, {}).get("exit_code") != derived:
+            bad("the recorded exits (%r, %r) disagree with the re-derived %s verdict %r" % (gate_rec.get("scanner_exit"), by.get(gate_step, {}).get("exit_code"), subdir, derived))
+        return derived
+
+    cd = derive("scan-compiler", comp.get("image_id"), STEP_COMPILER_SCAN, gate_c)
+    if probs:
+        return 2, probs
+    if cd == 1:
+        if STEP_BUILD in by or STEP_FINAL_SCAN in by or any(rel in data for rel in REQUIRED_BUILT):
+            bad("the compiler image failed the gate but a build or final scan exists: nothing may be built on a failing compiler")
+        if result.get("status") != "GATE-FAIL":
+            bad("RESULT.json status %r does not match the failing compiler gate" % result.get("status"))
+        return (2, probs) if probs else (1, [])
+    # --- the built image
+    for rel in REQUIRED_BUILT:
+        if rel not in data:
+            bad("required evidence file %s is missing" % rel)
+    gate_f, build, final = j("image-gate-final.json"), j("build.json"), j("final-observed.json")
+    if probs or not all(isinstance(x, dict) for x in (gate_f, build, final)):
+        return 2, probs + ["the build evidence is incomplete"]
+    for step in (STEP_BUILD, STEP_SAVE, "final-inspect", STEP_FINAL_SCAN):
+        if step not in by:
+            bad("required step %s is missing" % step)
+    log = data["build/build.log"].decode("utf-8", "replace")
+    m = re.findall(r"([0-9a-f]{64})\s+/out/gosu", log)
+    if not m or not re.search(r"/out/gosu:\s+go1\.27\.5\b", log) or build.get("log_binary_sha256") != (m[-1] if m else None):
+        bad("the retained build log lacks a consistent `go version -m` header and binary hash")
+    cfg_raw = B.read_bytes(os.path.join(repo, PROVENANCE, "postgres-%s-config.json" % arch))
+    if archive is None:
+        bad("the archive was not supplied: the build cannot be verified end to end (exit 2, never a pass)")
+    else:
+        rec, aprobs = analyze_archive(archive, arch, json.loads(cfg_raw.decode("utf-8")), go_sum_lines(repo))
+        probs.extend("archive: " + x for x in aprobs)
+        for k in ("archive_sha256", "archive_bytes", "binary_sha256", "config_sha256", "layers", "diff_ids"):
+            if rec.get(k) != final.get(k):
+                bad("the supplied archive's %s differs from the recorded evidence" % k)
+        if rec.get("binary_sha256") != build.get("log_binary_sha256"):
+            bad("the binary in the archive is not the one the build log recorded")
+    fd = derive("scan-final", final.get("image_id"), STEP_FINAL_SCAN, gate_f)
+    total = sum(len(v) for v in data.values())
+    if total > SIZE_LIMIT_EVIDENCE:
+        bad("the evidence is %d bytes, over the %d byte limit" % (total, SIZE_LIMIT_EVIDENCE))
+    if probs:
+        return 2, probs
+    want_status = "PASS" if fd == 0 else "GATE-FAIL"
+    if result.get("status") != want_status:
+        bad("RESULT.json status %r does not match the re-derived %s" % (result.get("status"), want_status))
+        return 2, probs
+    return fd, []
+
+
 def run_check(out=None):
     out = out or sys.stdout
     doc, digest = load_inputs()
@@ -201,12 +959,40 @@ def run_check(out=None):
     return 2 if problems else 0
 
 
+def run_check_evidence(root, archive=None, out=None):
+    out = out or sys.stdout
+    try:
+        code, problems = check_evidence(root, REPO, archive)
+    except (OSError, ValueError) as exc:
+        code, problems = 2, ["cannot verify the evidence: %s" % exc]
+    for pr in problems:
+        print("rebuild: FAIL: " + pr, file=out)
+    print("rebuild: evidence %s: %s" % ({0: "complete and passing", 1: "complete, the unchanged gate FAILED", 2: "INCOMPLETE or invalid"}[code], root), file=out)
+    return code
+
+
 def main(argv=None):
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if argv == ["--check"]:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--check", action="store_true")
+    g.add_argument("--run", action="store_true")
+    g.add_argument("--check-evidence", metavar="DIR")
+    ap.add_argument("--platform", choices=PLATFORMS)
+    ap.add_argument("--evidence", metavar="DIR")
+    ap.add_argument("--archive-dir", metavar="DIR")
+    ap.add_argument("--archive", metavar="FILE")
+    a = ap.parse_args(sys.argv[1:] if argv is None else argv)
+    if a.run != bool(a.platform and a.evidence and a.archive_dir) or (not a.run and (a.platform or a.evidence or a.archive_dir)):
+        ap.error("--run needs --platform, --evidence and --archive-dir, which are not allowed otherwise")
+    if a.archive and not a.check_evidence:
+        ap.error("--archive is only for --check-evidence")
+    if a.check:
         return run_check()
-    print("rebuild: unsupported arguments (this revision of the harness provides --check)", file=sys.stderr)
-    return 2
+    if a.check_evidence:
+        return run_check_evidence(a.check_evidence, a.archive)
+    os.chdir(REPO)
+    return run_rebuild(base().Config(), a.platform, a.evidence, a.archive_dir)
 
 
 if __name__ == "__main__":

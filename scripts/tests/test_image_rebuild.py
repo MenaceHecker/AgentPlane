@@ -192,5 +192,737 @@ class UnchangedPathsTests(unittest.TestCase):
                          "ecafac05c5234772cd6b305b1b40536f56a9edf4")
 
 
+# ======================================================================================================
+# Lifecycle controls: stub docker/trivy/scanner and synthetic `docker save` archives. No real tool runs.
+# ======================================================================================================
+import hashlib  # noqa: E402
+import io  # noqa: E402
+import socket  # noqa: E402
+import tarfile  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+import time  # noqa: E402
+
+sys.path.insert(0, HERE)
+import test_budget_store as TB  # noqa: E402  (module only: its test classes are not imported into this namespace)
+
+B = R.base()
+DOC, DOC_SHA = R.load_inputs(REPO)
+SUMS = R.go_sum_lines(REPO)
+BIN_SHA_PLACEHOLDER = None
+
+DOCKER = r'''#!%(py)s
+import json, os, shutil, sys, time
+HERE = os.path.dirname(os.path.abspath(__file__))
+sc = json.load(open(os.path.join(HERE, "scenario.json")))
+args = sys.argv[1:]
+tool = os.path.basename(sys.argv[0])
+with open(os.path.join(HERE, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"tool": tool, "argv": args, "cwd": os.getcwd()}) + "\n")
+if tool == "trivy":
+    sys.stdout.write("Version: 0.76.2\n"); sys.exit(0)
+a0 = args[0] if args else ""
+sub = " ".join(args[:2]) if a0 in ("context", "image", "manifest") else a0
+if sub == "context inspect":
+    print(sc["endpoint"]); sys.exit(0)
+if sub == "version":
+    print(json.dumps({"client": "28.0.0", "server": "28.0.0", "os": "linux", "arch": sc["arch"]})); sys.exit(0)
+if sub == "pull":
+    print("pulled"); sys.exit(0)
+if sub == "image inspect":
+    ref = args[-1]
+    if ref == sc["tag"]:
+        print(json.dumps({"id": sc["final_id"], "os": "linux", "arch": sc["arch"], "repo_digests": []})); sys.exit(0)
+    print(json.dumps({"id": sc["compiler_config"], "os": "linux", "arch": sc["arch"], "repo_digests": [sc["compiler_repo"] + "@" + sc["compiler_index"]]})); sys.exit(0)
+if sub == "manifest inspect":
+    ref = args[2]
+    if ref.endswith(sc["compiler_index"]):
+        print(json.dumps({"manifests": [{"digest": d, "platform": {"os": "linux", "architecture": a}} for a, d in sc["compiler_children"].items()]})); sys.exit(0)
+    print(json.dumps({"config": {"digest": sc["compiler_config"]}})); sys.exit(0)
+if sub == "build":
+    if sc.get("build_sleep"):
+        time.sleep(sc["build_sleep"])
+    sys.stdout.write(sc.get("build_log", ""))
+    sys.exit(sc.get("build_rc", 0))
+if sub == "save":
+    out = args[args.index("--output") + 1]
+    if sc.get("save_rc"):
+        sys.exit(sc["save_rc"])
+    shutil.copy(sc["archive"], out); sys.exit(0)
+sys.stderr.write("stub docker: unexpected %%s\n" %% sub); sys.exit(97)
+'''
+
+SCAN = r'''#!%(py)s
+import json, os, shutil, sys
+stubs = os.path.dirname(shutil.which("docker"))
+sc = json.load(open(os.path.join(stubs, "scenario.json")))
+d = os.environ["SCAN_EVIDENCE_DIR"]
+kind = os.path.basename(d)
+with open(os.path.join(stubs, "calls.jsonl"), "a") as f:
+    f.write(json.dumps({"tool": "scan-mock-image.sh", "argv": sys.argv[1:], "kind": kind}) + "\n")
+rc = sc.get("scan_rc", {}).get(kind, 0)
+os.makedirs(d, exist_ok=True)
+if rc in (0, 1):
+    json.dump({"SchemaVersion": 2, "ArtifactType": "container_image", "ArtifactName": "x", "Metadata": {"ImageID": sys.argv[1]},
+               "Trivy": {"Version": "0.76.2"}, "Results": [{"Target": "t", "Class": "os-pkgs", "Type": "debian", "Vulnerabilities": (
+                   [{"VulnerabilityID": "CVE-0000-0001", "PkgName": "libfoo", "InstalledVersion": "1", "FixedVersion": "2", "Severity": "HIGH"}] if rc == 1 else [])}]},
+              open(os.path.join(d, "trivy-report.json"), "w"))
+    json.dump({"Version": "0.76.2", "VulnerabilityDB": {"Version": 2, "UpdatedAt": "x", "DownloadedAt": "y"}}, open(os.path.join(d, "trivy-version.json"), "w"))
+    open(os.path.join(d, "scan.log"), "w").write("scan log\n")
+sys.exit(rc)
+'''
+
+
+def fake_gosu(arch, strip=False, extra=b"", go=b"go1.27.5", dynamic=False, machine=None, ldflags=False, vcs=False, drop=()):
+    """A minimal ELF carrying the build record the approved flags produce (real `go version -m` text, see the probe in the report)."""
+    phnum = 2
+    hdr = bytearray(64)
+    hdr[0:4] = b"\x7fELF"
+    hdr[4], hdr[5], hdr[6] = 2, 1, 1
+    hdr[18:20] = (machine if machine is not None else R.ELF_MACHINE[arch]).to_bytes(2, "little")
+    hdr[32:40] = (64).to_bytes(8, "little")
+    hdr[54:56] = (56).to_bytes(2, "little")
+    hdr[56:58] = phnum.to_bytes(2, "little")
+    ph = b"".join((t).to_bytes(4, "little") + b"\0" * 52 for t in ((1, 3) if dynamic else (1, 1)))
+    info = [b"path\tgithub.com/tianon/gosu", b"mod\tgithub.com/tianon/gosu\t(devel)\t"]
+    for (mod, ver), h in sorted(SUMS.items()):
+        info.append(("dep\t%s\t%s\t%s" % (mod, ver, h)).encode())
+    info += [b"build\t-buildmode=exe", b"build\t-compiler=gc", b"build\t-trimpath=true", b"build\tCGO_ENABLED=0", b"build\tGOARCH=" + arch.encode(), b"build\tGOOS=linux"]
+    if ldflags:
+        info.append(b"build\t-ldflags=-s -w")
+    if vcs:
+        info.append(b"build\tvcs.revision=abc")
+    info = [i for i in info if i not in drop]
+    body = (b"" if strip else b"\xff Go buildinf:" + b"\0" * 16 + go + b"\n" + b"\n".join(info) + b"\n") + extra
+    return bytes(hdr) + ph + body
+
+
+def tar_bytes(members, gz=False):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz" if gz else "w") as t:
+        for name, data, mode, uid, gid, kind in members:
+            ti = tarfile.TarInfo(name)
+            ti.mode, ti.uid, ti.gid = mode, uid, gid
+            if kind == "dir":
+                ti.type = tarfile.DIRTYPE
+                t.addfile(ti)
+            elif kind == "sym":
+                ti.type, ti.linkname = tarfile.SYMTYPE, "x"
+                t.addfile(ti)
+            else:
+                ti.size = len(data)
+                t.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def base_config(arch):
+    return json.loads(slurp(os.path.join(REPO, R.PROVENANCE, "postgres-%s-config.json" % arch), "r"))
+
+
+def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False):
+    base = base_config(arch)
+    cfg = json.loads(json.dumps(base))
+    cfg["config"]["Labels"] = dict(cfg["config"].get("Labels") or {}, **R.NEW_LABELS)
+    binary = binary if binary is not None else fake_gosu(arch)
+    members = layer_members if layer_members is not None else [
+        ("usr/", b"", 0o755, 0, 0, "dir"), ("usr/local/", b"", 0o755, 0, 0, "dir"), ("usr/local/bin/", b"", 0o755, 0, 0, "dir"),
+        ("usr/local/bin/gosu", binary, 0o755, 0, 0, "file")]
+    new_layer = tar_bytes(members, gz=(fmt == "oci"))
+    base_layers = [tar_bytes([("base%d" % i, b"b", 0o644, 0, 0, "file")], gz=(fmt == "oci")) for i in range(len(base["rootfs"]["diff_ids"]))]
+    layers = base_layers + ([] if drop_layer else [new_layer]) + ([tar_bytes([("extra", b"x", 0o644, 0, 0, "file")])] if extra_layer else [])
+    diff = list(base["rootfs"]["diff_ids"]) + ([] if drop_layer else ["sha256:" + hashlib.sha256(new_layer).hexdigest()]) + (["sha256:" + "e" * 64] if extra_layer else [])
+    cfg["rootfs"] = {"type": "layers", "diff_ids": diff}
+    if mutate_cfg:
+        mutate_cfg(cfg)
+    craw = json.dumps(cfg).encode()
+    out = []
+    if fmt == "docker":
+        names = ["l%d/layer.tar" % i for i in range(len(layers))]
+        out += [("%s" % n, d) for n, d in zip(names, layers)]
+        out.append(("cfg.json", craw))
+        out.append(("manifest.json", json.dumps([{"Config": "cfg.json", "RepoTags": ["x:y"], "Layers": names}]).encode()))
+    else:
+        digs = ["sha256:" + hashlib.sha256(d).hexdigest() for d in layers]
+        cdig = "sha256:" + hashlib.sha256(craw).hexdigest()
+        man = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+                          "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": cdig, "size": len(craw)},
+                          "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": d, "size": len(x)} for d, x in zip(digs, layers)]}).encode()
+        mdig = "sha256:" + hashlib.sha256(man).hexdigest()
+        out += [("blobs/sha256/" + d.split(":")[1], x) for d, x in zip(digs, layers)]
+        out += [("blobs/sha256/" + cdig.split(":")[1], craw), ("blobs/sha256/" + mdig.split(":")[1], man), ("oci-layout", b'{"imageLayoutVersion":"1.0.0"}'),
+                ("index.json", json.dumps({"schemaVersion": 2, "manifests": [{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": mdig, "size": len(man)}]}).encode())]
+    with tarfile.open(path, "w") as t:
+        for name, data in out:
+            ti = tarfile.TarInfo(name)
+            ti.size = len(data)
+            t.addfile(ti, io.BytesIO(data))
+    return hashlib.sha256(binary).hexdigest()
+
+
+class ArchiveAnalysisTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = _tempfile.mkdtemp(prefix="rebuild-arch-")
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def analyze(self, arch="arm64", **kw):
+        path = os.path.join(self.tmp, "a%d.tar" % len(os.listdir(self.tmp)))
+        sha = make_archive(path, arch, **kw)
+        rec, problems = R.analyze_archive(path, arch, base_config(arch), SUMS)
+        return rec, problems, sha
+
+    def test_a_faithful_rebuild_passes_in_both_archive_layouts_and_both_architectures(self):
+        for arch in ("amd64", "arm64"):
+            for fmt in ("docker", "oci"):
+                with self.subTest("%s %s" % (arch, fmt)):
+                    rec, problems, sha = self.analyze(arch, fmt=fmt)
+                    self.assertEqual(problems, [])
+                    self.assertEqual(rec["binary_sha256"], sha)
+                    self.assertEqual(rec["format"], "oci-layout" if fmt == "oci" else "docker-archive")
+                    self.assertEqual(len(rec["layers"]), len(base_config(arch)["rootfs"]["diff_ids"]) + 1)
+
+    def test_only_gosu_may_change(self):
+        reg = lambda n, d=b"x": (n, d, 0o644, 0, 0, "file")
+        good = [("usr/local/bin/gosu", fake_gosu("arm64"), 0o755, 0, 0, "file")]
+        cases = {
+            "another file in the layer": good + [reg("etc/passwd")],
+            "a different path": [("usr/bin/gosu", fake_gosu("arm64"), 0o755, 0, 0, "file")],
+            "a whiteout deleting a file": good + [reg("usr/local/bin/.wh.other")],
+            "a symlink": good + [("usr/local/bin/sh", b"", 0o777, 0, 0, "sym")],
+            "an extra directory": good + [("etc/", b"", 0o755, 0, 0, "dir")],
+            "setuid": [("usr/local/bin/gosu", fake_gosu("arm64"), 0o4755, 0, 0, "file")],
+            "not root-owned": [("usr/local/bin/gosu", fake_gosu("arm64"), 0o755, 1000, 1000, "file")],
+            "group writable": [("usr/local/bin/gosu", fake_gosu("arm64"), 0o775, 0, 0, "file")],
+            "two copies": good + good,
+            "empty layer": [],
+        }
+        for name, members in cases.items():
+            with self.subTest(name):
+                _, problems, _ = self.analyze(layer_members=members)
+                self.assertNotEqual(problems, [], name)
+
+    def test_the_base_layers_config_and_labels_must_be_preserved(self):
+        def cfgs(fn):
+            return lambda c: fn(c)
+        cases = {
+            "entrypoint changed": cfgs(lambda c: c["config"].__setitem__("Entrypoint", ["/bin/sh"])),
+            "cmd changed": cfgs(lambda c: c["config"].__setitem__("Cmd", ["x"])),
+            "user changed": cfgs(lambda c: c["config"].__setitem__("User", "0")),
+            "env added": cfgs(lambda c: c["config"]["Env"].append("EVIL=1")),
+            "volume dropped": cfgs(lambda c: c["config"].pop("Volumes", None)),
+            "extra label": cfgs(lambda c: c["config"]["Labels"].__setitem__("x", "y")),
+            "label spoofed": cfgs(lambda c: c["config"]["Labels"].__setitem__("org.agentplane.rebuild.go-version", "go1.99")),
+            "base layer replaced": cfgs(lambda c: c["rootfs"]["diff_ids"].__setitem__(0, "sha256:" + "d" * 64)),
+            "wrong architecture": cfgs(lambda c: c.__setitem__("architecture", "amd64")),
+        }
+        for name, fn in cases.items():
+            with self.subTest(name):
+                _, problems, _ = self.analyze(mutate_cfg=fn)
+                self.assertNotEqual(problems, [], name)
+        for name, kw in {"no new layer": {"drop_layer": True}, "two new layers": {"extra_layer": True}}.items():
+            with self.subTest(name):
+                self.assertNotEqual(self.analyze(**kw)[1], [], name)
+
+    def test_a_spoofed_stripped_or_foreign_binary_is_rejected(self):
+        cases = {
+            "stripped build information": fake_gosu("arm64", strip=True),
+            "wrong compiler": fake_gosu("arm64", go=b"go1.24.6"),
+            "wrong architecture build": fake_gosu("amd64"),
+            "wrong ELF machine": fake_gosu("arm64", machine=0x3E),
+            "dynamically linked": fake_gosu("arm64", dynamic=True),
+            "ldflags used": fake_gosu("arm64", ldflags=True),
+            "vcs stamped": fake_gosu("arm64", vcs=True),
+            "trimpath missing": fake_gosu("arm64", drop=(b"build\t-trimpath=true",)),
+            "cgo on": fake_gosu("arm64", drop=(b"build\tCGO_ENABLED=0",), extra=b"build\tCGO_ENABLED=1"),
+            "extra dependency": fake_gosu("arm64", extra=b"dep\texample.invalid/x\tv1.0.0\th1:abc"),
+            "dependency sum differs": fake_gosu("arm64").replace(b"h1:kunALQeHf1", b"h1:XXXXXXXXXX"),
+            "not an ELF": b"#!/bin/sh\necho hi\n",
+        }
+        for name, binary in cases.items():
+            with self.subTest(name):
+                _, problems, _ = self.analyze("arm64", binary=binary)
+                self.assertNotEqual(problems, [], name)
+
+    def test_a_corrupt_or_foreign_archive_is_never_accepted(self):
+        path = os.path.join(self.tmp, "bad.tar")
+        for name, content in {"not a tar": b"junk" * 100, "empty tar": tar_bytes([])}.items():
+            with self.subTest(name):
+                with open(path, "wb") as fh:
+                    fh.write(content)
+                self.assertNotEqual(R.analyze_archive(path, "arm64", base_config("arm64"), SUMS)[1], [])
+        self.assertNotEqual(R.analyze_archive(os.path.join(self.tmp, "missing.tar"), "arm64", base_config("arm64"), SUMS)[1], [])
+        # a layer blob that does not match its descriptor digest (OCI) is detected
+        p2 = os.path.join(self.tmp, "oci.tar")
+        make_archive(p2, "arm64", fmt="oci")
+        with tarfile.open(p2) as t:
+            off = next(m.offset_data for m in t if m.name.startswith("blobs/sha256/") and m.size > 20)
+        with open(p2, "r+b") as fh:
+            fh.seek(off + 12)
+            byte = fh.read(1)
+            fh.seek(off + 12)
+            fh.write(bytes([byte[0] ^ 0xFF]))
+        self.assertNotEqual(R.analyze_archive(p2, "arm64", base_config("arm64"), SUMS)[1], [])
+
+
+def jload(path):
+    return json.loads(slurp(path))
+
+
+def jlines(path):
+    return [json.loads(l) for l in slurp(path).splitlines() if l.strip()]
+
+
+class Life(unittest.TestCase):
+    """Runs the production lifecycle in process through its Config seam, with stubs only."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = os.path.realpath(_tempfile.mkdtemp(prefix="rebuild-tmpl."))
+        repo = os.path.join(cls.root, "repo")
+        for rel in R.REBUILD_SOURCE_FILES + (R.PROVENANCE, "scripts/budget-image-candidates.json"):
+            src, dst = os.path.join(REPO, rel), os.path.join(repo, rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.isdir(src):
+                shutil.copytree(src, dst, dirs_exist_ok=True)
+            else:
+                shutil.copy(src, dst)
+        TB.sh("git", "init", "-q", cwd=repo)
+        TB.sh("git", "config", "user.email", "t@example.invalid", cwd=repo)
+        TB.sh("git", "config", "user.name", "t", cwd=repo)
+        TB.sh("git", "add", "-A", cwd=repo)
+        TB.sh("git", "commit", "-q", "-m", "base", cwd=repo)
+        base = TB.sh("git", "rev-parse", "HEAD", cwd=repo)
+        pins = jload(os.path.join(repo, "scripts", "budget-store-pins.json"))
+        pins["baseline"]["sha"] = base
+        TB.write(os.path.join(repo, "scripts", "budget-store-pins.json"), json.dumps(pins, indent=2) + "\n")
+        TB.write(os.path.join(repo, "scripts", "scan-mock-image.sh"), SCAN % {"py": sys.executable}, 0o755)
+        TB.sh("git", "add", "-A", cwd=repo)
+        TB.sh("git", "commit", "-q", "-m", "fixture", cwd=repo)
+        cls.template = repo
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.root, ignore_errors=True)
+
+    def setUp(self):
+        self.tmp = os.path.realpath(_tempfile.mkdtemp(prefix="rebuild-test."))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.n = 0
+
+    def scenario(self, plat, **over):
+        arch = R.ARCH[plat]
+        golang = DOC["golang"]
+        sc = {"arch": arch, "tag": DOC["output_tag"], "final_id": "sha256:" + "f" * 64,
+              "compiler_config": golang["platforms"][plat]["config"], "compiler_index": golang["index"],
+              "compiler_repo": golang["repository"], "compiler_children": {R.ARCH[p]: e["child"] for p, e in golang["platforms"].items()}}
+        sc.update(over)
+        return sc
+
+    def run_one(self, plat="linux/arm64", scenario=None, log_sha=None, mutate_repo=None, evidence=None, archive_dir=None, tweak=None, **archive_kw):
+        self.n += 1
+        arch = R.ARCH[plat]
+        repo = os.path.join(self.tmp, "repo%d" % self.n)
+        shutil.copytree(self.template, repo)
+        if mutate_repo:
+            mutate_repo(repo)
+            TB.sh("git", "add", "-A", cwd=repo)
+            TB.sh("git", "commit", "-q", "--allow-empty", "-m", "mutate", cwd=repo)
+        stubs = os.path.join(self.tmp, "stubs%d" % self.n)
+        os.makedirs(stubs)
+        for tool in ("docker", "trivy"):
+            TB.write(os.path.join(stubs, tool), DOCKER % {"py": sys.executable}, 0o755)
+        arch_path = os.path.join(self.tmp, "fake%d.tar" % self.n)
+        sha = make_archive(arch_path, arch, **archive_kw)
+        sha = log_sha or sha
+        log = "#9 0.5 /out/gosu: go1.27.5\n#9 0.5 \tpath\tgithub.com/tianon/gosu\n#9 0.6 %s  /out/gosu\n" % sha
+        sd = os.path.join(self.tmp, "sock%d" % self.n)
+        os.makedirs(sd)
+        path = os.path.join(sd, "s")
+        srv = socket.socket(socket.AF_UNIX)
+        srv.bind(path)
+        self.addCleanup(srv.close)
+        sc = self.scenario(plat, archive=arch_path, build_log=log, endpoint="unix://" + path)
+        sc.update(scenario or {})
+        TB.write(os.path.join(stubs, "scenario.json"), json.dumps(sc))
+        wd = os.path.join(self.tmp, "wd%d" % self.n)
+        os.makedirs(wd)
+        env = {"PATH": stubs + ":" + TB.SYSBIN, "HOME": self.tmp, "TMPDIR": wd, "LANG": "C", "DOCKER_HOST": "unix://" + path}
+        cfg = B.Config(repo=repo, pins_path=os.path.join(repo, "scripts", "budget-store-pins.json"), env=env, tmpdir=wd, machine=arch, out=io.StringIO())
+        cfg.term, cfg.kill = 2.0, 1.0
+        cfg.t.update({"pull": 20, "scan": 20, "git": 20, "tool": 20, "docker": 20, "manifest": 20})
+        if tweak:
+            tweak(cfg)
+        ev = evidence or os.path.join(self.tmp, "ev%d" % self.n)
+        ad = archive_dir or os.path.join(self.tmp, "ar%d" % self.n)
+        rc = R.run_rebuild(cfg, plat, ev, ad)
+        out = cfg.out.getvalue()
+        calls = jlines(os.path.join(stubs, "calls.jsonl")) if os.path.exists(os.path.join(stubs, "calls.jsonl")) else []
+        return type("Run", (), {"rc": rc, "out": out, "ev": ev, "ad": ad, "calls": calls, "repo": repo, "cfg": cfg, "wd": wd, "plat": plat, "stubs": stubs})
+
+    def subs(self, r):
+        return [(c["argv"][0] if c["argv"][0] not in ("image", "manifest", "context") else " ".join(c["argv"][:2])) for c in r.calls if c["tool"] == "docker"]
+
+    def archive_file(self, r):
+        return os.path.join(r.ad, "P2-T3-image-rebuild-r4-%s.tar" % r.plat.replace("/", "-"))
+
+    def check(self, r, archive=True):
+        return R.check_evidence(r.ev, r.repo, self.archive_file(r) if archive else None)
+
+
+class LifecycleTests(Life):
+    def test_a_faithful_native_build_on_each_platform_passes_with_the_exact_command_set(self):
+        for plat in R.PLATFORMS:
+            with self.subTest(plat):
+                r = self.run_one(plat)
+                self.assertEqual(r.rc, 0, r.out)
+                self.assertEqual(self.check(r), (0, []))
+                subs = self.subs(r)
+                self.assertEqual(subs.count("build"), 1)
+                self.assertEqual(subs.count("save"), 1)
+                self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler", "scan-final"])
+                for forbidden in R.FORBIDDEN_DOCKER:
+                    self.assertNotIn(forbidden, subs)
+                res = jload(os.path.join(r.ev, "RESULT.json"))
+                self.assertEqual((res["scope"], res["database_created"], res["acceptance_eligible"], res["status"]),
+                                 ("build-and-scan-only", False, False, "PASS"))
+                self.assertIn("scope=build-and-scan-only database_created=false acceptance_eligible=false", r.out)
+                build = [c for c in r.calls if c["argv"][:1] == ["build"]][0]["argv"]
+                self.assertEqual(["docker"] + build, R.build_argv(DOC, plat, build[-1]))
+                self.assertEqual(os.listdir(r.wd), [], "the private workdir is removed")
+                self.assertEqual(os.stat(self.archive_file(r)).st_size > 0, True)
+
+    def test_the_ordering_scan_compiler_then_build_then_export_then_scan_final_is_enforced(self):
+        r = self.run_one()
+        order = [c["name"] for c in jload(os.path.join(r.ev, "commands.json"))["commands"]]
+        self.assertEqual([n for n in order if n in (R.STEP_COMPILER_SCAN, R.STEP_BUILD, R.STEP_SAVE, R.STEP_FINAL_SCAN)],
+                         [R.STEP_COMPILER_SCAN, R.STEP_BUILD, R.STEP_SAVE, R.STEP_FINAL_SCAN])
+
+    def test_a_failing_compiler_gate_prevents_the_build_and_is_exit_one(self):
+        r = self.run_one(scenario={"scan_rc": {"scan-compiler": 1}})
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertNotIn("build", self.subs(r))
+        self.assertNotIn("save", self.subs(r))
+        self.assertEqual(self.check(r, archive=False), (1, []))
+        self.assertEqual(jload(os.path.join(r.ev, "RESULT.json"))["status"], "GATE-FAIL")
+        self.assertEqual(os.listdir(r.ad), [], "no archive exists")
+
+    def test_an_incomplete_compiler_scan_also_prevents_the_build(self):
+        r = self.run_one(scenario={"scan_rc": {"scan-compiler": 2}})
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertNotIn("build", self.subs(r))
+        self.assertEqual(self.check(r, archive=False)[0], 2)
+
+    def test_a_failing_final_gate_is_exit_one_with_everything_retained_and_selects_nothing(self):
+        r = self.run_one(scenario={"scan_rc": {"scan-final": 1}})
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertEqual(self.check(r), (1, []))
+        res = jload(os.path.join(r.ev, "RESULT.json"))
+        self.assertEqual((res["status"], res["acceptance_eligible"], res["database_created"]), ("GATE-FAIL", False, False))
+        self.assertEqual(self.subs(r).count("build"), 1)
+        self.assertNotIn("run", self.subs(r))
+        disp = jload(os.path.join(r.repo, R.DISPOSITION))
+        self.assertEqual((disp["status"], disp["image_index"], disp["fixture_creation_permitted"]), ("PENDING_OWNER_IMAGE_SELECTION", None, False))
+
+    def test_an_incomplete_final_scan_is_exit_two(self):
+        r = self.run_one(scenario={"scan_rc": {"scan-final": 2}})
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertEqual(self.check(r)[0], 2)
+
+    def test_a_failed_or_timed_out_build_is_never_retried_and_is_non_pass(self):
+        r = self.run_one(scenario={"build_rc": 1})
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertEqual(self.subs(r).count("build"), 1)
+        self.assertNotIn("save", self.subs(r))
+        self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
+        self.assertEqual(self.check(r, archive=False)[0], 2)
+
+        def quick(cfg):
+            R.BUILD_TIMEOUT = 1
+        old = R.BUILD_TIMEOUT
+        self.addCleanup(setattr, R, "BUILD_TIMEOUT", old)
+        r = self.run_one(scenario={"build_sleep": 30}, tweak=quick)
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertEqual(self.subs(r).count("build"), 1, "a timeout is not retried")
+        self.assertIn("timed out", r.out)
+        self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"], "no final scan after an uncertain build")
+
+    def test_a_failed_export_stops_before_the_final_scan(self):
+        r = self.run_one(scenario={"save_rc": 1})
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
+
+    def test_identity_failures_in_the_built_image_stop_before_the_final_scan(self):
+        for name, kw in {
+            "extra file": {"layer_members": [("usr/local/bin/gosu", fake_gosu("arm64"), 0o755, 0, 0, "file"), ("etc/x", b"x", 0o644, 0, 0, "file")]},
+            "stripped binary": {"binary": fake_gosu("arm64", strip=True)},
+            "changed entrypoint": {"mutate_cfg": lambda c: c["config"].__setitem__("Entrypoint", ["/bin/sh"])},
+        }.items():
+            with self.subTest(name):
+                r = self.run_one(**kw)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"], "a failed identity analysis cannot reach a pass")
+                self.assertEqual(self.check(r)[0], 2)
+
+    def test_a_binary_that_differs_from_the_one_the_build_recorded_is_rejected(self):
+        r = self.run_one(log_sha="0" * 64)
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertIn("not the one the build recorded", r.out)
+
+    def test_source_or_module_mismatches_stop_before_any_docker_command(self):
+        def swap_source(repo):
+            p = os.path.join(repo, R.PROVENANCE, "gosu-source.tar.gz")
+            with open(p, "ab") as fh:
+                fh.write(b"\0")
+
+        def swap_input(repo):
+            p = os.path.join(repo, R.INPUTS_FILE)
+            d = json.loads(slurp(p))
+            d["gosu"]["go_sum_sha256"] = "0" * 64
+            TB.write(p, json.dumps(d, indent=2, sort_keys=True) + "\n")
+
+        def swap_module(repo):
+            p = os.path.join(repo, R.INPUTS_FILE)
+            d = json.loads(slurp(p))
+            d["gosu"]["modules"]["golang.org/x/sys"] = "v0.2.0"
+            TB.write(p, json.dumps(d, indent=2, sort_keys=True) + "\n")
+
+        def swap_compiler(repo):
+            p = os.path.join(repo, R.INPUTS_FILE)
+            d = json.loads(slurp(p))
+            d["golang"]["index"] = "sha256:" + "1" * 64
+            TB.write(p, json.dumps(d, indent=2, sort_keys=True) + "\n")
+        for name, fn in {"source archive": swap_source, "go.sum pin": swap_input, "module version": swap_module, "compiler index": swap_compiler}.items():
+            with self.subTest(name):
+                r = self.run_one(mutate_repo=fn)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual(r.calls, [], "nothing runs on mismatched inputs")
+
+    def test_a_non_native_platform_is_refused_before_any_pull(self):
+        r = self.run_one("linux/arm64", scenario={"arch": "amd64"})
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertNotIn("pull", self.subs(r))
+        self.assertNotIn("build", self.subs(r))
+
+    def test_compiler_identity_mismatches_never_scan_or_build(self):
+        other = "sha256:" + "9" * 64
+        for name, over in {"wrong config": {"compiler_config": other}, "wrong child": {"compiler_children": {"arm64": other, "amd64": other}}}.items():
+            with self.subTest(name):
+                r = self.run_one(scenario=over)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual([c for c in r.calls if c["tool"] == "scan-mock-image.sh"], [])
+                self.assertNotIn("build", self.subs(r))
+
+    def test_unsafe_destinations_are_refused_without_running_anything(self):
+        base = os.path.join(self.tmp, "same")
+        r = self.run_one(evidence=base, archive_dir=base)
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertEqual(r.calls, [])
+        inside = os.path.join(self.tmp, "outer")
+        os.makedirs(inside, mode=0o700)
+        r = self.run_one(evidence=inside, archive_dir=os.path.join(inside, "ar"))
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertEqual(r.calls, [])
+        inner = os.path.join(self.tmp, "repo%d" % (self.n + 1), "inside-the-checkout")
+        r = self.run_one(evidence=inner, archive_dir=os.path.join(self.tmp, "arx"))
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertEqual(r.calls, [])
+        self.assertFalse(os.path.exists(inner))
+
+    def test_the_command_allowlist_refuses_everything_else(self):
+        r = self.run_one()
+        Rb = R.make_lifecycle_class()
+        life = Rb.__new__(Rb)
+        life.doc, life.plat, life.archive_dir, life.ctx = DOC, "linux/arm64", self.tmp, os.path.join(self.tmp, "ctx")
+        def refuse(name, argv):
+            with self.assertRaises(B.StepFailure):
+                life.refuse_unlisted(name, argv)
+        for verb in ("run", "create", "start", "exec", "stop", "rm", "rmi", "kill", "cp", "commit", "push", "load", "login", "tag", "prune", "system", "container", "buildx"):
+            with self.subTest(verb):
+                refuse("x", ["docker", verb, "anything"])
+        refuse("build-final", ["docker", "build", "--platform", "linux/arm64", "--privileged", life.ctx])
+        for extra in (["--network", "host"], ["--secret", "id=x"], ["--cache-from", "type=registry,ref=x"], ["--output", "type=local,dest=/"], ["--push"]):
+            with self.subTest(extra):
+                refuse("build-final", R.build_argv(DOC, "linux/arm64", life.ctx) + extra)
+        refuse("other-name", R.build_argv(DOC, "linux/arm64", life.ctx))
+        refuse("export-archive", ["docker", "save", "--output", "/etc/passwd", DOC["output_tag"]])
+        refuse("export-archive", ["docker", "save", "--output", life.archive_path(), "postgres:17"])
+        for tool in ("sh", "python3", "go", "curl", "rm", "gitleaks"):
+            refuse("x", [tool, "-c", "true"])
+        life.refuse_unlisted("build-final", R.build_argv(DOC, "linux/arm64", life.ctx))
+        life.refuse_unlisted("export-archive", ["docker", "save", "--output", life.archive_path(), DOC["output_tag"]])
+        self.assertEqual(r.rc, 0)
+
+    def test_the_generic_harness_permissions_are_not_widened(self):
+        self.assertNotIn("build", B.SCAN_ONLY_DOCKER)
+        self.assertNotIn(("build",), B.SCAN_ONLY_DOCKER)
+        self.assertNotIn(("save",), B.SCAN_ONLY_DOCKER)
+        self.assertIn("build", B.FORBIDDEN_DOCKER)
+        self.assertIn("save", B.FORBIDDEN_DOCKER)
+        self.assertEqual(tuple(sorted(B.SCAN_ONLY_TOOLS)), tuple(sorted(("git", "trivy", "uname", "docker", "scan-mock-image.sh"))))
+
+
+class RetentionAndExportTests(Life):
+    def setUp(self):
+        super().setUp()
+        self.r = self.run_one()
+        self.assertEqual(self.r.rc, 0, self.r.out)
+
+    def copy_ev(self):
+        dst = os.path.join(self.tmp, "evcopy%d" % self.n)
+        self.n += 1
+        shutil.copytree(self.r.ev, dst)
+        for d, _, fs in os.walk(dst):
+            os.chmod(d, 0o700)
+        return dst
+
+    def check_copy(self, dst, archive=True):
+        return R.check_evidence(dst, self.r.repo, self.archive_file(self.r) if archive else None)
+
+    def reindex(self, dst):
+        os.unlink(os.path.join(dst, "INDEX.json"))
+        B.write_json(dst, "INDEX.json", B.build_index(dst, "reindexed"))
+
+    def test_an_untouched_copy_verifies_and_every_single_alteration_invalidates_it(self):
+        dst = self.copy_ev()
+        self.assertEqual(self.check_copy(dst), (0, []))
+        for rel in ("RESULT.json", "commands.json", "source.json", "tools.json", "inputs-observed.json", "compiler-observed.json", "final-observed.json",
+                    "build.json", "image-gate-compiler.json", "image-gate-final.json", "build/build.log", "scan-compiler/trivy-report.json",
+                    "scan-final/trivy-version.json", "scan-final/scan.log", "commands/01-source-head.log"):
+            with self.subTest("altered " + rel):
+                d2 = self.copy_ev()
+                with open(os.path.join(d2, rel), "ab") as fh:
+                    fh.write(b" ")
+                self.assertEqual(self.check_copy(d2)[0], 2, rel)
+            with self.subTest("removed " + rel):
+                d2 = self.copy_ev()
+                os.unlink(os.path.join(d2, rel))
+                self.assertEqual(self.check_copy(d2)[0], 2, rel)
+        with self.subTest("extra file"):
+            d2 = self.copy_ev()
+            TB.write(os.path.join(d2, "extra.json"), "{}")
+            self.assertEqual(self.check_copy(d2)[0], 2)
+        with self.subTest("index tampered"):
+            d2 = self.copy_ev()
+            idx = jload(os.path.join(d2, "INDEX.json"))
+            idx["files"][0]["sha256"] = "0" * 64
+            TB.write(os.path.join(d2, "INDEX.json"), json.dumps(idx))
+            self.assertEqual(self.check_copy(d2)[0], 2)
+
+    def test_the_archive_is_part_of_the_verdict(self):
+        dst = self.copy_ev()
+        self.assertEqual(self.check_copy(dst, archive=False)[0], 2, "a pass cannot be established without the archive")
+        arc = self.archive_file(self.r)
+        mod = os.path.join(self.tmp, "mod.tar")
+        shutil.copy(arc, mod)
+        with tarfile.open(mod) as t:
+            off = next(m.offset_data for m in t if m.size > 20)
+        with open(mod, "r+b") as fh:
+            fh.seek(off + 12)
+            byte = fh.read(1)
+            fh.seek(off + 12)
+            fh.write(bytes([byte[0] ^ 0xFF]))
+        self.assertEqual(R.check_evidence(dst, self.r.repo, mod)[0], 2)
+        other = os.path.join(self.tmp, "other.tar")
+        make_archive(other, "arm64", binary=fake_gosu("arm64", extra=b"different"))
+        code, problems = R.check_evidence(dst, self.r.repo, other)
+        self.assertEqual(code, 2, problems)
+        self.assertEqual(R.check_evidence(dst, self.r.repo, os.path.join(self.tmp, "absent.tar"))[0], 2)
+
+    def test_a_rewritten_verdict_cannot_turn_a_failing_gate_into_a_pass(self):
+        r = self.run_one(scenario={"scan_rc": {"scan-final": 1}})
+        self.assertEqual(r.rc, 1)
+        dst = os.path.join(self.tmp, "forged")
+        shutil.copytree(r.ev, dst)
+        for d, _, _ in os.walk(dst):
+            os.chmod(d, 0o700)
+        res = jload(os.path.join(dst, "RESULT.json"))
+        res["status"] = "PASS"
+        os.unlink(os.path.join(dst, "RESULT.json"))
+        B.write_json(dst, "RESULT.json", res)
+        self.reindex(dst)
+        code, problems = R.check_evidence(dst, r.repo, self.archive_file(r))
+        self.assertEqual(code, 2, problems)
+        gate = jload(os.path.join(dst, "image-gate-final.json"))
+        gate["scanner_exit"] = 0
+        os.unlink(os.path.join(dst, "image-gate-final.json"))
+        B.write_json(dst, "image-gate-final.json", gate)
+        self.reindex(dst)
+        self.assertEqual(R.check_evidence(dst, r.repo, self.archive_file(r))[0], 2)
+
+    def test_forged_scope_or_ledger_is_rejected(self):
+        for name, edit in {
+            "database created": lambda res: res.__setitem__("database_created", True),
+            "acceptance eligible": lambda res: res.__setitem__("acceptance_eligible", True),
+            "another scope": lambda res: res.__setitem__("scope", "acceptance"),
+            "another platform": lambda res: res.__setitem__("platform", "linux/amd64"),
+            "other inputs": lambda res: res.__setitem__("inputs_sha256", "0" * 64),
+        }.items():
+            with self.subTest(name):
+                dst = self.copy_ev()
+                res = jload(os.path.join(dst, "RESULT.json"))
+                edit(res)
+                os.unlink(os.path.join(dst, "RESULT.json"))
+                B.write_json(dst, "RESULT.json", res)
+                self.reindex(dst)
+                self.assertEqual(self.check_copy(dst)[0], 2, name)
+        for name, edit in {
+            "a docker run": lambda cmds: cmds[3].update(argv=["docker", "run", "x"], name=cmds[3]["name"]),
+            "a second build": lambda cmds: cmds.append(dict(cmds[-1], seq=len(cmds) + 1, name="build-again", argv=["docker", "build", "x"])),
+            "a timed out step": lambda cmds: cmds[0].update(timed_out=True),
+            "a failed step": lambda cmds: cmds[0].update(exit_code=1),
+        }.items():
+            with self.subTest(name):
+                dst = self.copy_ev()
+                led = jload(os.path.join(dst, "commands.json"))
+                edit(led["commands"])
+                os.unlink(os.path.join(dst, "commands.json"))
+                B.write_json(dst, "commands.json", led)
+                self.reindex(dst)
+                self.assertEqual(self.check_copy(dst)[0], 2, name)
+
+    def test_a_secret_like_string_in_evidence_is_refused(self):
+        dst = self.copy_ev()
+        with open(os.path.join(dst, "build/build.log"), "ab") as fh:
+            fh.write(("\nPOSTGRES_PASSWORD" + "=x\n").encode())
+        self.reindex(dst)
+        self.assertEqual(self.check_copy(dst)[0], 2)
+
+    def test_the_export_wrapper_kind_is_accepted_only_when_complete(self):
+        dst = self.copy_ev()
+        files = {rel: os.path.join(dst, rel) for rel in jload(os.path.join(dst, "INDEX.json")) and [f["path"] for f in jload(os.path.join(dst, "INDEX.json"))["files"]] + ["INDEX.json"]}
+        inv = [{"path": rel, "bytes": os.path.getsize(p), "sha256": hashlib.sha256(slurp(p, "rb")).hexdigest()} for rel, p in sorted(files.items())]
+        man = {"schema": 2, "kind": "image-rebuild", "complete": True, "evidence_directory_present": True, "missing_expected": [], "withheld": [], "excluded": [],
+               "secret_check": {"tool": "gitleaks", "version": "8.30.1", "status": "passed"}, "files": inv}
+        TB.write(os.path.join(dst, "export-manifest.json"), json.dumps(man))
+        self.assertEqual(self.check_copy(dst), (0, []))
+        man["complete"] = False
+        TB.write(os.path.join(dst, "export-manifest.json"), json.dumps(man))
+        self.assertEqual(self.check_copy(dst)[0], 2)
+        man.update(complete=True, kind="scan-only")
+        TB.write(os.path.join(dst, "export-manifest.json"), json.dumps(man))
+        self.assertEqual(self.check_copy(dst)[0], 2)
+
+
+class CliTests(unittest.TestCase):
+    def test_the_cli_requires_every_run_argument_and_runs_nothing_without_them(self):
+        for argv in (["--run"], ["--run", "--platform", "linux/amd64"], ["--run", "--platform", "linux/386", "--evidence", "/x", "--archive-dir", "/y"],
+                     ["--check", "--platform", "linux/amd64"], ["--check", "--archive", "x"]):
+            with self.subTest(argv):
+                with open(os.devnull, "w") as sink:
+                    old = sys.stderr
+                    sys.stderr = sink
+                    try:
+                        with self.assertRaises(SystemExit) as cm:
+                            R.main(argv)
+                    finally:
+                        sys.stderr = old
+                self.assertEqual(cm.exception.code, 2)
+
+    def test_no_docker_is_ever_started_by_the_check_modes(self):
+        # --check and --check-evidence never touch a tool: they must work with an empty PATH
+        env = {"PATH": "/nonexistent", "HOME": "/nonexistent"}
+        p = subprocess.run([sys.executable, "-I", os.path.join(REPO, "scripts", "budget-image-rebuild", "rebuild.py"), "--check"],
+                           env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr.decode())
+
+
 if __name__ == "__main__":
     unittest.main()
