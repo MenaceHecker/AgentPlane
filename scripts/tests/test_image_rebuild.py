@@ -1177,6 +1177,23 @@ class WorkflowControlTests(unittest.TestCase):
         self.assertEqual(w.count("retention-days:"), 2)
         self.assertNotIn("retention-days: 30", w)
 
+    def test_the_rebuild_suite_runs_in_ordinary_ci_after_gitleaks_and_before_the_image_gate(self):
+        ci = slurp(os.path.join(REPO, ".github", "workflows", "ci.yml"))
+        job = ci[ci.index("  budget-store:\n"):]
+        names = ("Install gitleaks (checksum-verified)", "Offline harness controls", "Offline rebuild-tooling controls",
+                 "Validate pins and tool identities", "Complete database matrix")
+        order = [job.index("- name: " + n) for n in names]
+        self.assertEqual(order, sorted(order))
+        step = job[order[2]:order[3]]
+        self.assertIn("python3 -B -I -m unittest discover -s scripts/tests -p 'test_image_rebuild.py' -v", step)
+        self.assertNotIn("if:", step, "it runs whenever the job reaches it; the later image gate cannot skip it")
+        self.assertIn("timeout-minutes: 3", step)
+        for forbidden in ("rebuild.py --run", "docker build", "docker save", "budget-image-rebuild-r4", "image-rebuild-r4-request"):
+            self.assertNotIn(forbidden, step)
+        self.assertFalse(os.path.exists(os.path.join(REPO, V.REQUEST)))
+        total = sum(int(x) for x in re.findall(r"timeout-minutes: (\d+)", job[job.index("    steps:"):]))
+        self.assertLessEqual(total, 15)
+
     def test_the_consumed_evaluation_workflow_and_validator_are_unchanged(self):
         for path in (".github/workflows/budget-image-evaluation.yml", "scripts/validate-image-evaluation-request.py"):
             self.assertEqual(TB.sh("git", "diff", "--name-only", UnchangedPathsTests.BASE, "HEAD", "--", path, cwd=REPO), "", path)
