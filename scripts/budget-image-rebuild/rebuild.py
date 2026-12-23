@@ -19,6 +19,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -350,13 +351,41 @@ def new_layer_problems(blob_fh, arch, sums):
     return p, binary
 
 
-def analyze_archive(path, arch, base_config, sums):
-    """Parse a `docker save` archive (docker-archive or OCI layout) without extracting it and compare it with the pinned
-    base config. Returns (record, problems). Layers are hashed from the archive's own bytes."""
+ARCHIVE_ROOT_FILES = ("manifest.json", "index.json", "oci-layout", "repositories")
+MAX_ARCHIVE = 1 << 30
+
+
+def _digest_of(data):
+    return "sha256:" + sha(data)
+
+
+def _stream_hashes(fh, gz):
+    """(raw sha256, raw size, uncompressed sha256) of a blob; the uncompressed hash is the layer's diff_id."""
+    import gzip
+    import hashlib
+    raw, size = hashlib.sha256(), 0
+    fh.seek(0)
+    for chunk in iter(lambda: fh.read(1 << 20), b""):
+        raw.update(chunk)
+        size += len(chunk)
+    if not gz:
+        return raw.hexdigest(), size, raw.hexdigest()
+    fh.seek(0)
+    unc = hashlib.sha256()
+    with gzip.GzipFile(fileobj=fh) as g:
+        for chunk in iter(lambda: g.read(1 << 20), b""):
+            unc.update(chunk)
+    return raw.hexdigest(), size, unc.hexdigest()
+
+
+def analyze_archive(path, arch, base_config, sums, image_id=None):
+    """Validate a `docker save` archive (docker-archive or OCI layout) without extracting it: the complete member inventory,
+    every blob's real hashes and sizes against its descriptors and the config's diff_ids, the preserved base chain, the single
+    new layer and (when given) the archive config's digest against the inspected/scanned image ID. Returns (record, problems)."""
+    import hashlib
     p, rec = [], {"archive_sha256": None, "archive_bytes": None}
     try:
         rec["archive_bytes"] = os.path.getsize(path)
-        import hashlib
         h = hashlib.sha256()
         with open(path, "rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -364,41 +393,64 @@ def analyze_archive(path, arch, base_config, sums):
         rec["archive_sha256"] = h.hexdigest()
     except OSError as exc:
         return rec, ["the archive cannot be read: %s" % exc]
-    if rec["archive_bytes"] > (1 << 30):
+    if rec["archive_bytes"] > MAX_ARCHIVE:
         p.append("the archive exceeds the 1 GiB limit")
+    t = None
     try:
         t = tarfile.open(path, "r:")
-    except (tarfile.TarError, OSError) as exc:
-        return rec, p + ["the archive is not a readable tar: %s" % exc]
+        members = t.getmembers()
+    except (tarfile.TarError, OSError, EOFError) as exc:
+        if t is not None:
+            t.close()
+        return rec, p + ["the archive is not a readable, complete tar: %s" % exc]
     with t:
-        names = {m.name: m for m in t if m.isreg()}
+        names, dirs = {}, set()
+        for m in members:
+            name = m.name.rstrip("/")
+            if not name or name.startswith("/") or ".." in name.split("/") or name.startswith("./"):
+                p.append("the archive has an unsafe member name %r" % m.name)
+            elif name in names or name in dirs:
+                p.append("the archive lists %r more than once" % name)
+            elif m.isdir():
+                dirs.add(name)
+            elif m.isreg():
+                names[name] = m
+            else:
+                p.append("the archive member %r is a link or special file" % m.name)
+        rec["inventory"] = sorted(names)
 
         def blob(name):
-            m = names.get(name)
-            if m is None:
-                raise KeyError(name)
-            return t.extractfile(m)
+            return t.extractfile(names[name])
 
         try:
+            referenced, expect = set(), {}          # expect[name] = (descriptor digest, descriptor size) where a descriptor exists
             if "index.json" in names and "oci-layout" in names:
                 rec["format"] = "oci-layout"
-                idx = json.loads(blob("index.json").read())
-                rec["index_sha256"] = sha(blob("index.json").read())
-                ms = [m for m in idx.get("manifests", []) if "manifest" in str(m.get("mediaType", ""))]
-                if len(ms) != 1:
-                    return rec, p + ["the OCI index must reference exactly one image manifest, found %d" % len(ms)]
-                mpath = "blobs/sha256/" + ms[0]["digest"].split(":", 1)[1]
-                mraw = blob(mpath).read()
-                if "sha256:" + sha(mraw) != ms[0]["digest"]:
-                    p.append("the image manifest blob does not match its descriptor digest")
+                iraw = blob("index.json").read()
+                rec["index_sha256"] = sha(iraw)
+                allm = json.loads(iraw).get("manifests", [])
+                ms = [m for m in allm if "manifest" in str(m.get("mediaType", ""))]
+                if len(allm) != 1 or len(ms) != 1:
+                    return rec, p + ["the OCI index must reference exactly one image manifest"]
+                mname = "blobs/sha256/" + ms[0]["digest"].split(":", 1)[1]
+                expect[mname] = (ms[0]["digest"], ms[0].get("size"))
+                mraw = blob(mname).read()
                 man = json.loads(mraw)
                 if "manifests" in man:
                     return rec, p + ["the archive's top descriptor is an index, not a single native image manifest"]
                 cfg_name = "blobs/sha256/" + man["config"]["digest"].split(":", 1)[1]
-                layer_names = ["blobs/sha256/" + l["digest"].split(":", 1)[1] for l in man["layers"]]
-                rec["manifest_digest"] = ms[0]["digest"]
-                rec["config_descriptor"] = man["config"]["digest"]
-                rec["layer_descriptors"] = [l["digest"] for l in man["layers"]]
+                expect[cfg_name] = (man["config"]["digest"], man["config"].get("size"))
+                layer_names = []
+                for l in man["layers"]:
+                    ln = "blobs/sha256/" + l["digest"].split(":", 1)[1]
+                    layer_names.append(ln)
+                    expect[ln] = (l["digest"], l.get("size"))
+                referenced |= {mname, cfg_name, *layer_names}
+                rec.update(manifest_digest=ms[0]["digest"], config_descriptor=man["config"]["digest"], layer_descriptors=[l["digest"] for l in man["layers"]])
+                if "manifest.json" in names:                    # Docker also writes its own manifest: it must agree
+                    dm = json.loads(blob("manifest.json").read())
+                    if not isinstance(dm, list) or len(dm) != 1 or dm[0].get("Config") != cfg_name or list(dm[0].get("Layers", [])) != layer_names:
+                        p.append("manifest.json disagrees with the OCI manifest about the config or layers")
             elif "manifest.json" in names:
                 rec["format"] = "docker-archive"
                 mraw = blob("manifest.json").read()
@@ -407,30 +459,45 @@ def analyze_archive(path, arch, base_config, sums):
                 if not isinstance(man, list) or len(man) != 1:
                     return rec, p + ["the archive must hold exactly one image"]
                 cfg_name, layer_names = man[0]["Config"], list(man[0]["Layers"])
+                referenced |= {cfg_name, *layer_names}
             else:
                 return rec, p + ["the archive has neither an OCI index nor a Docker manifest"]
+            for name in sorted(referenced):
+                if name not in names:
+                    return rec, p + ["the archive lacks the referenced file %r" % name]
+            if len(set(layer_names)) != len(layer_names):
+                p.append("the manifest references a layer more than once")
+            allowed = referenced | set(ARCHIVE_ROOT_FILES)
+            for name in sorted(set(names) - allowed):
+                p.append("the archive holds %r, which the image does not reference (unreferenced payload)" % name)
+            for d in sorted(dirs):
+                if not any(a == d or a.startswith(d + "/") for a in allowed):
+                    p.append("the archive holds the directory %r that leads to no referenced file" % d)
             craw = blob(cfg_name).read()
             rec["config_sha256"] = sha(craw)
-            if cfg_name.startswith("blobs/sha256/") and cfg_name.split("/")[-1] != rec["config_sha256"]:
-                p.append("the config blob does not match its descriptor digest")
             cfg = json.loads(craw)
-            layer_hashes = []
-            for ln in layer_names:
-                import hashlib
-                h, n = hashlib.sha256(), 0
+            if cfg_name in expect and expect[cfg_name] != (_digest_of(craw), len(craw)):
+                p.append("the config blob does not match its descriptor digest and size")
+            if rec["format"] == "oci-layout" and expect.get(mname) != (_digest_of(mraw), len(mraw)):
+                p.append("the image manifest blob does not match its descriptor digest and size")
+            diff_ids = (cfg.get("rootfs") or {}).get("diff_ids") or []
+            layers = []
+            for k, ln in enumerate(layer_names):
                 with blob(ln) as fh:
-                    for chunk in iter(lambda: fh.read(1 << 20), b""):
-                        h.update(chunk)
-                        n += len(chunk)
-                layer_hashes.append({"name": ln, "sha256": h.hexdigest(), "bytes": n})
-                if ln.startswith("blobs/sha256/") and ln.split("/")[-1] != h.hexdigest():
-                    p.append("layer blob %s does not match its descriptor digest" % ln)
-            rec["layers"] = layer_hashes
-        except (KeyError, ValueError, TypeError, AttributeError, IndexError, tarfile.TarError, OSError) as exc:
+                    head = fh.read(2)
+                    rawh, size, unch = _stream_hashes(fh, head == b"\x1f\x8b")
+                layers.append({"name": ln, "sha256": rawh, "bytes": size, "uncompressed_sha256": unch})
+                if ln in expect and expect[ln] != ("sha256:" + rawh, size):
+                    p.append("layer blob %s does not match its descriptor digest and size" % ln)
+                if k >= len(diff_ids) or diff_ids[k] != "sha256:" + unch:
+                    p.append("layer %d's actual uncompressed content (sha256:%s) is not its config diff_id %s" % (k, unch, diff_ids[k] if k < len(diff_ids) else None))
+            rec["layers"] = layers
+        except (KeyError, ValueError, TypeError, AttributeError, IndexError, tarfile.TarError, OSError, EOFError, zlib.error) as exc:
             return rec, p + ["the archive structure is not valid: %s: %s" % (type(exc).__name__, exc)]
-        diff_ids = (cfg.get("rootfs") or {}).get("diff_ids") or []
         base_ids = (base_config.get("rootfs") or {}).get("diff_ids") or []
         rec["diff_ids"] = diff_ids
+        if image_id is not None and image_id != "sha256:" + rec["config_sha256"]:
+            p.append("the archive's config digest sha256:%s is not the inspected and scanned image ID %s" % (rec["config_sha256"], image_id))
         if diff_ids[:len(base_ids)] != base_ids or len(base_ids) == 0:
             p.append("the base image's layers are not preserved unchanged at the bottom of the rebuilt image")
         if len(diff_ids) != len(base_ids) + 1 or len(layer_names) != len(diff_ids):
@@ -444,14 +511,19 @@ def analyze_archive(path, arch, base_config, sums):
         if cfg.get("architecture") != arch or cfg.get("os") != "linux":
             p.append("the rebuilt image is not native linux/%s" % arch)
         if len(layer_names) == len(base_ids) + 1:
+            import io
             with blob(layer_names[-1]) as fh:
-                import io
-                lp, binary = new_layer_problems(io.BytesIO(fh.read()) if (names[layer_names[-1]].size <= MAX_LAYER_SCAN) else fh, arch, sums)
+                lp, binary = new_layer_problems(io.BytesIO(fh.read()), arch, sums)
             p.extend(lp)
             if binary is not None:
                 rec["binary_sha256"] = sha(binary)
                 rec["binary_bytes"] = len(binary)
     return rec, p
+
+
+def load_base_config(repo, plat):
+    """The pinned base image config (committed provenance bytes, already identity-checked by input_problems)."""
+    return json.loads(read(os.path.join(repo, PROVENANCE, "postgres-%s-config.json" % ARCH[plat])).decode("utf-8"))
 
 
 # ======================================================================================================
@@ -683,9 +755,8 @@ def make_lifecycle_class():
             if not res.ok:
                 self.fail("exporting the native archive failed (%s)" % res.describe())
             self.steps_done.append(STEP_SAVE)
-            _, _, _ = pg_view(self.doc, "postgres", self.plat)
-            cfg_raw = B.read_bytes(os.path.join(self.cfg.repo, PROVENANCE, "postgres-%s-config.json" % ARCH[self.plat]))
-            rec, problems = analyze_archive(self.archive_path(), ARCH[self.plat], json.loads(cfg_raw.decode("utf-8")), self.sums)
+            rec, problems = analyze_archive(self.archive_path(), ARCH[self.plat], load_base_config(self.cfg.repo, self.plat), self.sums,
+                                            image_id=self.final["image_id"])
             self.final.update(rec)
             self.final["analysis_problems"] = problems
             if rec.get("binary_sha256") != self.build_info.get("log_binary_sha256"):
@@ -968,11 +1039,10 @@ def check_evidence(root, repo=REPO, archive=None):
     m = re.findall(r"([0-9a-f]{64})\s+/out/gosu", log)
     if not m or not re.search(r"/out/gosu:\s+go1\.27\.5\b", log) or build.get("log_binary_sha256") != (m[-1] if m else None):
         bad("the retained build log lacks a consistent `go version -m` header and binary hash")
-    cfg_raw = B.read_bytes(os.path.join(repo, PROVENANCE, "postgres-%s-config.json" % arch))
     if archive is None:
         bad("the archive was not supplied: the build cannot be verified end to end (exit 2, never a pass)")
     else:
-        rec, aprobs = analyze_archive(archive, arch, json.loads(cfg_raw.decode("utf-8")), go_sum_lines(repo))
+        rec, aprobs = analyze_archive(archive, arch, load_base_config(repo, plat), go_sum_lines(repo), image_id=final.get("image_id"))
         probs.extend("archive: " + x for x in aprobs)
         for k in ("archive_sha256", "archive_bytes", "binary_sha256", "config_sha256", "layers", "diff_ids"):
             if rec.get(k) != final.get(k):

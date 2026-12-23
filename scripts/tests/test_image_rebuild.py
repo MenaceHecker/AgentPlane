@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -322,11 +323,24 @@ def tar_bytes(members, gz=False):
     return buf.getvalue()
 
 
+def base_layer_tars(arch):
+    n = len(json.loads(slurp(os.path.join(REPO, R.PROVENANCE, "postgres-%s-config.json" % arch)))["rootfs"]["diff_ids"])
+    return [tar_bytes([("base%d" % i, ("base layer %d %s" % (i, arch)).encode(), 0o644, 0, 0, "file")]) for i in range(n)]
+
+
 def base_config(arch):
-    return json.loads(slurp(os.path.join(REPO, R.PROVENANCE, "postgres-%s-config.json" % arch), "r"))
+    """A SELF-CONSISTENT synthetic stand-in for the pinned base: the real config with diff_ids that are the true hashes of
+    synthetic base layer tars. (The real base layers are not available offline.) Tests patch R.load_base_config to it."""
+    cfg = json.loads(slurp(os.path.join(REPO, R.PROVENANCE, "postgres-%s-config.json" % arch)))
+    cfg["rootfs"]["diff_ids"] = ["sha256:" + hashlib.sha256(t).hexdigest() for t in base_layer_tars(arch)]
+    return cfg
 
 
-def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False):
+LAST = {}
+
+
+def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False,
+                 swap_layer=None, extra_members=(), bad_desc_size=False, bad_desc_digest=False):
     base = base_config(arch)
     cfg = json.loads(json.dumps(base))
     cfg["config"]["Labels"] = dict(cfg["config"].get("Labels") or {}, **R.NEW_LABELS)
@@ -334,36 +348,53 @@ def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, muta
     members = layer_members if layer_members is not None else [
         ("usr/", b"", 0o755, 0, 0, "dir"), ("usr/local/", b"", 0o755, 0, 0, "dir"), ("usr/local/bin/", b"", 0o755, 0, 0, "dir"),
         ("usr/local/bin/gosu", binary, 0o755, 0, 0, "file")]
-    new_layer = tar_bytes(members, gz=(fmt == "oci"))
-    base_layers = [tar_bytes([("base%d" % i, b"b", 0o644, 0, 0, "file")], gz=(fmt == "oci")) for i in range(len(base["rootfs"]["diff_ids"]))]
-    layers = base_layers + ([] if drop_layer else [new_layer]) + ([tar_bytes([("extra", b"x", 0o644, 0, 0, "file")])] if extra_layer else [])
-    diff = list(base["rootfs"]["diff_ids"]) + ([] if drop_layer else ["sha256:" + hashlib.sha256(new_layer).hexdigest()]) + (["sha256:" + "e" * 64] if extra_layer else [])
-    cfg["rootfs"] = {"type": "layers", "diff_ids": diff}
+    unc = list(base_layer_tars(arch)) + ([] if drop_layer else [tar_bytes(members)]) + ([tar_bytes([("extra", b"x", 0o644, 0, 0, "file")])] if extra_layer else [])
+    cfg["rootfs"] = {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(u).hexdigest() for u in unc]}
     if mutate_cfg:
         mutate_cfg(cfg)
+    shipped = list(unc)                       # what is actually archived; swap_layer changes bytes WITHOUT changing the claims
+    for k, data in (swap_layer or {}).items():
+        shipped[k] = data
+    blobs = [tar_bytes_gz(u) if fmt == "oci" else u for u in shipped]
     craw = json.dumps(cfg).encode()
     out = []
     if fmt == "docker":
-        names = ["l%d/layer.tar" % i for i in range(len(layers))]
-        out += [("%s" % n, d) for n, d in zip(names, layers)]
+        names = ["l%d/layer.tar" % i for i in range(len(blobs))]
+        out += list(zip(names, blobs))
         out.append(("cfg.json", craw))
         out.append(("manifest.json", json.dumps([{"Config": "cfg.json", "RepoTags": ["x:y"], "Layers": names}]).encode()))
     else:
-        digs = ["sha256:" + hashlib.sha256(d).hexdigest() for d in layers]
+        digs = ["sha256:" + hashlib.sha256(d).hexdigest() for d in blobs]
+        if bad_desc_digest:
+            digs[0] = "sha256:" + "0" * 64
         cdig = "sha256:" + hashlib.sha256(craw).hexdigest()
         man = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
                           "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": cdig, "size": len(craw)},
-                          "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": d, "size": len(x)} for d, x in zip(digs, layers)]}).encode()
+                          "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": d, "size": len(x) + (1 if bad_desc_size else 0)}
+                                     for d, x in zip(digs, blobs)]}).encode()
         mdig = "sha256:" + hashlib.sha256(man).hexdigest()
-        out += [("blobs/sha256/" + d.split(":")[1], x) for d, x in zip(digs, layers)]
+        out += [("blobs/sha256/" + d.split(":")[1], x) for d, x in zip(digs, blobs)]
         out += [("blobs/sha256/" + cdig.split(":")[1], craw), ("blobs/sha256/" + mdig.split(":")[1], man), ("oci-layout", b'{"imageLayoutVersion":"1.0.0"}'),
                 ("index.json", json.dumps({"schemaVersion": 2, "manifests": [{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": mdig, "size": len(man)}]}).encode())]
     with tarfile.open(path, "w") as t:
-        for name, data in out:
+        for name, data in list(out) + list(extra_members):
             ti = tarfile.TarInfo(name)
+            if data is None:                       # a link entry
+                ti.type, ti.linkname = tarfile.SYMTYPE, "x"
+                t.addfile(ti)
+                continue
             ti.size = len(data)
             t.addfile(ti, io.BytesIO(data))
+    LAST["config_sha256"] = hashlib.sha256(craw).hexdigest()
     return hashlib.sha256(binary).hexdigest()
+
+
+def tar_bytes_gz(raw):
+    import gzip
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as g:
+        g.write(raw)
+    return buf.getvalue()
 
 
 class ArchiveAnalysisTests(unittest.TestCase):
@@ -371,10 +402,11 @@ class ArchiveAnalysisTests(unittest.TestCase):
         self.tmp = _tempfile.mkdtemp(prefix="rebuild-arch-")
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
-    def analyze(self, arch="arm64", **kw):
+    def analyze(self, arch="arm64", image_id="match", **kw):
         path = os.path.join(self.tmp, "a%d.tar" % len(os.listdir(self.tmp)))
         sha = make_archive(path, arch, **kw)
-        rec, problems = R.analyze_archive(path, arch, base_config(arch), SUMS)
+        iid = "sha256:" + LAST["config_sha256"] if image_id == "match" else image_id
+        rec, problems = R.analyze_archive(path, arch, base_config(arch), SUMS, image_id=iid)
         return rec, problems, sha
 
     def test_a_faithful_rebuild_passes_in_both_archive_layouts_and_both_architectures(self):
@@ -449,6 +481,58 @@ class ArchiveAnalysisTests(unittest.TestCase):
                 _, problems, _ = self.analyze("arm64", binary=binary)
                 self.assertNotEqual(problems, [], name)
 
+    def test_actual_layer_bytes_must_match_their_diff_ids_and_the_pinned_base_chain(self):
+        for fmt in ("docker", "oci"):
+            n_base = len(base_config("arm64")["rootfs"]["diff_ids"])
+            other = tar_bytes([("evil", b"different bytes", 0o644, 0, 0, "file")])
+            cases = {
+                "base layer bytes changed, claims unchanged": {"swap_layer": {0: other}},
+                "last base layer bytes changed": {"swap_layer": {n_base - 1: other}},
+                "new layer bytes changed, claims unchanged": {"swap_layer": {n_base: tar_bytes([("usr/local/bin/gosu", fake_gosu("arm64", extra=b"x"), 0o755, 0, 0, "file")])}},
+            }
+            for name, kw in cases.items():
+                with self.subTest("%s %s" % (fmt, name)):
+                    _, problems, _ = self.analyze(fmt=fmt, **kw)
+                    self.assertTrue(any("actual uncompressed content" in x for x in problems), problems)
+
+    def test_the_archive_config_must_be_the_inspected_and_scanned_image(self):
+        for fmt in ("docker", "oci"):
+            with self.subTest(fmt):
+                _, problems, _ = self.analyze(fmt=fmt, image_id="sha256:" + "f" * 64)
+                self.assertTrue(any("inspected and scanned image ID" in x for x in problems), problems)
+                self.assertEqual(self.analyze(fmt=fmt)[1], [])
+
+    def test_oci_descriptor_digests_and_sizes_are_checked(self):
+        for name, kw in {"size": {"bad_desc_size": True}, "digest": {"bad_desc_digest": True}}.items():
+            with self.subTest(name):
+                _, problems, _ = self.analyze(fmt="oci", **kw)
+                self.assertNotEqual(problems, [], name)
+
+    def test_the_whole_archive_inventory_is_validated(self):
+        for fmt in ("docker", "oci"):
+            cases = {
+                "an unreferenced payload": {"extra_members": [("stray/payload.bin", b"synthetic bytes")]},
+                "an unreferenced blob": {"extra_members": [("blobs/sha256/" + "a" * 64, b"synthetic")]},
+                "a link entry": {"extra_members": [("link", None)]},
+                "an unsafe path": {"extra_members": [("../escape", b"x")]},
+                "an absolute path": {"extra_members": [("/abs", b"x")]},
+                "a duplicate manifest": {"extra_members": [("manifest.json" if fmt == "docker" else "index.json", b"[]")]},
+            }
+            for name, kw in cases.items():
+                with self.subTest("%s %s" % (fmt, name)):
+                    self.assertNotEqual(self.analyze(fmt=fmt, **kw)[1], [], name)
+
+    def test_a_truncated_partial_save_is_never_accepted(self):
+        path = os.path.join(self.tmp, "full.tar")
+        make_archive(path, "arm64", fmt="oci")
+        raw = slurp(path, "rb")
+        for cut in (len(raw) // 2, 25000, 100):
+            with self.subTest(cut):
+                part = os.path.join(self.tmp, "part%d.tar" % cut)
+                with open(part, "wb") as fh:
+                    fh.write(raw[:cut])
+                self.assertNotEqual(R.analyze_archive(part, "arm64", base_config("arm64"), SUMS)[1], [])
+
     def test_a_corrupt_or_foreign_archive_is_never_accepted(self):
         path = os.path.join(self.tmp, "bad.tar")
         for name, content in {"not a tar": b"junk" * 100, "empty tar": tar_bytes([])}.items():
@@ -514,6 +598,9 @@ class Life(unittest.TestCase):
         self.tmp = os.path.realpath(_tempfile.mkdtemp(prefix="rebuild-test."))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.n = 0
+        patch = mock.patch.object(R, "load_base_config", lambda repo, plat: base_config(R.ARCH[plat]))
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def scenario(self, plat, **over):
         arch = R.ARCH[plat]
@@ -547,7 +634,7 @@ class Life(unittest.TestCase):
         srv = socket.socket(socket.AF_UNIX)
         srv.bind(path)
         self.addCleanup(srv.close)
-        sc = self.scenario(plat, archive=arch_path, build_log=log, endpoint="unix://" + path)
+        sc = self.scenario(plat, archive=arch_path, build_log=log, endpoint="unix://" + path, final_id="sha256:" + LAST["config_sha256"])
         sc.update(scenario or {})
         TB.write(os.path.join(stubs, "scenario.json"), json.dumps(sc))
         wd = os.path.join(self.tmp, "wd%d" % self.n)
@@ -668,6 +755,12 @@ class LifecycleTests(Life):
                 self.assertEqual(r.rc, 2, r.out)
                 self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"], "a failed identity analysis cannot reach a pass")
                 self.assertEqual(self.check(r)[0], 2)
+
+    def test_a_scanned_image_that_is_not_the_archived_config_stops_before_the_final_scan(self):
+        r = self.run_one(scenario={"final_id": "sha256:" + "f" * 64})
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertIn("inspected and scanned image ID", r.out)
+        self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
 
     def test_a_binary_that_differs_from_the_one_the_build_recorded_is_rejected(self):
         r = self.run_one(log_sha="0" * 64)
@@ -833,6 +926,19 @@ class RetentionAndExportTests(Life):
         code, problems = R.check_evidence(dst, self.r.repo, other)
         self.assertEqual(code, 2, problems)
         self.assertEqual(R.check_evidence(dst, self.r.repo, os.path.join(self.tmp, "absent.tar"))[0], 2)
+
+    def test_an_archive_whose_content_or_config_differs_from_the_scanned_image_fails_the_downloaded_check(self):
+        dst = self.copy_ev()
+        self.assertEqual(self.check_copy(dst), (0, []))
+        other_cfg = os.path.join(self.tmp, "other-cfg.tar")
+        make_archive(other_cfg, "arm64", mutate_cfg=lambda c: c.__setitem__("created", "2000-01-01T00:00:00Z"))
+        code, problems = R.check_evidence(dst, self.r.repo, other_cfg)
+        self.assertEqual(code, 2, problems)
+        self.assertTrue(any("scanned image ID" in x or "config_sha256" in x for x in problems), problems)
+        swapped = os.path.join(self.tmp, "swapped.tar")
+        n = len(base_config("arm64")["rootfs"]["diff_ids"])
+        make_archive(swapped, "arm64", swap_layer={0: tar_bytes([("evil", b"x", 0o644, 0, 0, "file")])})
+        self.assertEqual(R.check_evidence(dst, self.r.repo, swapped)[0], 2)
 
     def test_a_rewritten_verdict_cannot_turn_a_failing_gate_into_a_pass(self):
         r = self.run_one(scenario={"scan_rc": {"scan-final": 1}})
