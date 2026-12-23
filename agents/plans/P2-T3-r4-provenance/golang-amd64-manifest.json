@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "config": {
+    "mediaType": "application/vnd.oci.image.config.v1+json",
+    "digest": "sha256:0a8feea804651ce50932b36253b27566fe2bdca8289455a324aae2da2375dbce",
+    "size": 3062
+  },
+  "layers": [
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:7a0f09ed50fc45b7720dfd8e71b473402e44de0efabdc9f035e153a488a19033",
+      "size": 48533776
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:947a1ddac05962828b377dd99187238e77dba9c240bdc36c788f0b9d61ad614d",
+      "size": 23873314
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:ed3691e25b330046d75e04544f29e59b59c6b0fd531b884644deae890d083a56",
+      "size": 64432519
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:211ab87b935343569672ef71b7a3b847808af1054745b4fccefc6addc440058d",
+      "size": 92774472
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:690722e8f1df5048295007d73ea58a54f9aa14d3b57620d0c399b4aea0e5ad19",
+      "size": 71307713
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:9dfc3a0a0d85fb573a79e4b92a31902f617a46cca9acd37ca163bdaf4e7738fa",
+      "size": 124
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:4f4fb700ef54461cfa02571ae0db9a0dc1e0cdb5577484a6d75e68dc38e8acc1",
+      "size": 32
+    }
+  ],
+  "annotations": {
+    "com.docker.official-images.bashbrew.arch": "amd64",
+    "org.opencontainers.image.base.digest": "sha256:d21342873cc9628459b443d7a06150126a599dd50f01b7c2ca546ec4ba94768d",
+    "org.opencontainers.image.base.name": "buildpack-deps:bookworm-scm",
+    "org.opencontainers.image.created": "2026-12-19T04:14:45Z",
+    "org.opencontainers.image.revision": "6a281cfd65917e30ce60ab1398cf98e1e661c124",
+    "org.opencontainers.image.source": "https://github.com/docker-library/golang.git#6a281cfd65917e30ce60ab1398cf98e1e661c124:1.27/bookworm",
+    "org.opencontainers.image.url": "https://hub.docker.com/_/golang",
+    "org.opencontainers.image.version": "1.27.5-bookworm"
+  }
+}

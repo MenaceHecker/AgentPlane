@@ -1,0 +1,284 @@
+{
+  "pairs": [
+    {
+      "pair": "alpine-amd64",
+      "fixable_high_critical": 33,
+      "targets": {
+        "/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)": 3,
+        "usr/local/bin/gosu": 30
+      },
+      "packages": {
+        "busybox": 1,
+        "busybox-binsh": 1,
+        "ssl_client": 1,
+        "stdlib": 30
+      }
+    },
+    {
+      "pair": "alpine-arm64",
+      "fixable_high_critical": 33,
+      "targets": {
+        "/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)": 3,
+        "usr/local/bin/gosu": 30
+      },
+      "packages": {
+        "busybox": 1,
+        "busybox-binsh": 1,
+        "ssl_client": 1,
+        "stdlib": 30
+      }
+    },
+    {
+      "pair": "bookworm-amd64",
+      "fixable_high_critical": 30,
+      "targets": {
+        "usr/local/bin/gosu": 30
+      },
+      "packages": {
+        "stdlib": 30
+      }
+    },
+    {
+      "pair": "bookworm-arm64",
+      "fixable_high_critical": 30,
+      "targets": {
+        "usr/local/bin/gosu": 30
+      },
+      "packages": {
+        "stdlib": 30
+      }
+    },
+    {
+      "pair": "current-amd64",
+      "fixable_high_critical": 30,
+      "targets": {
+        "usr/local/bin/gosu": 30
+      },
+      "packages": {
+        "stdlib": 30
+      }
+    },
+    {
+      "pair": "current-arm64",
+      "fixable_high_critical": 30,
+      "targets": {
+        "usr/local/bin/gosu": 30
+      },
+      "packages": {
+        "stdlib": 30
+      }
+    }
+  ],
+  "shared_findings": [
+    [
+      "CVE-2025-61726",
+      "stdlib",
+      "v1.24.6",
+      "1.24.12, 1.25.6",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2025-61729",
+      "stdlib",
+      "v1.24.6",
+      "1.24.11, 1.25.5",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2025-68121",
+      "stdlib",
+      "v1.24.6",
+      "1.24.13, 1.25.7, 1.26.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-111943",
+      "stdlib",
+      "v1.24.6",
+      "1.26.10, 1.27.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-25679",
+      "stdlib",
+      "v1.24.6",
+      "1.25.8, 1.26.1",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-27145",
+      "stdlib",
+      "v1.24.6",
+      "1.25.11, 1.26.4",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-32280",
+      "stdlib",
+      "v1.24.6",
+      "1.25.9, 1.26.2",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-32281",
+      "stdlib",
+      "v1.24.6",
+      "1.25.9, 1.26.2",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-32283",
+      "stdlib",
+      "v1.24.6",
+      "1.25.9, 1.26.2",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-33811",
+      "stdlib",
+      "v1.24.6",
+      "1.25.10, 1.26.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-33814",
+      "stdlib",
+      "v1.24.6",
+      "1.25.10, 1.26.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-33818",
+      "stdlib",
+      "v1.24.6",
+      "1.25.13, 1.26.6, 1.27.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-39820",
+      "stdlib",
+      "v1.24.6",
+      "1.25.10, 1.26.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-39821",
+      "stdlib",
+      "v1.24.6",
+      "1.25.13, 1.26.6, 1.27.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-39822",
+      "stdlib",
+      "v1.24.6",
+      "1.25.12, 1.26.5, 1.27.0-rc.2",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-39836",
+      "stdlib",
+      "v1.24.6",
+      "1.25.10, 1.26.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-42499",
+      "stdlib",
+      "v1.24.6",
+      "1.25.10, 1.26.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-42504",
+      "stdlib",
+      "v1.24.6",
+      "1.25.11, 1.26.4",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-56853",
+      "stdlib",
+      "v1.24.6",
+      "1.25.13, 1.26.6, 1.27.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-56858",
+      "stdlib",
+      "v1.24.6",
+      "1.25.13, 1.26.6, 1.27.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-56859",
+      "stdlib",
+      "v1.24.6",
+      "1.25.13, 1.26.6, 1.27.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-56860",
+      "stdlib",
+      "v1.24.6",
+      "1.25.13, 1.26.6, 1.27.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-56862",
+      "stdlib",
+      "v1.24.6",
+      "1.25.13, 1.26.6, 1.27.0-rc.3",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-78667",
+      "stdlib",
+      "v1.24.6",
+      "1.26.9, 1.27.2",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-78669",
+      "stdlib",
+      "v1.24.6",
+      "1.26.9, 1.27.2",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-97031",
+      "stdlib",
+      "v1.24.6",
+      "1.26.9, 1.27.2",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-97044",
+      "stdlib",
+      "v1.24.6",
+      "1.26.12, 1.27.5",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-97048",
+      "stdlib",
+      "v1.24.6",
+      "1.26.12, 1.27.5",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-97049",
+      "stdlib",
+      "v1.24.6",
+      "1.26.12, 1.27.5",
+      "usr/local/bin/gosu"
+    ],
+    [
+      "CVE-2026-97053",
+      "stdlib",
+      "v1.24.6",
+      "1.26.12, 1.27.5",
+      "usr/local/bin/gosu"
+    ]
+  ]
+}
