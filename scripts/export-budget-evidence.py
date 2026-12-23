@@ -102,15 +102,24 @@ def run_gitleaks(gitleaks, target, report):
     return ("passed" if r.returncode == 0 else "failed"), r.returncode, version, sorted(flagged)
 
 
-def hygiene_failed(staged):
-    """True when the harness recorded that the known fixture credential appeared in its own evidence."""
-    raw = staged.get("RESULT.json")
-    if raw is None:
-        return False
+def hygiene_failed(evidence):
+    """True when the harness recorded that the known fixture credential appeared in its own evidence. Read from the
+    ORIGINAL private RESULT.json, before any filtering, so the verdict survives even when that file is itself withheld
+    from the export (for example because it also matches a credential pattern). A present but unreadable, oversized,
+    linked or unparseable result cannot vouch for its own hygiene and fails closed; an absent one is an incomplete
+    export, which the manifest already records."""
+    path = os.path.join(evidence, "RESULT.json")
     try:
-        res = json.loads(raw.decode("utf-8"))
-    except ValueError:
-        return True   # an unparseable result cannot vouch for its own hygiene
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_BYTES:
+        return True
+    try:
+        with open(path, "rb") as fh:
+            res = json.loads(fh.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return True
     return isinstance(res, dict) and any(HYGIENE_MARKER in str(f) for f in (res.get("failures") or []))
 
 
@@ -121,7 +130,7 @@ def export(kind, evidence, dest, label, gitleaks):
     try:
         payload = os.path.join(stage_root, "payload")
         os.makedirs(payload, mode=0o700)
-        inventory, withheld, staged = [], [], {}
+        inventory, withheld = [], []
         for rel in sorted(files):
             with open(files[rel], "rb") as fh:
                 raw = fh.read()
@@ -132,13 +141,12 @@ def export(kind, evidence, dest, label, gitleaks):
             os.makedirs(os.path.dirname(out), exist_ok=True)
             with open(out, "wb") as fh:
                 fh.write(raw)
-            staged[rel] = raw
             inventory.append({"path": rel, "bytes": len(raw), "sha256": sha(raw)})
         status, rc, version, flagged = run_gitleaks(gitleaks, payload, os.path.join(stage_root, "gitleaks-report.json"))
         reasons = []
         if status != "passed":
             reasons.append("secret check %s (gitleaks exit %s)" % (status, rc))
-        if hygiene_failed(staged):
+        if present and hygiene_failed(evidence):
             reasons.append("the harness recorded a credential-hygiene failure")
         run = {k: os.environ.get(k) for k in RUN_ENV}
         secret = {"tool": "gitleaks", "version": version, "status": status}

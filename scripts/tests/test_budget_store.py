@@ -10,6 +10,7 @@ Run:  python3 -B -I -m unittest discover -s scripts/tests -p 'test_budget_store.
 There are no skips in this file; the oracle test at the bottom enforces that.
 """
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -1670,9 +1671,9 @@ class ExportTests(Base):
         cls.probe = cls("test_cli_requires_an_absolute_gitleaks_and_new_destination")
         cls.probe.setUp()
         cls.good = do_scan(cls.probe, "current", "arm64")
-        cls.fail = do_scan(cls.probe, "current", "amd64", {"scan_rc": 1})
-        if cls.good.rc != 0 or cls.fail.rc != 1:
-            raise AssertionError((cls.good.out, cls.fail.out))
+        cls.failing = do_scan(cls.probe, "current", "amd64", {"scan_rc": 1})
+        if cls.good.rc != 0 or cls.failing.rc != 1:
+            raise AssertionError((cls.good.out, cls.failing.out))
 
     @classmethod
     def tearDownClass(cls):
@@ -1718,15 +1719,15 @@ class ExportTests(Base):
         self.assertEqual(self.staging_leftovers(), [])
 
     def test_a_failing_gate_export_is_complete_and_rechecks_as_exit_1_never_a_pass(self):
-        m, dest = self.export(self.fail.ev)
+        m, dest = self.export(self.failing.ev)
         self.assertTrue(m["complete"])
         self.assertEqual(jload(os.path.join(dest, "RESULT.json"))["status"], "GATE-FAIL")
         self.assertEqual(self.check(dest), (1, []))
-        for rel, data in self.tree(self.fail.ev).items():
+        for rel, data in self.tree(self.failing.ev).items():
             self.assertEqual(slurp(os.path.join(dest, rel), "rb"), data, rel)
 
     def test_the_downloaded_wrapper_layout_is_strict(self):
-        m, dest = self.export(self.fail.ev)
+        m, dest = self.export(self.failing.ev)
 
         def variant(name, fn):
             d = os.path.join(self.tmp, "var-%s-%d" % (name, self.n))
@@ -1781,7 +1782,7 @@ class ExportTests(Base):
     def copy_raw(self):
         d = os.path.join(self.tmp, "raw-%d" % self.n)
         self.n += 1
-        shutil.copytree(self.fail.ev, d)
+        shutil.copytree(self.failing.ev, d)
         return d
 
     def test_the_six_committed_historical_exports_verify_as_failing_gate_never_pass(self):
@@ -1875,7 +1876,7 @@ class ExportTests(Base):
         return path
 
     def test_a_harness_recorded_credential_hygiene_failure_withholds_everything(self):
-        files = dict(self.tree(self.fail.ev))
+        files = dict(self.tree(self.failing.ev))
         res = json.loads(files["RESULT.json"])
         res["failures"] = list(res.get("failures") or []) + ["credential hygiene failure: the fixture password appears in x.log; do not commit this evidence directory"]
         files["RESULT.json"] = json.dumps(res).encode()
@@ -1886,6 +1887,46 @@ class ExportTests(Base):
         unparseable = dict(files, **{"RESULT.json": b"{not json"})
         m, dest = self.export(self.make(unparseable))
         self.assertEqual(set(self.tree(dest)), {"export-manifest.json"})
+
+    def test_a_hygiene_failure_in_a_filtered_result_still_withholds_all_other_evidence(self):
+        """r5-1: RESULT.json records the hygiene failure AND matches the preliminary credential filter, so it is itself
+        withheld; a second log carries the fixture password, which generic Gitleaks does not detect."""
+        # the harness's own shape (16 random bytes as hex), derived at run time so no credential-like literal is committed
+        fixture_password = hashlib.sha256(b"p2t3-r5-synthetic-fixture").hexdigest()[:32]
+        probe = self.make({"p.log": ("db password is " + fixture_password + "\n").encode()})
+        r = subprocess.run([GITLEAKS, "dir", "--redact", "--no-banner", "--exit-code", "1", probe], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(r.returncode, 0, "precondition: generic Gitleaks must NOT detect the fixture password")
+        files = dict(self.tree(self.failing.ev))
+        res = json.loads(files["RESULT.json"])
+        diag = "credential hygiene failure: the fixture password appears in commands/05-note.log (POSTGRES_PASSWORD=%s); do not commit this evidence directory" % fixture_password
+        res["failures"] = list(res.get("failures") or []) + [diag]
+        files["RESULT.json"] = json.dumps(res).encode()
+        files["commands/05-note.log"] = ("connection used password=" + fixture_password + "\n").encode()
+        files["scan/extra.log"] = ("harmless context " + fixture_password + "\n").encode()
+        self.assertTrue(any(p.search(files["RESULT.json"]) for p in EXPORT.CREDENTIAL_PATTERNS), "the result must match the preliminary filter")
+        ev = self.make(files)
+        m, dest = self.export(ev)
+        published = self.tree(dest)
+        self.assertEqual(set(published), {"export-manifest.json"}, "no evidence byte may reach the promoted directory")
+        self.assertFalse(m["complete"])
+        self.assertEqual(m["files"], [])
+        self.assertIn("credential-hygiene", m["withheld"][0]["reason"])
+        for rel, data in published.items():
+            self.assertNotIn(fixture_password.encode(), data, rel)
+        # what the print step (cat of every file in the directory) and the upload step (that directory) can see
+        printed = b"".join(self.tree(dest).values())
+        self.assertNotIn(fixture_password.encode(), printed)
+        self.assertNotIn(b"POSTGRES_PASSWORD", printed)
+        self.assertEqual(self.check(dest)[0], 2)
+        self.assertEqual(self.staging_leftovers(), [])
+        out = os.path.join(self.tmp, "cli-hygiene")
+        self.assertEqual(EXPORT.main(["--kind", "scan-only", "--evidence", ev, "--export", out, "--gitleaks", GITLEAKS]), 1)
+        self.assertEqual(set(self.tree(out)), {"export-manifest.json"})
+        # the verdict comes from the original private result, so it also holds when the result is not a regular file
+        link_ev = self.make({k: v for k, v in files.items() if k != "RESULT.json"})
+        os.symlink(os.path.join(ev, "RESULT.json"), os.path.join(link_ev, "RESULT.json"))
+        m2, dest2 = self.export(link_ev)
+        self.assertEqual(set(self.tree(dest2)), {"export-manifest.json"})
 
     def test_cli_requires_an_absolute_gitleaks_and_new_destination(self):
         ev = self.make({"RESULT.json": b"{}"})
