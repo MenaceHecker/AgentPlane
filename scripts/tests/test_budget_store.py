@@ -24,6 +24,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -1927,6 +1928,73 @@ class ExportTests(Base):
         os.symlink(os.path.join(ev, "RESULT.json"), os.path.join(link_ev, "RESULT.json"))
         m2, dest2 = self.export(link_ev)
         self.assertEqual(set(self.tree(dest2)), {"export-manifest.json"})
+
+    def hygiene_fixture(self):
+        """A private result that records the hygiene failure AND matches the credential filter, plus another log carrying
+        a fixture password that generic Gitleaks does not detect."""
+        pw = hashlib.sha256(b"p2t3-r6-synthetic-fixture").hexdigest()[:32]
+        files = dict(self.tree(self.failing.ev))
+        res = json.loads(files["RESULT.json"])
+        res["failures"] = list(res.get("failures") or []) + ["credential hygiene failure: the fixture password appears in commands/05-note.log (POSTGRES_PASSWORD=%s)" % pw]
+        files["RESULT.json"] = json.dumps(res).encode()
+        files["commands/05-note.log"] = ("connection used " + pw + "\n").encode()
+        self.assertTrue(any(p.search(files["RESULT.json"]) for p in EXPORT.CREDENTIAL_PATTERNS))
+        return self.make(files), pw
+
+    def inject_at_hygiene(self, ev, exc):
+        """Let the first metadata read of the original result (collection) succeed; fail every later one (the hygiene read)."""
+        target = os.path.join(ev, "RESULT.json")
+        real, seen = os.lstat, []
+
+        def lstat(path, *a, **k):
+            if os.fspath(path) == target:
+                seen.append(path)
+                if len(seen) > 1:
+                    raise exc
+            return real(path, *a, **k)
+        return mock.patch.object(EXPORT.os, "lstat", lstat), seen
+
+    def test_a_metadata_error_at_the_hygiene_inspection_withholds_everything(self):
+        """r6-1: collection succeeds, the result is filtered, then reading its metadata for the hygiene verdict fails."""
+        for name, exc in (("permission", PermissionError(13, "Permission denied")), ("I/O", OSError(5, "Input/output error")),
+                          ("generic", OSError(9, "Bad file descriptor"))):
+            with self.subTest(name):
+                ev, pw = self.hygiene_fixture()
+                patch, seen = self.inject_at_hygiene(ev, exc)
+                dest = os.path.join(self.tmp, "export-%d" % self.n)
+                self.n += 1
+                with patch:
+                    m = EXPORT.export("scan-only", ev, dest, "t", GITLEAKS)
+                self.assertGreaterEqual(len(seen), 2, "the error must be injected at the later hygiene inspection, after collection")
+                self.assertEqual(set(self.tree(dest)), {"export-manifest.json"}, "no evidence byte may be promoted")
+                self.assertFalse(m["complete"])
+                self.assertEqual(m["files"], [])
+                self.assertIn("credential-hygiene", m["withheld"][0]["reason"])
+                printed = b"".join(self.tree(dest).values())
+                self.assertNotIn(pw.encode(), printed)
+                self.assertNotIn(b"POSTGRES_PASSWORD", printed)
+                self.assertEqual(self.check(dest)[0], 2)
+                self.assertEqual(self.staging_leftovers(), [])
+                ev2, _ = self.hygiene_fixture()
+                patch2, _ = self.inject_at_hygiene(ev2, exc)
+                out = os.path.join(self.tmp, "cli-meta-%d" % self.n)
+                self.n += 1
+                with patch2:
+                    rc = EXPORT.main(["--kind", "scan-only", "--evidence", ev2, "--export", out, "--gitleaks", GITLEAKS])
+                self.assertEqual(rc, 1, "the CLI must fail")
+                self.assertEqual(set(self.tree(out)), {"export-manifest.json"})
+
+    def test_a_confirmed_absent_result_is_an_incomplete_export_not_a_hygiene_failure(self):
+        """The intended behaviour: with no RESULT.json at all, hygiene cannot have been recorded as failed, so the other
+        evidence that passes the secret check is published and the manifest says it is incomplete."""
+        files = {k: v for k, v in self.tree(self.good.ev).items() if k != "RESULT.json"}
+        m, dest = self.export(self.make(files))
+        self.assertFalse(m["complete"])
+        self.assertIn("RESULT.json", m["missing_expected"])
+        self.assertTrue(set(self.tree(dest)) - {"export-manifest.json"}, "other checked evidence is published")
+        self.assertEqual(m["secret_check"]["status"], "passed")
+        self.assertEqual(self.check(dest)[0], 2, "an export without its result is never a pass")
+        self.assertFalse(EXPORT.hygiene_failed(os.path.join(self.tmp, "does-not-exist")))
 
     def test_cli_requires_an_absolute_gitleaks_and_new_destination(self):
         ev = self.make({"RESULT.json": b"{}"})

@@ -105,14 +105,17 @@ def run_gitleaks(gitleaks, target, report):
 def hygiene_failed(evidence):
     """True when the harness recorded that the known fixture credential appeared in its own evidence. Read from the
     ORIGINAL private RESULT.json, before any filtering, so the verdict survives even when that file is itself withheld
-    from the export (for example because it also matches a credential pattern). A present but unreadable, oversized,
-    linked or unparseable result cannot vouch for its own hygiene and fails closed; an absent one is an incomplete
-    export, which the manifest already records."""
+    from the export (for example because it also matches a credential pattern). Only a CONFIRMED absence (the file does
+    not exist) is not a failure: an absent result is an incomplete export, which the manifest already records. Any other
+    inability to observe it (permission or I/O error on the metadata, a link, oversize, an unreadable or unparseable
+    body) cannot vouch for hygiene and fails closed."""
     path = os.path.join(evidence, "RESULT.json")
     try:
         st = os.lstat(path)
-    except OSError:
+    except FileNotFoundError:
         return False
+    except OSError:
+        return True
     if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_BYTES:
         return True
     try:
