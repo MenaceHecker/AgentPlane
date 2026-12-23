@@ -1510,7 +1510,7 @@ class ExporterRoundTripTests(Life):
         self.assertEqual((m["complete"], m["secret_check"]["status"], m["missing_expected"], m["withheld"]), (True, "passed", [], []))
         self.assertEqual(R.check_evidence(dest, r.repo, self.archive_file(r)), (0, []))
         with io.StringIO() as sink:
-            self.assertEqual(R.run_check_evidence(dest, self.archive_file(r), out=sink), 0)
+            self.assertEqual(R.run_check_evidence(dest, self.archive_file(r), out=sink, repo=r.repo), 0)
 
     def test_a_failing_gate_exports_completely_and_stays_exit_one(self):
         r = self.run_one(scenario={"scan_rc": {"scan-final": 1}})

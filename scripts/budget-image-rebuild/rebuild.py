@@ -1242,10 +1242,10 @@ def run_check(out=None):
     return 2 if problems else 0
 
 
-def run_check_evidence(root, archive=None, out=None):
+def run_check_evidence(root, archive=None, out=None, repo=REPO):
     out = out or sys.stdout
     try:
-        code, problems = check_evidence(root, REPO, archive)
+        code, problems = check_evidence(root, repo, archive)
     except (OSError, ValueError) as exc:
         code, problems = 2, ["cannot verify the evidence: %s" % exc]
     for pr in problems:
