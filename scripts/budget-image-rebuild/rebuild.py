@@ -916,6 +916,123 @@ def run_rebuild(cfg, plat, evidence, archive_dir, out=None):
 # ======================================================================================================
 # Evidence re-derivation (--check-evidence): exit 0 gate-pass evidence, 1 complete gate failure, 2 incomplete or invalid
 # ======================================================================================================
+PHASE_ORDER = ("compiler", "source", "build", "final-scan")
+PHASE_LIMITS = {"compiler": "compiler_phase_seconds", "source": "source_phase_seconds", "build": "build_phase_seconds", "final-scan": "final_scan_phase_seconds"}
+
+
+def expected_steps(doc, plat, baseline, comp_id, final_id, B):
+    """The approved step/argv schema, in order. A None target (not yet known) is not compared."""
+    pg, _, _ = pg_view(doc, "golang", plat)
+    ref = pg["reference"]
+    archive_name = "%s-%s.tar" % (doc["id"], plat.replace("/", "-"))
+    steps = [
+        ("source-head", ["git", "rev-parse", "HEAD"]),
+        ("source-tree", ["git", "rev-parse", "HEAD^{tree}"]),
+        ("source-status", ["git", "status", "--porcelain=v1", "--untracked-files=all"]),
+        ("source-baseline", ["git", "merge-base", "--is-ancestor", baseline, "HEAD"]),
+        ("tool-trivy", ["trivy", "--version"]),
+        ("tool-uname", ["uname", "-srm"]),
+        ("docker-context?", ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]),
+        ("tool-docker", ["docker", "version", "--format", B.VER_FMT]),
+        ("image-pull", ["docker", "pull", "--platform", plat, ref]),
+        ("image-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, ref]),
+        ("image-manifest-index", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["manifest_digest"])]),
+        ("image-manifest-child", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["children"][plat])]),
+        (STEP_COMPILER_SCAN, ["*/scan-mock-image.sh", comp_id]),
+        (STEP_BUILD, "build"),
+        ("final-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, doc["output_tag"]]),
+        (STEP_SAVE, ["docker", "save", "--output", "*/" + archive_name, doc["output_tag"]]),
+        (STEP_FINAL_SCAN, ["*/scan-mock-image.sh", final_id]),
+    ]
+    return steps
+
+
+def argv_matches(want, got, doc, plat):
+    if want == "build":
+        ctx = got[-1] if got else ""
+        return os.path.basename(ctx).startswith("budget-rebuild-ctx.") and list(got) == build_argv(doc, plat, ctx)
+    if len(want) != len(got):
+        return False
+    for w, g in zip(want, got):
+        if w is None:
+            continue
+        if w.startswith("*/"):
+            if os.path.basename(g) != w[2:] or os.path.dirname(g) in ("", "."):
+                return False
+        elif w != g:
+            return False
+    return True
+
+
+def strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, source, inputs_obs, repo, B):
+    """Re-derive the exact approved command schema from the retained ledger: names, order, every argv, scan targets, the
+    recorded identities and the phase/source records. Nothing here trusts the runtime's own allowlist."""
+    p = []
+    want = expected_steps(doc, plat, pins["baseline"]["sha"], comp.get("image_id"), (final or {}).get("image_id"), B)
+    names = [c.get("name") for c in ledger]
+    i = 0
+    for c in ledger:
+        n, argv = c.get("name"), c.get("argv") or []
+        while i < len(want) and want[i][0] == "docker-context?" and n != "docker-context":
+            i += 1
+        if i < len(want) and want[i][0] == "docker-context?" and n == "docker-context":
+            if not argv_matches(want[i][1], argv, doc, plat):
+                p.append("step docker-context ran an unapproved command %r" % argv[:6])
+            i += 1
+            continue
+        if i >= len(want) or n != want[i][0]:
+            p.append("step %r is not the next approved step (expected %r): extra, missing or reordered steps" % (n, want[i][0] if i < len(want) else None))
+            return p
+        if not argv_matches(want[i][1], argv, doc, plat):
+            p.append("step %s ran %r, which is not the approved command" % (n, argv[:12]))
+        i += 1
+    # recorded identities against the commands' own logs
+    def log_json(step):
+        c = next((c for c in ledger if c.get("name") == step), None)
+        return B.load_json_bytes(data.get(c.get("log"), b"")) if c else None
+    inspect = log_json("image-inspect")
+    if isinstance(inspect, dict) and inspect.get("id") != comp.get("image_id"):
+        p.append("the compiler inspection logged image %r but the evidence records %r" % (inspect.get("id"), comp.get("image_id")))
+    if final is not None:
+        fin = log_json("final-inspect")
+        if not isinstance(fin, dict) or fin.get("id") != final.get("image_id"):
+            p.append("the final inspection logged a different image than the evidence records")
+        for step, want_id in ((STEP_COMPILER_SCAN, comp.get("image_id")), (STEP_FINAL_SCAN, final.get("image_id"))):
+            c = next((c for c in ledger if c.get("name") == step), None)
+            if c and (len(c.get("argv") or []) != 2 or c["argv"][1] != want_id):
+                p.append("%s did not scan the recorded image %s" % (step, want_id))
+    # source identity against the commands' own logs and the checkout
+    def text(step):
+        c = next((c for c in ledger if c.get("name") == step), None)
+        return data.get(c.get("log"), b"").decode("utf-8", "replace").strip() if c else None
+    if source.get("clean") is not True or source.get("baseline_ancestor") is not True or source.get("baseline") != pins["baseline"]["sha"]:
+        p.append("source.json does not record a clean checkout descending from the pinned baseline")
+    if text("source-head") != source.get("head") or text("source-tree") != source.get("tree") or text("source-status") not in ("", None):
+        p.append("source.json disagrees with the retained git command outputs")
+    files = source.get("files") or {}
+    if sorted(files) != sorted(REBUILD_SOURCE_FILES):
+        p.append("source.json hashes the wrong set of source files")
+    else:
+        for rel, h in files.items():
+            try:
+                if sha(read(os.path.join(repo, rel))) != h:
+                    p.append("source file %s differs from the one the run recorded" % rel)
+            except OSError:
+                p.append("source file %s cannot be read" % rel)
+    ph = inputs_obs.get("phases")
+    need = 4 if STEP_FINAL_SCAN in names else (3 if STEP_BUILD in names else 1)
+    stamps = [ph[k].get("started_utc", "") for k in PHASE_ORDER if isinstance(ph, dict) and isinstance(ph.get(k), dict)]
+    if not isinstance(ph, dict) or set(ph) != set(PHASE_ORDER[:len(ph)]) or len(ph) < need or stamps != sorted(stamps):
+        p.append("the phase record is missing, out of order or shorter than the executed steps")
+    else:
+        for k, v in ph.items():
+            if not isinstance(v, dict) or v.get("budget_seconds") != doc["limits"][PHASE_LIMITS[k]]:
+                p.append("phase %s does not carry the approved %s budget" % (k, PHASE_LIMITS[k]))
+    if inputs_obs.get("platform") != plat or inputs_obs.get("output_tag") != doc["output_tag"]:
+        p.append("inputs-observed.json records another platform or output tag")
+    return p
+
+
 def check_evidence(root, repo=REPO, archive=None):
     B = base()
     probs = []
@@ -985,6 +1102,10 @@ def check_evidence(root, repo=REPO, archive=None):
     # --- the platform, tools and compiler identity
     want_c = {"platform": plat, "child_digest": doc["golang"]["platforms"][plat]["child"], "config_digest": doc["golang"]["platforms"][plat]["config"],
               "manifest_digest": doc["golang"]["index"]}
+    src_rec = j("source.json")
+    if not isinstance(src_rec, dict):
+        return 2, probs + ["source.json is not a JSON object"]
+    probs.extend(strict_ledger_problems(doc, plat, ledger, data, pins, comp, None, src_rec, inputs_obs, repo, B))
     for k, v in want_c.items():
         if comp.get(k) != v:
             bad("compiler-observed.json %s is %r, the pinned compiler has %r" % (k, comp.get(k), v))
@@ -1035,6 +1156,7 @@ def check_evidence(root, repo=REPO, archive=None):
     for step in (STEP_BUILD, STEP_SAVE, "final-inspect", STEP_FINAL_SCAN):
         if step not in by:
             bad("required step %s is missing" % step)
+    probs.extend(x for x in strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, src_rec, inputs_obs, repo, B) if x not in probs)
     log = data["build/build.log"].decode("utf-8", "replace")
     m = re.findall(r"([0-9a-f]{64})\s+/out/gosu", log)
     if not m or not re.search(r"/out/gosu:\s+go1\.27\.5\b", log) or build.get("log_binary_sha256") != (m[-1] if m else None):

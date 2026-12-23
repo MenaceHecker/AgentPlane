@@ -992,6 +992,85 @@ class RetentionAndExportTests(Life):
                 self.reindex(dst)
                 self.assertEqual(self.check_copy(dst)[0], 2, name)
 
+    def forge(self, rel, edit):
+        """Copy the passing evidence, change one JSON record semantically, and RECOMPUTE INDEX so the bytes are consistent."""
+        dst = self.copy_ev()
+        doc = jload(os.path.join(dst, rel))
+        edit(doc)
+        os.unlink(os.path.join(dst, rel))
+        B.write_json(dst, rel, doc)
+        self.reindex(dst)
+        return dst
+
+    def test_semantic_ledger_forgeries_with_a_recomputed_index_are_rejected(self):
+        def at(name):
+            return lambda doc: next(c for c in doc["commands"] if c["name"] == name)
+        build = at("build-final")
+        forgeries = {
+            "a privileged build option": lambda d: build(d)["argv"].insert(2, "--privileged"),
+            "a host network build": lambda d: build(d)["argv"].insert(2, "--network=host"),
+            "a build of another context": lambda d: build(d)["argv"].__setitem__(-1, "/tmp/elsewhere"),
+            "a build of another platform": lambda d: build(d)["argv"].__setitem__(3, "linux/amd64"),
+            "a mutable base reference": lambda d: build(d)["argv"].__setitem__(build(d)["argv"].index("--build-arg") + 1, "BASE_REF=postgres:17"),
+            "a save to another tag": lambda d: at("export-archive")(d)["argv"].__setitem__(-1, "postgres:17"),
+            "a save to another file name": lambda d: at("export-archive")(d)["argv"].__setitem__(-2, "/tmp/other.tar"),
+            "the final scan of another image": lambda d: at("scan-final")(d)["argv"].__setitem__(1, "sha256:" + "9" * 64),
+            "the compiler scan of another image": lambda d: at("scan-compiler")(d)["argv"].__setitem__(1, "sha256:" + "9" * 64),
+            "a different scanner script": lambda d: at("scan-final")(d)["argv"].__setitem__(0, "/bin/true"),
+            "an unapproved pull": lambda d: at("image-pull")(d)["argv"].__setitem__(-1, "docker.io/library/golang:latest"),
+            "a different manifest": lambda d: at("image-manifest-child")(d)["argv"].__setitem__(-1, "docker.io/library/golang@sha256:" + "1" * 64),
+            "a different baseline": lambda d: at("source-baseline")(d)["argv"].__setitem__(-2, "0" * 40),
+            "an extra step": lambda d: d["commands"].insert(-1, dict(d["commands"][-1], seq=99, name="extra", argv=["git", "status"])),
+            "a reordered pair": lambda d: d["commands"].__setitem__(slice(-2, None), [d["commands"][-1], d["commands"][-2]]),
+            "a dropped step": lambda d: d["commands"].pop(3),
+            "a repeated step": lambda d: d["commands"].append(dict(d["commands"][0], seq=len(d["commands"]) + 1)),
+        }
+        for name, edit in forgeries.items():
+            with self.subTest(name):
+                dst = self.forge("commands.json", edit)
+                code, problems = self.check_copy(dst)
+                self.assertEqual(code, 2, (name, problems))
+        # renumbering after dropping or reordering does not hide it either
+        def renumber_drop(d):
+            d["commands"].pop(3)
+            for i, c in enumerate(d["commands"], 1):
+                c["seq"] = i
+        self.assertEqual(self.check_copy(self.forge("commands.json", renumber_drop))[0], 2)
+
+    def test_semantic_source_phase_and_identity_forgeries_are_rejected(self):
+        forgeries = {
+            ("source.json", "a dirty checkout"): lambda d: d.__setitem__("clean", False),
+            ("source.json", "another head"): lambda d: d.__setitem__("head", "1" * 40),
+            ("source.json", "another tree"): lambda d: d.__setitem__("tree", "2" * 40),
+            ("source.json", "another baseline"): lambda d: d.__setitem__("baseline", "3" * 40),
+            ("source.json", "a changed source file hash"): lambda d: d["files"].__setitem__("scripts/scan-mock-image.sh", "0" * 64),
+            ("source.json", "a dropped source file"): lambda d: d["files"].pop("scripts/scan-mock-image.sh"),
+            ("inputs-observed.json", "a shorter phase record"): lambda d: d["phases"].pop("final-scan"),
+            ("inputs-observed.json", "an inflated phase budget"): lambda d: d["phases"]["build"].__setitem__("budget_seconds", 3600),
+            ("inputs-observed.json", "a reversed phase order"): lambda d: (d["phases"]["compiler"].__setitem__("started_utc", "2999-01-01T00:00:00Z")),
+            ("inputs-observed.json", "another output tag"): lambda d: d.__setitem__("output_tag", "postgres:17"),
+            ("compiler-observed.json", "another compiler image id"): lambda d: d.__setitem__("image_id", "sha256:" + "8" * 64),
+            ("final-observed.json", "another final image id"): lambda d: d.__setitem__("image_id", "sha256:" + "8" * 64),
+        }
+        for (rel, name), edit in forgeries.items():
+            with self.subTest(name):
+                dst = self.forge(rel, edit)
+                self.assertEqual(self.check_copy(dst)[0], 2, name)
+
+    def test_the_retained_command_logs_must_agree_with_the_recorded_identities(self):
+        dst = self.copy_ev()
+        led = jload(os.path.join(dst, "commands.json"))
+        log = next(c["log"] for c in led["commands"] if c["name"] == "final-inspect")
+        raw = slurp(os.path.join(dst, log), "rb").replace(b'"id": "sha256:', b'"id": "sha256:0')
+        os.unlink(os.path.join(dst, log))
+        TB.write(os.path.join(dst, log), raw.decode())
+        led2 = jload(os.path.join(dst, "commands.json"))
+        next(c for c in led2["commands"] if c["name"] == "final-inspect")["bytes"] = len(raw)
+        os.unlink(os.path.join(dst, "commands.json"))
+        B.write_json(dst, "commands.json", led2)
+        self.reindex(dst)
+        self.assertEqual(self.check_copy(dst)[0], 2)
+
     def test_a_secret_like_string_in_evidence_is_refused(self):
         dst = self.copy_ev()
         with open(os.path.join(dst, "build/build.log"), "ab") as fh:
