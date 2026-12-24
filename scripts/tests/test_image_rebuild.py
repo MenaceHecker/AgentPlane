@@ -349,9 +349,13 @@ def base_config(arch):
 LAST = {}
 
 
-def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False,
+def make_archive(path, arch, fmt=None, binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False,
                  swap_layer=None, extra_members=(), bad_desc_size=False, bad_desc_digest=False,
-                 moby=False, edit=None, tamper=None, mutate_manifest=None, gzip_layer=None, layer_tar=None):
+                 moby=False, edit=None, tamper=None, mutate_manifest=None, gzip_layer=None, layer_tar=None, sidecars=None):
+    """fmt=None (the default) is the supported production profile: the classic Moby save with every compatibility record.
+    "docker" and "oci" are broader shapes only the parser unit tests accept. `sidecars` rewrites the [(path, bytes)] records."""
+    if fmt is None:
+        fmt, moby = "oci", True
     base = base_config(arch)
     cfg = json.loads(json.dumps(base))
     cfg["config"]["Labels"] = dict(cfg["config"].get("Labels") or {}, **R.NEW_LABELS)
@@ -392,7 +396,7 @@ def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, muta
         out += [("blobs/sha256/" + d.split(":")[1], x) for d, x in zip(digs, blobs)]
         out += [("blobs/sha256/" + cdig.split(":")[1], craw), ("blobs/sha256/" + mdig.split(":")[1], man), ("oci-layout", b'{"imageLayoutVersion":"1.0.0"}'),
                 ("index.json", json.dumps({"schemaVersion": 2, "manifests": [{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": mdig, "size": len(man)}]}).encode())]
-        if moby:            # the other files moby v28's tarexport writes (without its per-layer legacy config blobs)
+        if moby:            # the other files moby v28's tarexport writes, records included
             name, tag = R.OUTPUT_TAG.rsplit(":", 1)
             index = json.loads(out[-1][1])
             index["mediaType"] = "application/vnd.oci.image.index.v1+json"
@@ -403,6 +407,11 @@ def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, muta
                 "Layers": ["blobs/sha256/" + d.split(":")[1] for d in digs],
                 "LayerSources": {d: {"mediaType": ltype, "digest": d, "size": len(x)} for d, x in zip(digs, blobs)}}]).encode()))
             out.append(("repositories", json.dumps({name: {tag: cfg["rootfs"]["diff_ids"][-1].split(":")[1]}}).encode() + b"\n"))
+            try:
+                records = [(r["path"], r["text"].encode()) for r in R.legacy().legacy_records(craw)]
+            except R.legacy().Unreproducible:
+                records = []
+            out += sidecars(records) if sidecars else records
     out = [(n, edit[n](d)) if edit and n in edit else (n, d) for n, d in out]
     with tarfile.open(path, "w") as t:
         for name, data in list(out) + list(extra_members):
@@ -461,7 +470,8 @@ def archive_bypasses():
     add = lambda key, value: lambda d: json.dumps(dict(json.loads(d), **{key: value})).encode()
     add_item = lambda key, value: lambda d: json.dumps([dict(json.loads(d)[0], **{key: value})]).encode()
     moby = lambda **kw: ("oci", dict(kw, moby=True))
-    docker = lambda **kw: ("docker", kw)
+    docker = lambda **kw: ("docker", kw)          # a shape only the parser unit tests read
+    prod = lambda **kw: (None, kw)                # the supported profile
     cases = {
         "unparsed repositories payload": docker(extra_members=[("repositories", payload)]),
         "repositories naming something else": docker(extra_members=[("repositories", json.dumps({name: {tag: "a" * 64}}).encode())]),
@@ -478,6 +488,13 @@ def archive_bypasses():
         "image manifest extra field": moby(mutate_manifest=lambda m: m.__setitem__("annotations", {"x": "y"})),
         "trailing bytes": docker(tamper=lambda raw: raw + payload),
         "concatenated archive": docker(tamper=lambda raw: raw + tar_bytes([("x", payload, 0o644, 0, 0, "file")])),
+        "profile: trailing bytes": prod(tamper=lambda raw: raw + payload),
+        "profile: non-zero data padding": prod(tamper=dirty_padding),
+        "profile: owner-name bytes": prod(tamper=lambda raw: patch_header(raw, "index.json", 265, b"payload")),
+        "profile: bytes after a name's terminator": prod(tamper=lambda raw: patch_header(raw, "index.json", 20, b"payload")),
+        "profile: header spare bytes": prod(tamper=lambda raw: patch_header(raw, "index.json", 500, b"payload")),
+        "profile: PAX comment record": prod(tamper=with_pax({"comment": "SYNTHETIC"})),
+        "profile: unparsed repositories payload": prod(edit={"repositories": lambda d: payload}),
         "concatenated after a moby archive": moby(tamper=lambda raw: raw + tar_bytes([("x", payload, 0o644, 0, 0, "file")])),
         "non-zero data padding": docker(tamper=dirty_padding),
         "owner-name bytes": docker(tamper=lambda raw: patch_header(raw, "cfg.json", 265, b"payload")),
@@ -504,20 +521,21 @@ class ArchiveAnalysisTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def analyze(self, arch="arm64", image_id="match", **kw):
+        profile = kw.get("fmt") is None or bool(kw.get("moby"))
         path = os.path.join(self.tmp, "a%d.tar" % len(os.listdir(self.tmp)))
         sha = make_archive(path, arch, **kw)
         iid = "sha256:" + LAST["config_sha256"] if image_id == "match" else image_id
-        rec, problems = R.analyze_archive(path, arch, base_config(arch), SUMS, image_id=iid)
+        rec, problems = R.analyze_archive(path, arch, base_config(arch), SUMS, image_id=iid, profile=profile)
         return rec, problems, sha
 
     def test_a_faithful_rebuild_passes_in_both_archive_layouts_and_both_architectures(self):
         for arch in ("amd64", "arm64"):
-            for fmt in ("docker", "oci"):
+            for fmt in (None, "docker", "oci"):
                 with self.subTest("%s %s" % (arch, fmt)):
                     rec, problems, sha = self.analyze(arch, fmt=fmt)
                     self.assertEqual(problems, [])
                     self.assertEqual(rec["binary_sha256"], sha)
-                    self.assertEqual(rec["format"], "oci-layout" if fmt == "oci" else "docker-archive")
+                    self.assertEqual(rec["format"], "docker-archive" if fmt == "docker" else "oci-layout")
                     self.assertEqual(len(rec["layers"]), len(base_config(arch)["rootfs"]["diff_ids"]) + 1)
 
     def test_only_gosu_may_change(self):
@@ -583,7 +601,7 @@ class ArchiveAnalysisTests(unittest.TestCase):
                 self.assertNotEqual(problems, [], name)
 
     def test_actual_layer_bytes_must_match_their_diff_ids_and_the_pinned_base_chain(self):
-        for fmt in ("docker", "oci"):
+        for fmt in (None, "docker", "oci"):
             n_base = len(base_config("arm64")["rootfs"]["diff_ids"])
             other = tar_bytes([("evil", b"different bytes", 0o644, 0, 0, "file")])
             cases = {
@@ -597,7 +615,7 @@ class ArchiveAnalysisTests(unittest.TestCase):
                     self.assertTrue(any("actual uncompressed content" in x for x in problems), problems)
 
     def test_the_archive_config_must_be_the_inspected_and_scanned_image(self):
-        for fmt in ("docker", "oci"):
+        for fmt in (None, "docker", "oci"):
             with self.subTest(fmt):
                 _, problems, _ = self.analyze(fmt=fmt, image_id="sha256:" + "f" * 64)
                 self.assertTrue(any("inspected and scanned image ID" in x for x in problems), problems)
@@ -605,12 +623,13 @@ class ArchiveAnalysisTests(unittest.TestCase):
 
     def test_oci_descriptor_digests_and_sizes_are_checked(self):
         for name, kw in {"size": {"bad_desc_size": True}, "digest": {"bad_desc_digest": True}}.items():
-            with self.subTest(name):
-                _, problems, _ = self.analyze(fmt="oci", **kw)
-                self.assertNotEqual(problems, [], name)
+            for fmt, moby in (("oci", False), (None, False)):
+                with self.subTest("%s %s" % (name, fmt)):
+                    _, problems, _ = self.analyze(fmt=fmt, **kw)
+                    self.assertNotEqual(problems, [], name)
 
     def test_the_whole_archive_inventory_is_validated(self):
-        for fmt in ("docker", "oci"):
+        for fmt in (None, "docker", "oci"):
             cases = {
                 "an unreferenced payload": {"extra_members": [("stray/payload.bin", b"synthetic bytes")]},
                 "an unreferenced blob": {"extra_members": [("blobs/sha256/" + "a" * 64, b"synthetic")]},
@@ -618,6 +637,7 @@ class ArchiveAnalysisTests(unittest.TestCase):
                 "an unsafe path": {"extra_members": [("../escape", b"x")]},
                 "an absolute path": {"extra_members": [("/abs", b"x")]},
                 "a duplicate manifest": {"extra_members": [("manifest.json" if fmt == "docker" else "index.json", b"[]")]},
+                "a duplicate blob": {"extra_members": [("oci-layout" if fmt != "docker" else "cfg.json", b"[]")]},
             }
             for name, kw in cases.items():
                 with self.subTest("%s %s" % (fmt, name)):
@@ -631,6 +651,7 @@ class ArchiveAnalysisTests(unittest.TestCase):
         self.assertEqual(pax, [], "a timestamp-only PAX record is ordinary tar output")
 
     def test_bytes_outside_the_verified_image_graph_are_rejected(self):
+        self.assertEqual(self.analyze()[1], [])
         for name, fmt, kw in archive_bypasses():
             with self.subTest(name):
                 self.assertNotEqual(self.analyze(fmt=fmt, **kw)[1], [], name)
@@ -649,6 +670,7 @@ class ArchiveAnalysisTests(unittest.TestCase):
                 part = os.path.join(self.tmp, "part%d.tar" % cut)
                 with open(part, "wb") as fh:
                     fh.write(raw[:cut])
+                self.assertNotEqual(R.analyze_archive(part, "arm64", base_config("arm64"), SUMS, profile=False)[1], [])
                 self.assertNotEqual(R.analyze_archive(part, "arm64", base_config("arm64"), SUMS)[1], [])
 
     def test_a_corrupt_or_foreign_archive_is_never_accepted(self):
@@ -1618,12 +1640,10 @@ class ArchiveClearanceTests(Life):
                 self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
 
     def test_a_reindexed_record_cannot_clear_a_substituted_archive(self):
-        passing = {fmt: self.run_one(fmt=fmt, moby=fmt == "oci") for fmt in ("docker", "oci")}
-        for r in passing.values():
-            self.assertEqual(r.rc, 0, r.out)
+        r = self.run_one()
+        self.assertEqual(r.rc, 0, r.out)
         for name, fmt, kw in archive_bypasses():
             with self.subTest(name):
-                r = passing[fmt]
                 arc = self.archive_file(r)
                 original = slurp(arc, "rb")
                 ev = os.path.join(self.tmp, "sub%d" % self.n)
@@ -1949,6 +1969,269 @@ class ExporterProfileTests(Life):
         for name in ("profile-version", "profile-info"):
             life.refuse_unlisted(name, R.profile_argv(name))
         life.refuse_unlisted("tool-docker", ["docker", "version", "--format", B.VER_FMT])
+
+
+def real_archive(name):
+    return os.path.join(FIXTURES, name + ".tar")
+
+
+def unpack(path):
+    """(config bytes, [layer bytes], {record path: bytes}) of an archive the real exporter wrote."""
+    with tarfile.open(path) as t:
+        files = {m.name: t.extractfile(m).read() for m in t if m.isreg()}
+    entry = json.loads(files["manifest.json"])[0]
+    index = json.loads(files["index.json"])
+    graph = {entry["Config"], "blobs/sha256/" + index["manifests"][0]["digest"].split(":")[1], *entry["Layers"]}
+    records = {n: d for n, d in files.items() if n.startswith("blobs/") and n not in graph}
+    return files[entry["Config"]], [files[n] for n in entry["Layers"]], records
+
+
+class LegacyRecordTests(unittest.TestCase):
+    """Amendment 1: the derivation is checked against records written by the real Moby v28.0.4 exporter."""
+
+    def records(self, config):
+        return {r["path"]: r["text"].encode() for r in R.legacy().legacy_records(config)}
+
+    def test_every_record_the_real_exporter_wrote_is_reproduced_byte_for_byte(self):
+        counts = {}
+        for name in ("built-amd64", "built-arm64", "edge", "minimal", "sparse"):
+            with self.subTest(name):
+                config, layers, written = unpack(real_archive(name))
+                self.assertEqual(self.records(config), written)
+                counts[name] = len(written)
+                self.assertEqual(len(written), len(layers))
+        self.assertEqual(counts, {"built-amd64": 14, "built-arm64": 14, "edge": 3, "minimal": 2, "sparse": 1})
+
+    def test_the_identities_are_distinct_and_the_chain_and_parents_follow_the_layer_order(self):
+        config, layers, _ = unpack(real_archive("built-arm64"))
+        records = R.legacy().legacy_records(config)
+        diffs = ["sha256:" + hashlib.sha256(x).hexdigest() for x in layers]
+        chain = diffs[0]
+        for i, r in enumerate(records):
+            chain = diffs[0] if i == 0 else "sha256:" + hashlib.sha256((chain + " " + diffs[i]).encode()).hexdigest()
+            body = json.loads(r["text"])
+            self.assertEqual((r["chain_id"], body["id"]), (chain, r["legacy_id"][7:]))
+            self.assertEqual(body.get("parent"), records[i - 1]["legacy_id"][7:] if i else None)
+            self.assertNotIn(r["sha256"], (body["id"], chain[7:], hashlib.sha256(config).hexdigest()))
+
+    def test_any_change_to_the_config_the_layers_or_a_field_changes_the_records(self):
+        config, _, written = unpack(real_archive("edge"))
+        base = json.loads(config)
+
+        def altered(fn):
+            doc = copy.deepcopy(base)
+            fn(doc)
+            return self.records(json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode())
+        self.assertEqual(altered(lambda d: None), written)
+        for name, fn in {
+            "author escaping": lambda d: d.__setitem__("author", d["author"] + "&"),
+            "empty list to null": lambda d: d["config"].__setitem__("Env", None),
+            "null to empty list": lambda d: d["config"].__setitem__("Cmd", []),
+            "nanosecond": lambda d: d.__setitem__("created", "2026-01-02T03:04:05.000100001Z"),
+            "variant dropped": lambda d: d.pop("variant"),
+            "os": lambda d: d.__setitem__("os", "windows"),
+            "layer order": lambda d: d["rootfs"]["diff_ids"].reverse(),
+            "one layer fewer": lambda d: d["rootfs"]["diff_ids"].pop(),
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual(altered(fn), written)
+
+    def test_an_input_the_model_cannot_reproduce_is_refused_not_guessed(self):
+        base = {"architecture": "amd64", "os": "linux", "rootfs": {"type": "layers", "diff_ids": ["sha256:" + "a" * 64]}}
+        cases = {
+            "unknown top key": dict(base, extra=1), "case variant of a key": dict(base, Created="2026-01-01T00:00:00Z"),
+            "unknown config key": dict(base, config={"env": []}), "an id": dict(base, id="x"), "a parent": dict(base, parent="x"),
+            "offset time": dict(base, created="2026-01-01T00:00:00+00:00"), "impossible time": dict(base, created="2026-13-01T00:00:00Z"),
+            "float": dict(base, config={"StopTimeout": 1.5}), "number for a string": dict(base, author=1),
+            "string for a list": dict(base, config={"Cmd": "sh"}), "set value": dict(base, config={"Volumes": {"/v": 1}}),
+            "no layers": dict(base, rootfs={"type": "layers", "diff_ids": []}), "no os": {k: v for k, v in base.items() if k != "os"},
+            "oversized": dict(base, author="x" * R.MAX_METADATA),
+        }
+        raw = {k: json.dumps(v).encode() for k, v in cases.items()}
+        raw.update({"duplicate key": b'{"os":"linux",' + json.dumps(base).encode()[1:], "unpaired surrogate":
+                    json.dumps(dict(base, author="S")).encode().replace(b'"S"', b'"\\ud800"'), "not JSON": b"{", "not UTF-8": b"\xff"})
+        self.assertEqual(len(R.legacy().legacy_records(json.dumps(base).encode())), 1)
+        for name, config in raw.items():
+            with self.subTest(name), self.assertRaises(R.legacy().Unreproducible):
+                R.legacy().legacy_records(config)
+
+
+class RealExportTests(Life):
+    """Complete native positives: archives written by the real exporter pass the analysis, lifecycle and checker."""
+
+    def test_the_real_exporters_archives_pass_the_live_lifecycle_and_the_downloaded_checker(self):
+        for plat in R.PLATFORMS:
+            with self.subTest(plat):
+                arch = R.ARCH[plat]
+                config, _, written = unpack(real_archive("built-" + arch))
+                r = self.run_one(plat, log_sha=hashlib.sha256(fake_gosu(arch)).hexdigest(),
+                                 scenario={"archive": real_archive("built-" + arch), "final_id": "sha256:" + hashlib.sha256(config).hexdigest()})
+                self.assertEqual(r.rc, 0, r.out)
+                self.assertEqual(self.check(r), (0, []))
+                self.assertTrue(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
+                final = jload(os.path.join(r.ev, "final-observed.json"))
+                self.assertEqual({x["path"]: x["text"].encode() for x in final["sidecars"]}, written)
+
+
+def sidecar_defects():
+    """(name, make_archive kwargs): each changes only the compatibility records of an otherwise passing archive."""
+    def at(i, fn, rename):
+        def go(records):
+            path, data = records[i]
+            data = fn(data)
+            path = "blobs/sha256/" + hashlib.sha256(data).hexdigest() if rename else path
+            return records[:i] + [(path, data)] + records[i + 1:]
+        return go
+
+    def field(key, value):
+        return lambda d: json.dumps(dict(json.loads(d), **{key: value}), separators=(",", ":")).encode()
+    other = ("blobs/sha256/" + hashlib.sha256(b'{"id":"x"}').hexdigest(), b'{"id":"x"}')
+    cases = {
+        "a missing record": lambda r: r[1:], "no records": lambda r: [], "an extra record": lambda r: r + [other],
+        "a duplicate record": lambda r: r + r[:1],
+        "a hash-renamed unrelated document": lambda r: [other] + r[1:],
+        "a reformatted record": at(0, lambda d: json.dumps(json.loads(d)).encode(), True),
+        "another id": at(0, field("id", "0" * 64), True), "another parent": at(1, field("parent", "0" * 64), True),
+        "an added field": at(-1, field("comment", "x"), True), "another top config": at(-1, field("config", {}), True),
+        "bytes changed under the right name": at(-1, lambda d: d.replace(b'"os":"linux"', b'"os":"linuy"'), False),
+    }
+    return [(n, {"sidecars": fn}) for n, fn in cases.items()]
+
+
+class ProfileInventoryTests(Life):
+    """Amendment 1: only the derived records, and only the supported metadata shape, through analysis, lifecycle and checker."""
+
+    def shapes(self):
+        add = lambda fn: lambda d: (lambda o: (fn(o), json.dumps(o).encode())[1])(json.loads(d))
+        return [
+            ("index platform", {"edit": {"index.json": add(lambda o: o["manifests"][0].__setitem__("platform", {"os": "linux", "architecture": "arm64"}))}}),
+            ("index without annotations", {"edit": {"index.json": add(lambda o: o["manifests"][0].pop("annotations"))}}),
+            ("index without media type", {"edit": {"index.json": add(lambda o: o.pop("mediaType"))}}),
+            ("one annotation only", {"edit": {"index.json": add(lambda o: o["manifests"][0]["annotations"].pop("io.containerd.image.name"))}}),
+            ("docker manifest media type", {"mutate_manifest": lambda m: m.__setitem__("mediaType", "application/vnd.docker.distribution.manifest.v2+json")}),
+            ("docker layer media type", {"mutate_manifest": lambda m: m["layers"][0].__setitem__("mediaType", "application/vnd.docker.image.rootfs.diff.tar")}),
+            ("descriptor URL", {"mutate_manifest": lambda m: m["layers"][0].__setitem__("urls", ["https://example.invalid/x"])}),
+            ("no LayerSources", {"edit": {"manifest.json": add(lambda o: o[0].pop("LayerSources"))}}),
+            ("partial LayerSources", {"edit": {"manifest.json": add(lambda o: o[0]["LayerSources"].popitem())}}),
+            ("a Parent", {"edit": {"manifest.json": add(lambda o: o[0].__setitem__("Parent", "sha256:" + "a" * 64))}}),
+            ("no repositories", {"edit": {}, "sidecars": lambda r: r, "drop": "repositories"}),
+            ("a config outside the model", {"mutate_cfg": lambda c: c.__setitem__("unknown.key", 1)}),
+            ("gzip layers", {"fmt": "oci"}), ("a docker archive", {"fmt": "docker"}),
+        ]
+
+    def defects(self):
+        out = []
+        for name, kw in sidecar_defects() + self.shapes():
+            if kw.get("drop"):
+                kw = {"tamper": without_member(kw["drop"])}
+            out.append((name, kw))
+        return out
+
+    def test_the_live_lifecycle_never_clears_an_archive_outside_the_exact_inventory(self):
+        for name, kw in self.defects():
+            with self.subTest(name):
+                r = self.run_one(**kw)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
+                self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
+
+    def test_the_downloaded_checker_rejects_each_defect_when_every_hash_and_index_agrees(self):
+        # Evidence is produced with the analysis keeping its real record but reporting nothing, so the run, its records and
+        # INDEX are self-consistent for every case; the real checker must then reject the archive on its own.
+        real = R.analyze_archive
+
+        def permissive(*a, **kw):
+            rec = real(*a, **kw)[0]
+            if "binary_sha256" not in rec:                      # the profile stopped early: take the parser's record
+                rec = real(*a, **dict(kw, profile=False))[0]
+            return rec, []
+        for name, kw in self.defects():
+            with self.subTest(name):
+                with mock.patch.object(R, "analyze_archive", permissive):
+                    r = self.run_one(**kw)
+                    self.assertEqual(r.rc, 0, r.out)
+                    self.assertEqual(self.check(r), (0, []))
+                    self.assertTrue(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
+                code, problems = self.check(r)
+                self.assertEqual(code, 2, problems)
+                self.assertTrue(any(x.startswith("archive: ") for x in problems), problems)
+                self.assertFalse(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
+
+    def test_a_substituted_record_set_with_a_rewritten_inventory_is_rejected_downloaded(self):
+        r = self.run_one()
+        arc = self.archive_file(r)
+        for name, kw in sidecar_defects():
+            with self.subTest(name):
+                ev = os.path.join(self.tmp, "side%d" % self.n)
+                self.n += 1
+                shutil.copytree(r.ev, ev)
+                for d, _, _ in os.walk(ev):
+                    os.chmod(d, 0o700)
+                make_archive(arc, "arm64", **kw)
+                raw = slurp(arc, "rb")
+                final = jload(os.path.join(ev, "final-observed.json"))
+                final.update(archive_sha256=hashlib.sha256(raw).hexdigest(), archive_bytes=len(raw))
+                os.unlink(os.path.join(ev, "final-observed.json"))
+                B.write_json(ev, "final-observed.json", final)
+                os.unlink(os.path.join(ev, "INDEX.json"))
+                B.write_json(ev, "INDEX.json", B.build_index(ev, "reindexed"))
+                code, problems = R.check_evidence(ev, r.repo, arc)
+                self.assertEqual(code, 2, problems)
+                self.assertTrue(any(x.startswith("archive: ") for x in problems), problems)
+                self.assertFalse(R.archive_eligibility(ev, r.ad, r.repo)[0])
+
+    def test_a_rewritten_sidecar_record_in_the_evidence_is_rejected(self):
+        r = self.run_one()
+        final = jload(os.path.join(r.ev, "final-observed.json"))
+        for name, fn in {"altered text": lambda f: f["sidecars"][0].__setitem__("text", "{}"), "dropped": lambda f: f.pop("sidecars"),
+                         "another legacy id": lambda f: f["sidecars"][-1].__setitem__("legacy_id", "sha256:" + "0" * 64),
+                         "another index hash": lambda f: f.__setitem__("index_sha256", "0" * 64)}.items():
+            with self.subTest(name):
+                ev = os.path.join(self.tmp, "rec%d" % self.n)
+                self.n += 1
+                shutil.copytree(r.ev, ev)
+                for d, _, _ in os.walk(ev):
+                    os.chmod(d, 0o700)
+                doc = copy.deepcopy(final)
+                fn(doc)
+                os.unlink(os.path.join(ev, "final-observed.json"))
+                B.write_json(ev, "final-observed.json", doc)
+                os.unlink(os.path.join(ev, "INDEX.json"))
+                B.write_json(ev, "INDEX.json", B.build_index(ev, "reindexed"))
+                self.assertEqual(R.check_evidence(ev, r.repo, self.archive_file(r))[0], 2)
+
+    def test_deriving_past_the_build_budget_is_an_explicit_overrun(self):
+        real = R.analyze_archive
+
+        def slow(*a, **kw):
+            out = real(*a, **kw)
+            time.sleep(1.2)
+            return out
+
+        def tight(cfg):
+            doc = copy.deepcopy(DOC)
+            doc["limits"]["build_phase_seconds"] = 1
+            patch = mock.patch.object(R, "load_inputs", lambda repo=REPO: (doc, DOC_SHA))
+            patch.start()
+            self.addCleanup(patch.stop)
+            ok = mock.patch.object(R, "input_problems", lambda d, repo=REPO: [])
+            ok.start()
+            self.addCleanup(ok.stop)
+        with mock.patch.object(R, "analyze_archive", slow):
+            r = self.run_one(tweak=tight)
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertIn("overrun", r.out)
+
+
+def without_member(name):
+    def go(raw):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=io.BytesIO(raw)) as src, tarfile.open(fileobj=buf, mode="w") as dst:
+            for m in src:
+                if m.name != name:
+                    dst.addfile(m, src.extractfile(m) if m.isreg() else None)
+        return buf.getvalue()
+    return go
 
 
 class ExporterKindTests(unittest.TestCase):

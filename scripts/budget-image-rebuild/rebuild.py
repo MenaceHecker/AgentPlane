@@ -652,10 +652,47 @@ def _stream_hashes(fh, gz):
     return raw.hexdigest(), size, unc.hexdigest(), problem
 
 
-def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUTPUT_TAG):
-    """Validate a `docker save` archive (docker-archive or OCI layout) without extracting it: the complete member inventory,
-    every blob's real hashes and sizes against its descriptors and the config's diff_ids, the preserved base chain, the single
-    new layer and (when given) the archive config's digest against the inspected/scanned image ID. Returns (record, problems)."""
+_LEGACY = None
+
+
+def legacy():
+    """The compatibility-record model, loaded by path (the harness runs with -I)."""
+    global _LEGACY
+    if _LEGACY is None:
+        spec = importlib.util.spec_from_file_location("moby_legacy_config", os.path.join(HERE, "legacy_config.py"))
+        _LEGACY = importlib.util.module_from_spec(spec)
+        sys.modules["moby_legacy_config"] = _LEGACY
+        spec.loader.exec_module(_LEGACY)
+    return _LEGACY
+
+
+def profile_shape_problems(index, man, entry, layers, names):
+    """The exact metadata shape of the one supported export (classic Moby save), narrower than what the parser can read."""
+    p = []
+    desc, ref = index["manifests"][0], "docker.io/" + OUTPUT_TAG
+    if index.get("mediaType") != OCI_INDEX or set(desc) != {"mediaType", "digest", "size", "annotations"} \
+            or desc["mediaType"] != MANIFEST_TYPES[0] \
+            or desc["annotations"] != {"io.containerd.image.name": ref, "org.opencontainers.image.ref.name": OUTPUT_TAG.rsplit(":", 1)[1]}:
+        p.append("index.json is not the supported profile's single annotated manifest descriptor")
+    if man.get("mediaType") != MANIFEST_TYPES[0] or man["config"]["mediaType"] != CONFIG_TYPES[0] \
+            or any(l["mediaType"] != PLAIN_LAYER_TYPES[0] for l in man["layers"]):
+        p.append("the image manifest does not use the supported profile's OCI media types with plain tar layers")
+    sources = (entry or {}).get("LayerSources")
+    if not isinstance(sources, dict) or set(sources) != {"sha256:" + l["uncompressed_sha256"] for l in layers} \
+            or any(not isinstance(v, dict) or v.get("mediaType") != PLAIN_LAYER_TYPES[0] for v in sources.values()):
+        p.append("manifest.json's LayerSources do not name every layer exactly")
+    for need in ("manifest.json", "repositories"):
+        if need not in names:
+            p.append("the supported profile always writes %s" % need)
+    return p
+
+
+def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUTPUT_TAG, profile=True):
+    """Validate a `docker save` archive without extracting it: the complete member inventory, every blob's real hashes and
+    sizes against its descriptors and the config's diff_ids, the preserved base chain, the single new layer and (when given)
+    the archive config's digest against the inspected/scanned image ID. With `profile` (always, in production) only the
+    supported classic-Moby save is accepted, including its exactly derived compatibility records; profile=False exists for
+    unit tests of the broader parser and clears nothing. Returns (record, problems)."""
     import hashlib
     p, rec = [], {"archive_sha256": None, "archive_bytes": None}
     try:
@@ -753,12 +790,35 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
                     return rec, p + ["the archive lacks the referenced file %r" % name]
             if len(set(layer_names)) != len(layer_names):
                 p.append("the manifest references a layer more than once")
-            allowed = referenced | root_files
+            sidecars = []
+            if profile:
+                if rec["format"] != "oci-layout":
+                    return rec, p + ["only the supported classic Moby save with its OCI metadata is accepted"]
+                if names[cfg_name].size > MAX_METADATA:
+                    return rec, p + ["the config exceeds the metadata ceiling"]
+                try:
+                    sidecars = legacy().legacy_records(blob(cfg_name).read())
+                except legacy().Unreproducible as exc:
+                    p.append("the compatibility records cannot be reproduced: %s" % exc)
+                matched = 0
+                for side in sidecars:
+                    member = names.get(side["path"])
+                    if member is None:
+                        p.append("the archive lacks the compatibility record of layer %d" % side["layer_index"])
+                    elif member.size != side["bytes"] or blob(side["path"]).read() != side["text"].encode("utf-8"):
+                        p.append("the compatibility record of layer %d is not the derived bytes" % side["layer_index"])
+                    else:
+                        matched += 1
+                if sidecars and matched == len(sidecars):
+                    rec["sidecars"] = sidecars          # only verified text enters the evidence, where gitleaks clears it
+            allowed = referenced | root_files | {side["path"] for side in sidecars}
             for name in sorted(set(names) - allowed):
                 p.append("the archive holds %r, which the image does not reference (unreferenced payload)" % name)
             for d in sorted(dirs):
                 if not any(a == d or a.startswith(d + "/") for a in allowed):
                     p.append("the archive holds the directory %r that leads to no referenced file" % d)
+            if profile and names[cfg_name].size > MAX_METADATA:
+                return rec, p + ["the config exceeds the metadata ceiling"]
             craw = blob(cfg_name).read()
             rec["config_sha256"] = sha(craw)
             cfg = json.loads(craw)
@@ -780,6 +840,8 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
                 if k >= len(diff_ids) or diff_ids[k] != "sha256:" + unch:
                     p.append("layer %d's actual uncompressed content (sha256:%s) is not its config diff_id %s" % (k, unch, diff_ids[k] if k < len(diff_ids) else None))
             rec["layers"] = layers
+            if profile:
+                p.extend(profile_shape_problems(index, man, docker_entry, layers, names))
             if docker_entry is not None:
                 p.extend(docker_manifest_problems(docker_entry, output_tag, layers))
             if "repositories" in names and "repositories" in root_files:      # moby: {name: {tag: hex of the top diff_id}}
@@ -834,7 +896,8 @@ REBUILD_DOCKER = (("context", "inspect"), ("version",), ("info",), ("pull",), ("
 FORBIDDEN_DOCKER = ("create", "run", "start", "exec", "stop", "rm", "kill", "restart", "rmi", "prune", "cp", "commit", "load", "push",
                     "login", "tag", "exec", "attach", "container", "buildx", "builder", "system", "network", "volume", "compose")
 REBUILD_SOURCE_FILES = (
-    "scripts/budget-image-rebuild/rebuild.py", "scripts/budget-image-rebuild/inputs.json", "scripts/budget-image-rebuild/Dockerfile",
+    "scripts/budget-image-rebuild/rebuild.py", "scripts/budget-image-rebuild/legacy_config.py",
+    "scripts/budget-image-rebuild/inputs.json", "scripts/budget-image-rebuild/Dockerfile",
     "scripts/test-budget-store.py", "scripts/budget-store-pins.json", "scripts/scan-mock-image.sh", "scripts/lib/owned_process.py",
     "scripts/lib/owned_workdir.py", "scripts/lib/evaluate_trivy.py", "agents/plans/P2-T3-image-disposition.json", PLAN_FILE,
     "agents/plans/P2-T3-r4-provenance/INDEX.json", AMENDMENT_FILE, PROFILE_PROVENANCE,
@@ -1073,6 +1136,8 @@ def make_lifecycle_class():
                                             image_id=self.final["image_id"])
             self.final.update(rec)
             self.final["analysis_problems"] = problems
+            if time.monotonic() > self.deadline:
+                problems.append("overrun: deriving and checking the archive passed the build/export/analysis budget")
             if rec.get("binary_sha256") != self.build_info.get("log_binary_sha256"):
                 problems.append("the binary in the new layer (%s) is not the one the build recorded (%s)" % (rec.get("binary_sha256"), self.build_info.get("log_binary_sha256")))
             if problems:
@@ -1523,7 +1588,8 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
     else:
         rec, aprobs = analyze_archive(archive, arch, load_base_config(repo, plat), go_sum_lines(repo), image_id=final.get("image_id"))
         probs.extend("archive: " + x for x in aprobs)
-        for k in ("archive_sha256", "archive_bytes", "binary_sha256", "config_sha256", "layers", "diff_ids"):
+        for k in ("archive_sha256", "archive_bytes", "binary_sha256", "config_sha256", "layers", "diff_ids", "format",
+                  "index_sha256", "manifest_digest", "sidecars"):
             if rec.get(k) != final.get(k):
                 bad("the supplied archive's %s differs from the recorded evidence" % k)
         if rec.get("binary_sha256") != build.get("log_binary_sha256"):
