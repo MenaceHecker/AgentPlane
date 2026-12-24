@@ -75,10 +75,10 @@
   "integrated_builder": "a property of the reviewed engine source (BuildKit v0.20.2 vendored, reached through the default docker driver), not probed at run time",
   "profile": "moby-28.0.4-overlay2-classic-save",
   "reference_generator": {
-    "build": "in a checkout of engine_source.commit: cp vendor.mod go.mod; cp vendor.sum go.sum; git apply host-guard.patch; cp gen_save.go .; GOFLAGS=-mod=vendor GOPROXY=off CGO_ENABLED=0 go build -trimpath -o gen_save gen_save.go",
+    "build": "in a checkout of engine_source.commit: cp vendor.mod go.mod; cp vendor.sum go.sum; git apply --unidiff-zero host-guard.patch; cp gen_save.go .; GOFLAGS=-mod=vendor GOPROXY=off CGO_ENABLED=0 go build -trimpath -o gen_save gen_save.go",
     "files": {
       "gen_save.go": "9ec374b401b8661318006c059b0c2a34e90d858b90c5ef99fb36360fd41293c6",
-      "host-guard.patch": "87575772cb11160c1fd9a16d83779dacdba49cce40613cdfd41c6fb85e7a8e5f",
+      "host-guard.patch": "74ff84ad3c14d29fc2692bdf107cc9fc23bebbbbf86f6049373113744bcb825a",
       "make_fixtures.py": "4c8448959506d2707abc59027dd2f2129aba2a23f9314438a983e0380a636f3c"
     },
     "host": "darwin/arm64; host-guard.patch only lets the exporter accept a linux image on this host and changes no serialized byte",

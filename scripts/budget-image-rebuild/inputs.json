@@ -27,7 +27,7 @@
         "linux/arm64"
       ],
       "provenance": "scripts/budget-image-rebuild/exporter-profile/provenance.json",
-      "provenance_sha256": "6e853eb664a16673c04537f50246fbeef85f3ccb627160a442d7d0bf7336fe58",
+      "provenance_sha256": "3ace2cc9beea1fa1b9dfc256a7a2c32f3a045f6b53b9e2da050e4e15b25f28f3",
       "source_commit": "6430e49a55babd9b8f4d08e70ecb2b68900770fe",
       "storage_driver": "overlay2"
     }
