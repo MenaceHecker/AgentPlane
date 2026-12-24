@@ -325,7 +325,9 @@ def tar_bytes(members, gz=False):
 
 def base_layer_tars(arch):
     n = len(json.loads(slurp(os.path.join(REPO, R.PROVENANCE, "postgres-%s-config.json" % arch)))["rootfs"]["diff_ids"])
-    return [tar_bytes([("base%d" % i, ("base layer %d %s" % (i, arch)).encode(), 0o644, 0, 0, "file")]) for i in range(n)]
+    dirs = [(d + "/", b"", 0o755, 0, 0, "dir") for d in R.NEW_LAYER_DIRS]
+    return [tar_bytes((dirs if i == 0 else []) + [("base%d" % i, ("base layer %d %s" % (i, arch)).encode(), 0o644, 0, 0, "file")])
+            for i in range(n)]
 
 
 def base_config(arch):
@@ -341,7 +343,7 @@ LAST = {}
 
 def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False,
                  swap_layer=None, extra_members=(), bad_desc_size=False, bad_desc_digest=False,
-                 moby=False, edit=None, tamper=None, mutate_manifest=None, gzip_layer=None):
+                 moby=False, edit=None, tamper=None, mutate_manifest=None, gzip_layer=None, layer_tar=None):
     base = base_config(arch)
     cfg = json.loads(json.dumps(base))
     cfg["config"]["Labels"] = dict(cfg["config"].get("Labels") or {}, **R.NEW_LABELS)
@@ -349,7 +351,7 @@ def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, muta
     members = layer_members if layer_members is not None else [
         ("usr/", b"", 0o755, 0, 0, "dir"), ("usr/local/", b"", 0o755, 0, 0, "dir"), ("usr/local/bin/", b"", 0o755, 0, 0, "dir"),
         ("usr/local/bin/gosu", binary, 0o755, 0, 0, "file")]
-    unc = list(base_layer_tars(arch)) + ([] if drop_layer else [tar_bytes(members)]) + ([tar_bytes([("extra", b"x", 0o644, 0, 0, "file")])] if extra_layer else [])
+    unc = list(base_layer_tars(arch)) + ([] if drop_layer else [layer_tar or tar_bytes(members)]) + ([tar_bytes([("extra", b"x", 0o644, 0, 0, "file")])] if extra_layer else [])
     cfg["rootfs"] = {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(u).hexdigest() for u in unc]}
     if mutate_cfg:
         mutate_cfg(cfg)
@@ -1635,6 +1637,95 @@ class ArchiveClearanceTests(Life):
                 self.assertFalse(R.archive_eligibility(ev, r.ad, r.repo)[0])
                 with open(arc, "wb") as fh:
                     fh.write(original)
+
+
+def new_layer_defects():
+    """(name, layer tar): each is a new layer whose own hashes and config can be made fully self-consistent."""
+    gosu = fake_gosu("arm64")
+    f = lambda name: (name, gosu, 0o755, 0, 0, "file")
+    d = lambda name, mode=0o755, uid=0, gid=0: (name, b"", mode, uid, gid, "dir")
+    dirs = [d("usr/"), d("usr/local/"), d("usr/local/bin/")]
+    good = dirs + [f("usr/local/bin/gosu")]
+    cases = {"file " + n: dirs + [f(n)] for n in (
+        "../../usr/local/bin/gosu", "/usr/local/bin/gosu", "usr/../usr/local/bin/gosu", "usr/local/./bin/gosu",
+        "usr//local/bin/gosu", "././usr/local/bin/gosu", "./../usr/local/bin/gosu", ".usr/local/bin/gosu")}
+    cases.update({"directory " + n: [d(n), f("usr/local/bin/gosu")] for n in ("/usr/", "../usr/", "usr//", ".//usr/")})
+    cases.update({
+        "directory owner changed": [d("usr/", uid=42)] + good[1:],
+        "directory group changed": [d("usr/", gid=42)] + good[1:],
+        "directory mode opened": [d("usr/", 0o777)] + good[1:],
+        "directory setgid": [d("usr/local/", 0o2755), f("usr/local/bin/gosu")],
+        "directory sticky": [d("usr/local/bin/", 0o1755), f("usr/local/bin/gosu")],
+        "directory listed twice": [d("usr/"), d("./usr/")] + good[1:],
+    })
+    out = [(n, tar_bytes(members)) for n, members in cases.items()]
+    out.append(("directory mtime changed", patch_header(tar_bytes(good), "usr/local/bin", 136, b"00000000001\0")))
+    return out
+
+
+class NewLayerTests(Life):
+    """r10-2: nothing is normalized away and parent directories may not differ from the verified base."""
+
+    def test_the_supported_spellings_and_unchanged_directories_pass(self):
+        for prefix in ("", "./"):
+            with self.subTest(prefix):
+                layer = tar_bytes([(prefix + n + "/", b"", 0o755, 0, 0, "dir") for n in R.NEW_LAYER_DIRS]
+                                  + [(prefix + "usr/local/bin/gosu", fake_gosu("arm64"), 0o755, 0, 0, "file")])
+                r = self.run_one(layer_tar=layer)
+                self.assertEqual(r.rc, 0, r.out)
+                self.assertEqual(self.check(r), (0, []))
+
+    def test_the_live_lifecycle_rejects_each_defect(self):
+        for name, layer in new_layer_defects():
+            with self.subTest(name):
+                r = self.run_one(layer_tar=layer)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertIn("the new layer", r.out)
+                self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
+                self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
+
+    def test_the_checker_and_eligibility_reject_fully_self_consistent_evidence_for_each_defect(self):
+        # Evidence is produced with the layer check stubbed out, so every hash, ID, log and index agrees; the real checker
+        # must then reject it for the layer alone.
+        permissive = lambda fh, arch, sums, base_dirs=None: ([], fake_gosu(arch))
+        for name, layer in new_layer_defects():
+            with self.subTest(name):
+                with mock.patch.object(R, "new_layer_problems", permissive):
+                    r = self.run_one(layer_tar=layer)
+                    self.assertEqual(r.rc, 0, r.out)
+                    self.assertEqual(self.check(r), (0, []))
+                    self.assertTrue(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
+                code, problems = self.check(r)
+                self.assertEqual(code, 2, problems)
+                self.assertTrue(any(x.startswith("archive: the new layer") for x in problems), problems)
+                follow_on = ("the supplied archive's binary_sha256 differs from the recorded evidence",   # no accepted gosu, so
+                             "the binary in the archive is not the one the build log recorded")           # no binary to compare
+                self.assertEqual([x for x in problems if not x.startswith("archive: the new layer") and x not in follow_on], [])
+                self.assertFalse(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
+
+    def test_base_directory_metadata_follows_layer_semantics_and_proves_nothing_it_cannot(self):
+        reg = lambda n: (n, b"", 0o644, 0, 0, "file")
+        dirs = [(n + "/", b"", 0o755, 0, 0, "dir") for n in R.NEW_LAYER_DIRS]
+
+        def derive(*layers):
+            return sorted(R.base_directory_metadata(io.BytesIO(x) for x in layers))
+        base = tar_bytes(dirs)
+        everything = list(R.NEW_LAYER_DIRS)
+        self.assertEqual(derive(base), everything)
+        self.assertEqual(derive(tar_bytes_gz(base)), everything)
+        self.assertEqual(derive(base, tar_bytes([reg("usr/local/.wh.bin")])), everything[:2])
+        self.assertEqual(derive(base, tar_bytes([reg(".wh.usr")])), [])
+        self.assertEqual(derive(base, tar_bytes([reg("usr/.wh..wh..opq")])), everything[:1])
+        self.assertEqual(derive(base, tar_bytes([reg("usr/local/.wh..wh..opq")] + dirs[2:])), everything)
+        self.assertEqual(derive(base, tar_bytes([("usr/local", b"", 0o777, 0, 0, "sym")])), everything[:1])
+        later = R.base_directory_metadata(io.BytesIO(x) for x in (base, tar_bytes([("usr/", b"", 0o700, 5, 6, "dir")])))
+        self.assertEqual((later["usr"]["mode"], later["usr"]["uid"], later["usr"]["gid"]), (0o700, 5, 6))
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as t:
+            ti = tarfile.TarInfo("usr")
+            ti.type, ti.pax_headers = tarfile.DIRTYPE, {"SCHILY.xattr.user.x": "y"}
+            t.addfile(ti)
+        self.assertEqual(derive(base, buf.getvalue()), everything[1:])
 
 
 class ExecutionPathTests(Life):

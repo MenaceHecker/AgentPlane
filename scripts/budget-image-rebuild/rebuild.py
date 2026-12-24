@@ -13,6 +13,7 @@ Standard library only; the generic budget harness (scripts/test-budget-store.py)
 import importlib.util
 import json
 import os
+import posixpath
 import re
 import stat
 import subprocess
@@ -314,9 +315,45 @@ def open_layer_tar(blob_fh):
     return tarfile.open(fileobj=blob_fh, mode="r:gz" if head == b"\x1f\x8b" else "r:")
 
 
-def new_layer_problems(blob_fh, arch, sums):
-    """The single new layer must hold exactly /usr/local/bin/gosu (root:root 0755, regular, not setuid) and nothing else.
-    Returns (problems, binary_bytes_or_None)."""
+NEW_LAYER_DIRS = ("usr", "usr/local", "usr/local/bin")
+# The only spellings a new-layer entry may have, matched on the raw header name: no normalization can turn another into these.
+NEW_LAYER_SPELLINGS = {(prefix + name + slash).encode(): name for prefix in ("", "./")
+                       for name, slash in [(d, "/") for d in NEW_LAYER_DIRS] + [(GOSU_PATH, "")]}
+
+
+def _directory_metadata(m):
+    return {"mode": m.mode & 0o7777, "uid": m.uid, "gid": m.gid, "mtime": m.mtime}
+
+
+def base_directory_metadata(layer_files):
+    """The effective metadata of the directories above gosu after applying the base layers in order. A directory that is
+    absent, deleted, replaced by a non-directory or carries extended attributes is left out, so it can prove nothing."""
+    known = {}
+    for fh in layer_files:
+        removed, added = set(), {}
+        with tarfile.open(fileobj=fh, mode="r|*") as t:
+            for m in t:
+                name = posixpath.normpath("/" + m.name).lstrip("/")
+                head, _, tail = name.rpartition("/")
+                if tail == ".wh..wh..opq":
+                    removed.update(d for d in NEW_LAYER_DIRS if not head or d.startswith(head + "/"))
+                elif tail.startswith(".wh."):
+                    target = posixpath.join(head, tail[4:])
+                    removed.update(d for d in NEW_LAYER_DIRS if d == target or d.startswith(target + "/"))
+                elif name in NEW_LAYER_DIRS:
+                    xattrs = any(".xattr." in k for k in m.pax_headers)
+                    added[name] = _directory_metadata(m) if m.isdir() and not xattrs else None
+                    if not m.isdir():
+                        removed.update(d for d in NEW_LAYER_DIRS if d.startswith(name + "/"))
+        for d in removed:
+            known.pop(d, None)
+        known.update(added)
+    return {d: v for d, v in known.items() if v is not None}
+
+
+def new_layer_problems(blob_fh, arch, sums, base_dirs=None):
+    """The single new layer must hold exactly /usr/local/bin/gosu (root:root 0755, regular, not setuid) and, optionally,
+    its parent directories with exactly the metadata they already have in the base. Returns (problems, binary_bytes_or_None)."""
     import io
     p, binary = [], None
     try:
@@ -331,21 +368,26 @@ def new_layer_problems(blob_fh, arch, sums):
     except (tarfile.TarError, OSError, EOFError, zlib.error) as exc:
         return p + ["the new layer cannot be read: %s" % exc], None
     with t:
-        files, total = [], 0
+        files, total, seen = [], 0, set()
         for m in t:
-            name = m.name.lstrip("./").rstrip("/")
+            raw = data[m.offset_data - BLOCK:m.offset_data - BLOCK + 100].split(b"\0", 1)[0]
             total += m.size
             if total > MAX_LAYER_SCAN:
                 return p + ["the new layer is unreasonably large"], None
+            if raw.startswith(b".wh.") or b"/.wh." in raw:
+                p.append("the new layer contains a whiteout %r: nothing may be deleted" % raw)
+                continue
+            name = NEW_LAYER_SPELLINGS.get(raw)
+            if name is None or m.isdir() != (name in NEW_LAYER_DIRS) or not (m.isdir() or m.isreg()):
+                p.append("the new layer contains %r, but only %s and its parent directories may appear" % (raw, GOSU_PATH))
+                continue
+            if name in seen:
+                p.append("the new layer lists %r more than once" % name)
+            seen.add(name)
             if m.isdir():
-                if name not in ("usr", "usr/local", "usr/local/bin"):
-                    p.append("the new layer contains the directory %r" % name)
-                continue
-            if name.startswith(".wh.") or "/.wh." in name:
-                p.append("the new layer contains a whiteout %r: nothing may be deleted" % name)
-                continue
-            if not m.isreg() or name != GOSU_PATH:
-                p.append("the new layer contains %r, but only %s may change" % (name, GOSU_PATH))
+                was = (base_dirs or {}).get(name)
+                if was != _directory_metadata(m):
+                    p.append("the new layer's directory %r is %s, not what the base proves (%s)" % (name, _directory_metadata(m), was))
                 continue
             files.append(m)
             if m.uid != 0 or m.gid != 0 or m.mode & 0o7777 != 0o755:
@@ -697,8 +739,12 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
             p.append("the rebuilt image is not native linux/%s" % arch)
         if len(layer_names) == len(base_ids) + 1:
             import io
+            try:
+                base_dirs = base_directory_metadata(blob(ln) for ln in layer_names[:-1])
+            except (tarfile.TarError, OSError, EOFError, ValueError, zlib.error) as exc:
+                base_dirs, _ = {}, p.append("the base layers cannot be read: %s: %s" % (type(exc).__name__, exc))
             with blob(layer_names[-1]) as fh:
-                lp, binary = new_layer_problems(io.BytesIO(fh.read()), arch, sums)
+                lp, binary = new_layer_problems(io.BytesIO(fh.read()), arch, sums, base_dirs)
             p.extend(lp)
             if binary is not None:
                 rec["binary_sha256"] = sha(binary)
