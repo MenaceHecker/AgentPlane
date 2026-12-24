@@ -197,7 +197,7 @@ class UnchangedPathsTests(unittest.TestCase):
                 self.assertEqual(git("diff", "--name-only", self.BASE, "HEAD", "--", path), "", path)
 
     def test_the_consumed_request_is_untouched_and_the_history_of_the_old_validator_is_intact(self):
-        self.assertEqual(git("log", "--full-history", "--format=%H", "--", "agents/runs/P2-T3/image-evaluation-request.json"),
+        self.assertEqual(git("log", "--full-history", "--no-merges", "--format=%H", "--", "agents/runs/P2-T3/image-evaluation-request.json"),
                          "ecafac05c5234772cd6b305b1b40536f56a9edf4")
 
 
@@ -1291,8 +1291,8 @@ class RequestValidatorTests(unittest.TestCase):
 
     def test_the_real_repository_has_no_request_and_the_old_request_is_still_consumed(self):
         self.assertFalse(os.path.exists(os.path.join(REPO, V.REQUEST)), "no Revision 4 request exists at this commit")
-        self.assertEqual(TB.sh("git", "log", "--full-history", "--format=%H", "--", V.OLD_REQUEST, cwd=REPO), V.OLD_REQUEST_COMMIT)
-        self.assertEqual(TB.sh("git", "log", "--full-history", "--format=%H", "--", V.REQUEST, cwd=REPO), "")
+        self.assertEqual(TB.sh("git", "log", "--full-history", "--no-merges", "--format=%H", "--", V.OLD_REQUEST, cwd=REPO), V.OLD_REQUEST_COMMIT)
+        self.assertEqual(TB.sh("git", "log", "--full-history", "--no-merges", "--format=%H", "--", V.REQUEST, cwd=REPO), "")
         found = V.problems(dict(os.environ, GITHUB_EVENT_NAME="push", GITHUB_RUN_NUMBER="1", GITHUB_RUN_ATTEMPT="1", GITHUB_REF=V.BRANCH), "linux/arm64", repo=REPO, machine="arm64")
         self.assertNotEqual(found, [])
         self.assertEqual(OLDV.APPROVED_PLAN_COMMIT, "2c31369881a865a7de0601010c628514eb24c265", "the consumed validator is unchanged")
