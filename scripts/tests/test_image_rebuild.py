@@ -2219,7 +2219,8 @@ class InvocationProfileTests(Life):
         cases.update({
             "client field missing": {"client": {"GitCommit": None}},
             "no plugins": {"plugins": []}, "null plugins": {"plugins": None}, "malformed plugins": {"plugins": ["buildx"]},
-            "duplicate plugin": {"plugins": [self.BX, self.BX]}, "errored plugin": {"plugins": [dict(self.BX, Err="broken")]},
+            "duplicate plugin": {"plugins": [self.BX, self.BX]},
+            "another duplicate plugin": {"plugins": [self.BX, {"Name": "compose"}, {"Name": "compose"}]}, "errored plugin": {"plugins": [dict(self.BX, Err="broken")]},
             "another errored plugin": {"plugins": [self.BX, {"Name": "compose", "Err": "broken"}]},
             "shadowed": {"plugins": [dict(self.BX, ShadowedPaths=["/x"])]},
             "wrong path": {"plugins": [dict(self.BX, Path="/usr/local/bin/docker-buildx")]},
@@ -2730,6 +2731,11 @@ class EpochProbeTests(Life):
                 with self.subTest(name):
                     self.assertNotEqual(kw["sidecars"](list(records)), records)
 
+    def test_a_well_formed_repositories_file_is_still_refused_in_a_probe(self):
+        name, tag = R.OUTPUT_TAG.rsplit(":", 1)
+        top = json.loads(compiler_stand_in("arm64")[0])["rootfs"]["diff_ids"][-1].split(":")[1]
+        self.assert_no_build(self.run_one(probe_kw={"extra_members": [("repositories", json.dumps({name: {tag: top}}).encode())]}))
+
     def test_every_defect_in_the_probe_archive_prevents_the_build(self):
         for name, kw in probe_defects():
             with self.subTest(name):
@@ -2740,18 +2746,18 @@ class EpochProbeTests(Life):
             self.assert_no_build(self.run_one(scenario={"probe_rc": 1}))
         with self.subTest("timeout"), mock.patch.object(R, "PROBE_TIMEOUT", 1):
             self.assert_no_build(self.run_one(scenario={"probe_sleep": 30}))
-        real = R.analyze_archive
+        real, clock, jump = R.analyze_archive, R.time, [0]
 
-        def slow(*a, **kw):
+        def late(*a, **kw):
             out = real(*a, **kw)
-            time.sleep(1.2)
+            jump[0] = 10000 if kw.get("probe") else jump[0]     # only the probe's analysis runs past the budget
             return out
-        with self.subTest("overrun"), mock.patch.object(R, "analyze_archive", slow), \
-                mock.patch.object(R, "load_inputs", lambda repo=REPO: (dict(DOC, limits=dict(DOC["limits"], compiler_phase_seconds=1)), DOC_SHA)), \
-                mock.patch.object(R, "input_problems", lambda d, repo=REPO: []):
+        fake = type("Clock", (), {"monotonic": staticmethod(lambda: clock.monotonic() + jump[0]),
+                                  "strptime": staticmethod(clock.strptime), "sleep": staticmethod(clock.sleep)})
+        with self.subTest("overrun"), mock.patch.object(R, "analyze_archive", late), mock.patch.object(R, "time", fake):
             r = self.run_one()
-            self.assertEqual(r.rc, 2, r.out)
-            self.assertNotIn("build", self.subs(r))
+            self.assert_no_build(r)
+            self.assertIn("overrun: the exporter probe", r.out)
         with self.subTest("the probe is not of the scanned image"), mock.patch.object(
                 R, "load_compiler", lambda repo, plat, doc: (compiler_stand_in(R.ARCH[plat])[0], "sha256:" + "0" * 64)):
             self.assert_no_build(self.run_one())
@@ -2852,6 +2858,34 @@ class EpochProbeTests(Life):
         }.items():
             with self.subTest(label):
                 self.assertEqual(self.forge(r, **kw)[0], 2)
+
+    def coordinated(self, r, **change):
+        receipt = dict(jload(os.path.join(r.ev, "exporter-probe.json")), **change)
+        return self.forge(r, {"exporter-probe.json": lambda d: d.update(receipt),
+                              "inputs-observed.json": lambda d: d.__setitem__("probe_receipt_sha256", R.receipt_digest(receipt))})
+
+    def test_forged_receipts_with_an_agreeing_digest_are_rejected_by_re_derivation(self):
+        r = self.run_one()
+        receipt = jload(os.path.join(r.ev, "exporter-probe.json"))
+        records = copy.deepcopy(receipt["sidecars"])
+        records[0]["text"] = records[0]["text"].replace("linux", "linuy") + " "
+        for name, change in {
+            "argv": {"argv": receipt["argv"][:4] + ["alpine"]}, "platform": {"platform": "linux/amd64"},
+            "config": {"config_sha256": "0" * 64}, "diff_ids": {"diff_ids": receipt["diff_ids"][1:]},
+            "record text": {"sidecars": records}, "records dropped": {"sidecars": receipt["sidecars"][1:]},
+            "a remote endpoint": {"endpoint": "tcp://x:2375"}, "no endpoint": {"endpoint": None},
+            "empty archive": {"archive_bytes": 0}, "oversized archive": {"archive_bytes": R.MAX_ARCHIVE + 1},
+            "malformed digest": {"archive_sha256": "x"},
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(self.coordinated(r, **change)[0], 2)
+
+    def test_the_receipt_endpoint_must_be_the_one_the_context_query_logged(self):
+        r = self.run_one(tweak=lambda cfg: cfg.env.pop("DOCKER_HOST"))
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertIn("docker-context", [c["name"] for c in jload(os.path.join(r.ev, "commands.json"))["commands"]])
+        self.assertEqual(self.check(r), (0, []))
+        self.assertEqual(self.coordinated(r, endpoint="unix:///other/docker.sock")[0], 2)
 
     def test_a_coordinated_substitution_of_the_zone_across_every_copy_is_still_rejected(self):
         r = self.run_one()
