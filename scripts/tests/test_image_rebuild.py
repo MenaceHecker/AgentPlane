@@ -1862,12 +1862,17 @@ class DirectoryMtimeTests(Life):
                 self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
 
     def test_a_reindexed_ledger_cannot_move_or_widen_the_window(self):
-        r = self.fixed_run(dir_layer("usr", FIXED))
+        for label, mtime in (("changed mtime", FIXED), ("base mtime", 0)):
+            with self.subTest(label):
+                self.forged_windows(mtime)
+
+    def forged_windows(self, mtime):
+        r = self.fixed_run(dir_layer("usr", mtime))
         self.assertEqual(self.check(r), (0, []))
 
         def build(d):
             return next(c for c in d["commands"] if c["name"] == "build-final")
-        for label, edit in {
+        edits = {
             "another instant": lambda d: [c.update(started_utc="2030-01-02T00:00:00Z", ended_utc="2030-01-02T00:00:00Z")
                                           for c in d["commands"][d["commands"].index(build(d)):]],
             "widened past the limit": lambda d: [build(d).update(ended_utc="2030-01-01T00:06:22Z")] + [
@@ -1875,8 +1880,11 @@ class DirectoryMtimeTests(Life):
                 for c in d["commands"][d["commands"].index(build(d)) + 1:]],
             "reversed": lambda d: build(d).update(ended_utc="2029-12-31T23:59:59Z"),
             "missing": lambda d: build(d).pop("ended_utc"),
-        }.items():
-            with self.subTest(label):
+        }
+        if mtime == 0:                  # moving the window says nothing about an unchanged directory
+            del edits["another instant"]
+        for label, edit in edits.items():
+            with self.subTest(label, mtime=mtime):
                 ev = os.path.join(self.tmp, "win%d" % self.n)
                 self.n += 1
                 shutil.copytree(r.ev, ev)
@@ -2213,6 +2221,8 @@ def sidecar_defects():
     """(name, make_archive kwargs): each changes only the compatibility records of an otherwise passing archive."""
     def at(i, fn, rename):
         def go(records):
+            nonlocal i
+            i %= len(records)                  # a negative index would make records[i + 1:] repeat the whole list
             path, data = records[i]
             data = fn(data)
             path = "blobs/sha256/" + hashlib.sha256(data).hexdigest() if rename else path
@@ -2236,6 +2246,16 @@ def sidecar_defects():
 
 class ProfileInventoryTests(Life):
     """Amendment 1: only the derived records, and only the supported metadata shape, through analysis, lifecycle and checker."""
+
+    def test_each_record_defect_changes_exactly_what_it_names(self):
+        records = [("blobs/sha256/" + c * 64, b'{"id":"%s","os":"linux"}' % c.encode()) for c in "abc"]
+        sizes = {"a missing record": 2, "no records": 0, "an extra record": 4, "a duplicate record": 4}
+        for name, kw in sidecar_defects():
+            with self.subTest(name):
+                got = kw["sidecars"](list(records))
+                self.assertEqual(len(got), sizes.get(name, 3))
+                if name not in sizes:
+                    self.assertEqual(sum(x not in records for x in got), 1)
 
     def shapes(self):
         add = lambda fn: lambda d: (lambda o: (fn(o), json.dumps(o).encode())[1])(json.loads(d))
