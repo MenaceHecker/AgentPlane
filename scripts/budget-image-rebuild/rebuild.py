@@ -10,6 +10,8 @@ never publishes to a registry and changes no runtime pin. Inputs are the exact i
 re-derived here from the committed provenance bytes. Exit 0 pass, 1 complete gate failure, 2 incomplete or invalid.
 Standard library only; the generic budget harness (scripts/test-budget-store.py) is reused but its permissions are not widened.
 """
+import calendar
+import decimal
 import importlib.util
 import json
 import os
@@ -389,13 +391,37 @@ NEW_LAYER_SPELLINGS = {(prefix + name + slash).encode(): name for prefix in ("",
                        for name, slash in [(d, "/") for d in NEW_LAYER_DIRS] + [(GOSU_PATH, "")]}
 
 
+TIMESTAMP = re.compile(r"[0-9]{1,12}(\.[0-9]{1,9})?")
+
+
+def _exact_mtime(m):
+    """The member's mtime without float rounding: the PAX text when present, else the integer header field."""
+    text = m.pax_headers.get("mtime")
+    if text is None:
+        return decimal.Decimal(m.mtime) if type(m.mtime) is int and m.mtime >= 0 else None
+    return decimal.Decimal(text) if TIMESTAMP.fullmatch(text) else None
+
+
 def _directory_metadata(m):
-    return {"mode": m.mode & 0o7777, "uid": m.uid, "gid": m.gid, "mtime": m.mtime}
+    return {"mode": m.mode & 0o7777, "uid": m.uid, "gid": m.gid, "mtime": _exact_mtime(m)}
+
+
+def _directory_allowed(was, now, window):
+    """Mode, uid and gid exactly as the base proves them; mtime either the base's or inside the recorded build (S, E)."""
+    if was is None or now["mtime"] is None or any(was[k] != now[k] for k in ("mode", "uid", "gid")):
+        return False
+    # S <= M < E + 1: both ledger stamps are truncated to the second.
+    return now["mtime"] == was["mtime"] or (window is not None and window[0] <= now["mtime"] < window[1] + 1)
+
+
+def _show(meta):
+    return None if meta is None else "mode %o uid %d gid %d mtime %s" % (meta["mode"], meta["uid"], meta["gid"], meta["mtime"])
 
 
 def base_directory_metadata(layer_files):
     """The effective metadata of the directories above gosu after applying the base layers in order. A directory that is
-    absent, deleted, replaced by a non-directory or carries extended attributes is left out, so it can prove nothing."""
+    absent, deleted, replaced by a non-directory or carries extended attributes, other PAX records or an unreadable
+    timestamp is left out, so it can prove nothing."""
     known = {}
     for fh in layer_files:
         removed, added = set(), {}
@@ -409,8 +435,8 @@ def base_directory_metadata(layer_files):
                     target = posixpath.join(head, tail[4:])
                     removed.update(d for d in NEW_LAYER_DIRS if d == target or d.startswith(target + "/"))
                 elif name in NEW_LAYER_DIRS:
-                    xattrs = any(".xattr." in k for k in m.pax_headers)
-                    added[name] = _directory_metadata(m) if m.isdir() and not xattrs else None
+                    proved = m.isdir() and set(m.pax_headers) <= {"mtime", "atime", "ctime"} and _exact_mtime(m) is not None
+                    added[name] = _directory_metadata(m) if proved else None
                     if not m.isdir():
                         removed.update(d for d in NEW_LAYER_DIRS if d.startswith(name + "/"))
         for d in removed:
@@ -419,9 +445,10 @@ def base_directory_metadata(layer_files):
     return {d: v for d, v in known.items() if v is not None}
 
 
-def new_layer_problems(blob_fh, arch, sums, base_dirs=None):
+def new_layer_problems(blob_fh, arch, sums, base_dirs=None, window=None):
     """The single new layer must hold exactly /usr/local/bin/gosu (root:root 0755, regular, not setuid) and, optionally,
-    its parent directories with exactly the metadata they already have in the base. Returns (problems, binary_bytes_or_None)."""
+    its parent directories with the mode and ownership they have in the base and either the base's mtime or one inside the
+    successful build's recorded `window`. Returns (problems, binary_bytes_or_None)."""
     import io
     p, binary = [], None
     try:
@@ -453,9 +480,12 @@ def new_layer_problems(blob_fh, arch, sums, base_dirs=None):
                 p.append("the new layer lists %r more than once" % name)
             seen.add(name)
             if m.isdir():
-                was = (base_dirs or {}).get(name)
-                if was != _directory_metadata(m):
-                    p.append("the new layer's directory %r is %s, not what the base proves (%s)" % (name, _directory_metadata(m), was))
+                was, now = (base_dirs or {}).get(name), _directory_metadata(m)
+                if set(m.pax_headers) - {"mtime"}:
+                    p.append("the new layer's directory %r carries metadata beyond a modification time" % name)
+                if not _directory_allowed(was, now, window):
+                    p.append("the new layer's directory %r is %s, which the base (%s) and the build window %s do not allow" % (
+                        name, _show(now), _show(was), window))
                 continue
             files.append(m)
             if m.uid != 0 or m.gid != 0 or m.mode & 0o7777 != 0o755:
@@ -687,7 +717,7 @@ def profile_shape_problems(index, man, entry, layers, names):
     return p
 
 
-def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUTPUT_TAG, profile=True):
+def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUTPUT_TAG, profile=True, window=None):
     """Validate a `docker save` archive without extracting it: the complete member inventory, every blob's real hashes and
     sizes against its descriptors and the config's diff_ids, the preserved base chain, the single new layer and (when given)
     the archive config's digest against the inspected/scanned image ID. With `profile` (always, in production) only the
@@ -874,7 +904,7 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
             except (tarfile.TarError, OSError, EOFError, ValueError, zlib.error) as exc:
                 base_dirs, _ = {}, p.append("the base layers cannot be read: %s: %s" % (type(exc).__name__, exc))
             with blob(layer_names[-1]) as fh:
-                lp, binary = new_layer_problems(io.BytesIO(fh.read()), arch, sums, base_dirs)
+                lp, binary = new_layer_problems(io.BytesIO(fh.read()), arch, sums, base_dirs, window)
             p.extend(lp)
             if binary is not None:
                 rec["binary_sha256"] = sha(binary)
@@ -909,7 +939,43 @@ REQUIRED_BUILT = ("build.json", "final-observed.json", "image-gate-final.json", 
                   "scan-final/trivy-report.json", "scan-final/trivy-version.json", "scan-final/scan.log")
 SIZE_LIMIT_EVIDENCE = 256 << 20
 BUILD_TIMEOUT, SAVE_TIMEOUT = 380, 100      # inside the 480 s build/export phase; module-level only so the offline controls can shorten them
+BUILD_WINDOW_MAX = 381                      # the approved 380 s command limit plus the recorder's one-second truncation
 _BASE = None
+
+
+def utc_seconds(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
+        return None
+    try:
+        return calendar.timegm(time.strptime(value, "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return None
+
+
+def build_window(ledger, phases):
+    """((S, E) or None, problems) for the one successful build command, after the whole ledger's chronology holds."""
+    previous = 0
+    for c in ledger:
+        start, end = utc_seconds(c.get("started_utc")), utc_seconds(c.get("ended_utc"))
+        if start is None or end is None:
+            return None, ["the ledger lacks a well-formed start and end time for step %r" % c.get("name")]
+        if not previous <= start <= end:
+            return None, ["the ledger's times run backwards at step %r" % c.get("name")]
+        previous = end
+    builds = [c for c in ledger if c.get("name") == STEP_BUILD]
+    if len(builds) != 1:
+        return None, ["the ledger does not hold exactly one build"]
+    b = builds[0]
+    if b.get("state") != "REAPED" or b.get("exit_code") != 0 or b.get("escalated") or b.get("timed_out") or b.get("interrupted"):
+        return None, ["the build did not end cleanly, so it has no window"]
+    start, end = utc_seconds(b["started_utc"]), utc_seconds(b["ended_utc"])
+    if end - start > BUILD_WINDOW_MAX:
+        return None, ["the build window of %d s is wider than the command limit allows" % (end - start)]
+    stamp = lambda name: utc_seconds((((phases or {}).get(name)) or {}).get("started_utc"))
+    opened, closed = stamp("build"), stamp("final-scan")
+    if opened is None or opened > start or (closed is not None and closed < end):
+        return None, ["the build's times disagree with the recorded phases"]
+    return (start, end), []
 
 
 def base():
@@ -1132,8 +1198,10 @@ def make_lifecycle_class():
             if not res.ok:
                 self.fail("exporting the native archive failed (%s)" % res.describe())
             self.steps_done.append(STEP_SAVE)
+            window, window_problems = build_window(self.runner.ledger, self.phases)
             rec, problems = analyze_archive(self.archive_path(), ARCH[self.plat], load_base_config(self.cfg.repo, self.plat), self.sums,
-                                            image_id=self.final["image_id"])
+                                            image_id=self.final["image_id"], window=window)
+            problems.extend(window_problems)
             self.final.update(rec)
             self.final["analysis_problems"] = problems
             if time.monotonic() > self.deadline:
@@ -1586,7 +1654,10 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
     if archive is None:
         bad("the archive was not supplied: the build cannot be verified end to end (exit 2, never a pass)")
     else:
-        rec, aprobs = analyze_archive(archive, arch, load_base_config(repo, plat), go_sum_lines(repo), image_id=final.get("image_id"))
+        window, window_problems = build_window(ledger, inputs_obs.get("phases"))
+        probs.extend("build window: " + x for x in window_problems)
+        rec, aprobs = analyze_archive(archive, arch, load_base_config(repo, plat), go_sum_lines(repo), image_id=final.get("image_id"),
+                                      window=window)
         probs.extend("archive: " + x for x in aprobs)
         for k in ("archive_sha256", "archive_bytes", "binary_sha256", "config_sha256", "layers", "diff_ids", "format",
                   "index_sha256", "manifest_digest", "sidecars"):

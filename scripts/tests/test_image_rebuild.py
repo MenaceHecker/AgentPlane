@@ -1715,7 +1715,7 @@ class NewLayerTests(Life):
     def test_the_checker_and_eligibility_reject_fully_self_consistent_evidence_for_each_defect(self):
         # Evidence is produced with the layer check stubbed out, so every hash, ID, log and index agrees; the real checker
         # must then reject it for the layer alone.
-        permissive = lambda fh, arch, sums, base_dirs=None: ([], fake_gosu(arch))
+        permissive = lambda fh, arch, sums, base_dirs=None, window=None: ([], fake_gosu(arch))
         for name, layer in new_layer_defects():
             with self.subTest(name):
                 with mock.patch.object(R, "new_layer_problems", permissive):
@@ -1754,6 +1754,137 @@ class NewLayerTests(Life):
             ti.type, ti.pax_headers = tarfile.DIRTYPE, {"SCHILY.xattr.user.x": "y"}
             t.addfile(ti)
         self.assertEqual(derive(base, buf.getvalue()), everything[1:])
+
+
+FIXED_UTC, FIXED = "2030-01-01T00:00:00Z", 1893456000       # one instant for every record, so S == E == FIXED
+
+
+def dir_layer(changed, mtime, mode=0o755, uid=0, extra_pax=None, arch="arm64"):
+    """The supported new layer with one directory's mtime (an int header value, or a PAX string) and metadata changed."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as t:
+        for name in R.NEW_LAYER_DIRS:
+            ti = tarfile.TarInfo(name + "/")
+            ti.type, ti.mode = tarfile.DIRTYPE, 0o755
+            if name == changed:
+                ti.mode, ti.uid = mode, uid
+                ti.mtime = int(float(mtime))
+                if isinstance(mtime, str):
+                    ti.pax_headers = {"mtime": mtime}
+                ti.pax_headers = dict(ti.pax_headers, **(extra_pax or {}))
+            t.addfile(ti)
+        data = fake_gosu(arch)
+        ti = tarfile.TarInfo("usr/local/bin/gosu")
+        ti.mode, ti.size = 0o755, len(data)
+        t.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
+class DirectoryMtimeTests(Life):
+    """Amendment 1: a parent directory may keep the base mtime or carry one inside the successful build window."""
+
+    BASE_DIRS = {n: {"mode": 0o755, "uid": 0, "gid": 0, "mtime": 0} for n in ("usr", "usr/local", "usr/local/bin")}
+
+    def problems(self, layer, window=(1000, 1010)):
+        return R.new_layer_problems(io.BytesIO(layer), "arm64", SUMS, self.BASE_DIRS, window)[0]
+
+    def test_the_window_boundaries_are_exact(self):
+        for name in R.NEW_LAYER_DIRS:
+            for mtime in (0, 1000, "1000", "1000.000000001", 1010, "1010.999999999"):
+                with self.subTest("allowed", name=name, mtime=mtime):
+                    self.assertEqual(self.problems(dir_layer(name, mtime)), [])
+            for mtime in (1, 999, "999.999999999", 1011, "1011", "1011.000000000", 10 ** 9, "0.000000001"):
+                with self.subTest("refused", name=name, mtime=mtime):
+                    self.assertTrue(any("do not allow" in x for x in self.problems(dir_layer(name, mtime))))
+        with self.subTest("without a window only the base mtime passes"):
+            self.assertEqual(self.problems(dir_layer("usr", 0), None), [])
+            self.assertNotEqual(self.problems(dir_layer("usr", 1000), None), [])
+
+    def test_an_allowed_mtime_excuses_no_other_change(self):
+        for label, kw in {"mode": {"mode": 0o775}, "setgid": {"mode": 0o2755}, "owner": {"uid": 42},
+                          "atime": {"extra_pax": {"atime": "1000"}}, "ctime": {"extra_pax": {"ctime": "1000"}},
+                          "xattr": {"extra_pax": {"SCHILY.xattr.user.x": "y"}}}.items():
+            with self.subTest(label):
+                self.assertNotEqual(self.problems(dir_layer("usr/local/bin", 1005, **kw)), [])
+        unproved = {k: v for k, v in self.BASE_DIRS.items() if k != "usr"}
+        self.assertNotEqual(R.new_layer_problems(io.BytesIO(dir_layer("usr", 1005)), "arm64", SUMS, unproved, (1000, 1010))[0], [])
+
+    def test_only_a_clean_bounded_chronological_build_has_a_window(self):
+        at = lambda s: "2030-01-01T00:%02d:%02dZ" % divmod(s, 60)
+
+        def ledger(start=10, end=20, **over):
+            step = lambda name, a, b: {"name": name, "started_utc": at(a), "ended_utc": at(b), "state": "REAPED", "exit_code": 0}
+            return [step("image-pull", 1, 5), dict(step("build-final", start, end), **over), step("final-inspect", end, end)]
+        phases = {"build": {"started_utc": at(10)}}
+        self.assertEqual(R.build_window(ledger(), phases), ((FIXED + 10, FIXED + 20), []))
+        self.assertEqual(R.BUILD_WINDOW_MAX, R.BUILD_TIMEOUT + 1)
+        self.assertEqual(R.build_window(ledger(10, 10 + 381), phases)[1], [])
+        bad = {
+            "overwide": (ledger(10, 10 + 382), phases), "reversed": (ledger(20, 10), phases),
+            "starts before the previous step ended": (ledger(4, 20), {"build": {"started_utc": at(4)}}),
+            "missing start": (ledger(started_utc=None), phases), "malformed end": (ledger(ended_utc="2030-01-01 00:00:20"), phases),
+            "fractional": (ledger(ended_utc="2030-01-01T00:00:20.5Z"), phases), "impossible": (ledger(ended_utc="2030-13-01T00:00:20Z"), phases),
+            "failed": (ledger(exit_code=1), phases), "not reaped": (ledger(state="UNKNOWN"), phases),
+            "escalated": (ledger(escalated=True), phases), "timed out": (ledger(timed_out=True), phases),
+            "interrupted": (ledger(interrupted=True), phases), "no build": (ledger()[:1], phases),
+            "two builds": (ledger() + [ledger()[1] | {"started_utc": at(30), "ended_utc": at(31)}], phases),
+            "no phase record": (ledger(), None), "phase opened later": (ledger(), {"build": {"started_utc": at(11)}}),
+            "final scan before the build ended": (ledger(), dict(phases, **{"final-scan": {"started_utc": at(19)}})),
+        }
+        for name, (led, ph) in bad.items():
+            with self.subTest(name):
+                window, problems = R.build_window(led, ph)
+                self.assertIsNone(window)
+                self.assertNotEqual(problems, [])
+
+    def fixed_run(self, layer):
+        with mock.patch.object(B, "utc_now", lambda: FIXED_UTC):
+            return self.run_one(layer_tar=layer)
+
+    def test_the_lifecycle_and_downloaded_checker_apply_the_recorded_window(self):
+        for name in R.NEW_LAYER_DIRS:
+            with self.subTest("inside", name=name):
+                r = self.fixed_run(dir_layer(name, "%d.999999999" % FIXED))
+                self.assertEqual(r.rc, 0, r.out)
+                self.assertEqual(self.check(r), (0, []))
+                self.assertTrue(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
+        for label, layer in {"one second before": dir_layer("usr", FIXED - 1), "exclusive upper bound": dir_layer("usr", FIXED + 1),
+                             "in window but opened": dir_layer("usr", FIXED, mode=0o777)}.items():
+            with self.subTest(label):
+                r = self.fixed_run(layer)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
+                self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
+
+    def test_a_reindexed_ledger_cannot_move_or_widen_the_window(self):
+        r = self.fixed_run(dir_layer("usr", FIXED))
+        self.assertEqual(self.check(r), (0, []))
+
+        def build(d):
+            return next(c for c in d["commands"] if c["name"] == "build-final")
+        for label, edit in {
+            "another instant": lambda d: [c.update(started_utc="2030-01-02T00:00:00Z", ended_utc="2030-01-02T00:00:00Z")
+                                          for c in d["commands"][d["commands"].index(build(d)):]],
+            "widened past the limit": lambda d: [build(d).update(ended_utc="2030-01-01T00:06:22Z")] + [
+                c.update(started_utc="2030-01-01T00:06:22Z", ended_utc="2030-01-01T00:06:22Z")
+                for c in d["commands"][d["commands"].index(build(d)) + 1:]],
+            "reversed": lambda d: build(d).update(ended_utc="2029-12-31T23:59:59Z"),
+            "missing": lambda d: build(d).pop("ended_utc"),
+        }.items():
+            with self.subTest(label):
+                ev = os.path.join(self.tmp, "win%d" % self.n)
+                self.n += 1
+                shutil.copytree(r.ev, ev)
+                for d, _, _ in os.walk(ev):
+                    os.chmod(d, 0o700)
+                doc = jload(os.path.join(ev, "commands.json"))
+                edit(doc)
+                os.unlink(os.path.join(ev, "commands.json"))
+                B.write_json(ev, "commands.json", doc)
+                os.unlink(os.path.join(ev, "INDEX.json"))
+                B.write_json(ev, "INDEX.json", B.build_index(ev, "reindexed"))
+                self.assertEqual(R.check_evidence(ev, r.repo, self.archive_file(r))[0], 2)
+                self.assertFalse(R.archive_eligibility(ev, r.ad, r.repo)[0])
 
 
 class ExecutionPathTests(Life):
