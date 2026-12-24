@@ -1,7 +1,9 @@
 # P2-T3 Revision 4: rebuild the fixture's gosu, preserve the gate
-Status: DRAFT — owner approval required; P2-T3 CHANGES_REQUESTED / BLOCKED
+Status: OWNER-APPROVED for implementation and independent review under Amendment 1; evaluation not released; P2-T3 CHANGES_REQUESTED / BLOCKED
 Branch: phase-2/budget-accounting; planning baseline 3d29ed8a7649426afc2b299973e49ea298ec7fe5
 Requirements: NFR-9; prerequisite to FR-GW-4/7, NFR-3 real-store acceptance
+
+Approval scope is limited to the original option (b) implementation/review authorization and Amendment 1, whose acceptance is recorded in the amendment's planning commit. It does not authorize a rebuild request, runtime attempt, output selection, r1-1 clearance, SQL acceptance, Stage B or merge. See [Amendment 1](P2-T3-image-revision-4-amendment-1.md) for the accepted archive contract.
 
 ## Recommendation and goal
 

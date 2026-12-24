@@ -1,16 +1,18 @@
 # Proposal P2-T3 Revision 4 amendment 1: archive contract
-Status: DRAFT PROPOSAL — owner approval required for the changes below; no execution release
+Status: OWNER-APPROVED for offline implementation and independent review only; evaluation not released
 Branch: phase-2/budget-accounting
 Proposal baseline: 0fafd352c91d6fc0d02ef2ebfc5ce32645b94b2d; code e41f448; review P2-T3-r11
 Requirements: NFR-9, NFR-7/8; prerequisite to FR-GW-4/7 and NFR-3 real-store acceptance
+
+Acceptance recorded by owner instruction after proposal commit b72edd8. This planning commit records acceptance only; it does not authorize a request, runtime operation, output selection, r1-1 clearance, SQL acceptance, Stage B, merge or another attempt. The complete accepted contract is this file at the planning commit that incorporates this record; APPROVED_PLAN_COMMIT remains unset pending implementation review and a separate binding review.
 
 ## Goal and authority
 
 Make the existing gosu-only rebuild's archive contract precise enough to implement and review offline. Permit an exactly derived inventory of legacy compatibility sidecars, preserve the new-layer security checks, and specify one bounded allowance for directory mtime. No product implementation or runtime operation is performed by this proposal.
 
-The original [Revision 4 plan](P2-T3-image-revision-4.md), immutable inputs and existing attempt limits remain the starting contract. The run report records the owner's earlier “I approve” as approval of option (b) implementation and independent review only; it did not release a hosted attempt. This proposal does not retroactively accept the deviations or authorize this amendment. The original DRAFT header is a historical metadata mismatch, not grounds to infer runtime approval.
+The original [Revision 4 plan](P2-T3-image-revision-4.md), immutable inputs and existing attempt limits remain the starting contract. The run report records the owner's earlier “I approve” as approval of option (b) implementation and independent review only; it did not release a hosted attempt. The owner subsequently approved proposal commit b72edd8 for offline implementation and independent review only. This record accepts that precise scope and does not retroactively accept other deviations or authorize evaluation. The original plan's prior DRAFT header is historical metadata and is updated in this same planning commit to reflect the earlier option (b) approval and this amendment acceptance.
 
-If the owner approves this proposal, record that approval in a subsequent planning commit: original Revision 4 is “owner-approved for implementation and independent review; evaluation not released,” with an explicit link to this accepted amendment and its scope. That commit must contain the complete accepted contract; its full SHA becomes the proposed APPROVED_PLAN_COMMIT binding. The original b0e3c022b38666ffcdce8eeae72fcfd52473c323 alone no longer represents the amended contract. Do not set the constant in this proposal, infer its value from an executor/review commit, or create a request.
+The complete accepted contract is this amendment plus Revision 4 as linked from the original plan. The SHA of this planning commit is the proposed amended-plan binding, subject to independent plan-binding review. The original b0e3c022b38666ffcdce8eeae72fcfd52473c323 alone no longer represents the amended contract. Do not set the constant in this proposal, infer its value from an executor/review commit, or create a request.
 
 Approval requested here is for offline implementation and independent review of this amendment. A later exact-source owner release is still required even after implementation and plan-binding review pass. Runtime output selection, r1-1 and Stage B remain separate decisions.
 
@@ -110,4 +112,4 @@ Security-sensitive: archive parser and serializer, effective-directory derivatio
 
 Remaining risks: an unsupported hosted engine/store; exact Go JSON defaults; real base directory metadata; real BuildKit timestamps/framing; compiler/source compatibility; archive size/time/retention; scanner outcome. Unknown or mismatching output consumes the separately released attempt and stays INCOMPLETE. No prediction of a passing image, reproducibility, authenticated bundle, SQL result or phase completion.
 
-**Owner decision requested:** approve this amendment for offline implementation and independent review, including exact compatibility-sidecar validation, the finite exporter-profile mapping requirement and the bounded directory-mtime exception. Approval does not release a request/evaluation, select output pins, clear r1-1, change scanner policy, start a database/Stage B, permit an extra attempt or authorize merge. If declined, keep strict directory mtime and unknown-sidecar refusal and remain BLOCKED.
+**Accepted owner decision:** approve this amendment for offline implementation and independent review, including exact compatibility-sidecar validation, the finite exporter-profile mapping requirement and the bounded directory-mtime exception. Acceptance does not release a request/evaluation, select output pins, clear r1-1, change scanner policy, start a database/Stage B, permit an extra attempt or authorize merge.
