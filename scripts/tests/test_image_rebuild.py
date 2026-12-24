@@ -1544,11 +1544,18 @@ class ArchiveEligibilityTests(Life):
         self.assertTrue(os.path.exists(self.archive_file(r)), "the failed analysis leaves the archive in place")
         ok, path, problems = self.decide(r)
         self.assertEqual((ok, path), (False, None), problems)
-        # the safe failed-gate logs are still exportable (exit 1 = withheld/failed gate, never represented as a pass)
+        # the safe failure logs still export completely; that success must not make the archive publishable
         dest = os.path.join(self.tmp, "failed-export")
         gl = shutil.which("gitleaks")
+        self.assertIsNotNone(gl, "the pinned gitleaks must be on PATH")
         m = EXP.export("image-rebuild", r.ev, dest, "failed", gl)
-        self.assertNotEqual(m.get("complete") and m.get("result"), "PASS")
+        self.assertEqual((m["complete"], m["secret_check"]["status"]), (True, "passed"), m)
+        res = jload(os.path.join(dest, "RESULT.json"))
+        self.assertEqual(res["status"], "INCOMPLETE")
+        self.assertTrue(any("identity analysis" in x for x in res["failures"]), res["failures"])
+        self.assertNotEqual(jload(os.path.join(dest, "final-observed.json"))["analysis_problems"], [])
+        self.assertEqual(R.archive_eligibility(dest, r.ad, r.repo)[:2], (False, None))
+        self.assertEqual(self.decide(r)[:2], (False, None))
 
     def test_an_extra_unreferenced_payload_or_second_file_makes_the_archive_ineligible(self):
         r = self.run_one()
