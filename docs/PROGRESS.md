@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 review r10 is CHANGES_REQUESTED / BLOCKED at fd3484c (code 6aeef87). R9-2 and r9-3 are resolved within the disclosed unsigned-evidence model; the former root/trailer bypasses are fixed. Release blockers remain: real exporter compatibility (legacy config sidecars/profile) and new-layer path/directory-metadata validation. See [review r10](../agents/reviews/P2-T3-r10.md) for the required archive-contract amendment and controls. Evaluation is NOT released; plan metadata/wording, APPROVED_PLAN_COMMIT and r1-1 remain open. No request, image selection, SQL acceptance or Stage B authorization.
+Current work: P2-T3 r10-2 is fixed offline and ready for Codex review r11 (code head e41f448); r10-1 is deliberately unimplemented and the task stays BLOCKED on it, on a directory-mtime decision for the same plan amendment, and on the plan metadata/wording, APPROVED_PLAN_COMMIT and r1-1 gates. No request, image selection, SQL acceptance or Stage B authorization.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,9 +34,11 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED after r10; exporter compatibility and new-layer validation fixes required; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
+| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED; r10-2 fix awaits review; r10-1 archive contract and directory-mtime decision need a Codex plan amendment; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
 
 ## Task evidence and notes
+
+**P2-T3 review r10 fix, r10-2 only (2026-12-24; READY FOR CODEX REVIEW r11, NOT RELEASED):** commit e41f448. Offline: 88 rebuild and 122 budget controls pass. r10-1 not implemented; directory mtime differences are rejected pending a decision. See the run-report section "Review r10 fix". No Docker, build, scan, database or request.
 
 **P2-T3 review r10 — CHANGES_REQUESTED (2026-12-24):** [review](../agents/reviews/P2-T3-r10.md), exact fd3484c, code 6aeef87. R9-2/3 resolved; former root metadata/trailing-byte bypasses closed offline. Blocker r10-1: source-confirmed classic Moby legacy config sidecars are rejected; specify a supported exporter profile and re-derive exactly those compatibility records, with source-faithful positive/negative fixtures and a separate plan archive-contract amendment before release. Major r10-2: traversal/absolute gosu names and changed directory ownership/mode pass analysis; traversal and directory-metadata probes pass stub lifecycle/checker/eligibility. All 84 rebuild controls pass independently; ordinary CI 51604160684 at 86c1e41 records 122 budget and 84 rebuild controls passing, then only the unchanged image gate fails before database creation. The generic budget suite was not independently rerun in r10. Unsigned downloaded roots provide consistency, not authenticated provenance; accepted for the trusted-runner scope with origin/hash retention. No request/release, plan/product edit, real Docker/build/scan/database/cloud operation, image selection, merge or next task. Plan metadata/wording, authorization constant and r1-1 remain open.
 
