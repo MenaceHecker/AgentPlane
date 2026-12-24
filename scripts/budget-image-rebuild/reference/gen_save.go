@@ -5,7 +5,9 @@
 // no container. It is not part of any AgentPlane build and never runs in tests; see ../exporter-profile/provenance.json
 // for the exact source, toolchain and command.
 //
-//	gen_save CONFIG.json OUT.tar TAG LAYER0.tar [LAYER1.tar ...]
+//	gen_save CONFIG.json OUT.tar NAME LAYER0.tar [LAYER1.tar ...]
+//
+// NAME is a tag, or repository[:tag]@sha256:... for an image known only by digest, as a pulled pinned image is.
 package main
 
 import (
@@ -14,6 +16,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/distribution/reference"
 	"github.com/docker/docker/api/types/events"
@@ -89,7 +92,18 @@ func main() {
 	must(err)
 	named, err := reference.ParseNormalizedNamed(os.Args[3])
 	must(err)
-	must(refs.AddTag(named, id.Digest(), true))
+	if strings.Contains(os.Args[3], "@") {
+		canonical, ok := named.(reference.Canonical)
+		if !ok {
+			panic("not a canonical reference")
+		}
+		// the store holds a pulled digest without the tag
+		canonical, err = reference.WithDigest(reference.TrimNamed(canonical), canonical.Digest())
+		must(err)
+		must(refs.AddDigest(canonical, id.Digest(), true))
+	} else {
+		must(refs.AddTag(named, id.Digest(), true))
+	}
 
 	out, err := os.Create(os.Args[2])
 	must(err)

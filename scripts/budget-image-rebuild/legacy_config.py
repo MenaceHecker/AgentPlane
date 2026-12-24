@@ -11,13 +11,37 @@ import re
 MAX_CONFIG = 64 << 10
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 CREATED = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\.[0-9]{1,9})?Z")
-# time.Unix(0, 0) is rendered in the daemon's local zone; this is its form for a UTC daemon. Any other zone yields other
-# bytes and the archive is refused.
+# time.Unix(0, 0) is rendered in the daemon's local zone. EPOCH is its form for a UTC daemon; the harness reads the actual
+# form from the daemon's own exporter (the probe) and derives every record from that.
 EPOCH = "1970-01-01T00:00:00Z"
+EPOCH_FORM = re.compile(r"(19(?:69-12-31|70-01-01)T[0-9]{2}:[0-9]{2}:[0-9]{2})(Z|[+-][0-9]{2}:[0-9]{2})")
 
 
 class Unreproducible(ValueError):
     pass
+
+
+class _Epoch(str):
+    """The daemon's rendering of the Unix epoch; a config value is never one of these."""
+
+
+def epoch_ok(text):
+    """Go's RFC 3339 form of instant 0 in a real zone: the wall clock equals the offset (sub-minute offsets are cut)."""
+    m = EPOCH_FORM.fullmatch(text) if isinstance(text, str) else None
+    if not m:
+        return False
+    try:
+        wall = datetime.datetime.strptime(m.group(1), "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        return False
+    zone = m.group(2)
+    minutes = 0
+    if zone != "Z":
+        hours, mins = int(zone[1:3]), int(zone[4:6])
+        minutes = (hours * 60 + mins) * (-1 if zone[0] == "-" else 1)
+        if mins > 59 or not -12 * 60 <= minutes <= 14 * 60 or minutes == 0:
+            return False
+    return abs((wall - datetime.datetime(1970, 1, 1)).total_seconds() - minutes * 60) < (60 if minutes else 1)
 
 
 # (JSON key, kind, omitempty) in Go struct order. A struct value is never "empty" to encoding/json.
@@ -91,6 +115,8 @@ def _value(key, kind, v):
         _expect(isinstance(v, dict) and all(x == {} for x in v.values()), key)
         return go_object((k, "{}") for k in sorted(v)), not v
     if kind == "time":
+        if isinstance(v, _Epoch):
+            return go_string(str(v)), False
         if v is None:
             return "null", True
         m = CREATED.fullmatch(v) if isinstance(v, str) else None
@@ -141,8 +167,11 @@ def _unique(pairs):
     return d
 
 
-def legacy_records(config_bytes):
-    """The complete expected inventory, one record per layer prefix, in layer order."""
+def legacy_records(config_bytes, epoch=EPOCH):
+    """The complete expected inventory, one record per layer prefix, in layer order, for a daemon rendering the Unix
+    epoch as `epoch`."""
+    if not epoch_ok(epoch):
+        raise Unreproducible("the epoch form %r is not the Unix epoch in any zone" % (epoch,))
     if len(config_bytes) > MAX_CONFIG:
         raise Unreproducible("the config exceeds the metadata ceiling")
     try:
@@ -164,7 +193,7 @@ def legacy_records(config_bytes):
     for i, diff in enumerate(diff_ids):
         chain = diff if chain is None else "sha256:" + _sha((chain + " " + diff).encode())
         # Only the final record carries the image's own V1 fields; the others are the zero value created at the epoch.
-        image = dict(top) if i == len(diff_ids) - 1 else {"created": EPOCH}
+        image = dict(top) if i == len(diff_ids) - 1 else {"created": _Epoch(epoch)}
         # CreateID: the record re-read as a map, with layer_id and the algorithm-prefixed parent added, keys sorted.
         raw = dict(_fields("config", V1IMAGE, image), layer_id=go_string(chain))
         if parent:

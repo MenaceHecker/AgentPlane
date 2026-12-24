@@ -77,13 +77,25 @@ def sparse_config():
     return json.dumps(cfg, separators=(",", ":")).encode(), layers
 
 
-CASES = {"built-amd64": lambda: built_config("amd64"), "built-arm64": lambda: built_config("arm64"),
-         "edge": edge_config, "minimal": minimal_config, "sparse": sparse_config}
+def compiler_reference(arch):
+    with open(os.path.join(REPO, "scripts", "budget-image-rebuild", "inputs.json"), "rb") as fh:
+        doc = json.load(fh)
+    return T.R.pg_view(doc, "golang", "linux/" + arch)[0]["reference"]
+
+
+# name -> (config and layers, name to save, the daemon's TZ)
+CASES = {"built-amd64": (lambda: built_config("amd64"), None, "UTC"), "built-arm64": (lambda: built_config("arm64"), None, "UTC"),
+         "built-arm64-london": (lambda: built_config("arm64"), None, "Europe/London"),
+         "edge": (edge_config, None, "UTC"), "minimal": (minimal_config, None, "UTC"), "sparse": (sparse_config, None, "UTC"),
+         "probe-amd64": (lambda: T.compiler_stand_in("amd64"), "amd64", "UTC"),
+         "probe-arm64": (lambda: T.compiler_stand_in("arm64"), "arm64", "UTC"),
+         "probe-arm64-london": (lambda: T.compiler_stand_in("arm64"), "arm64", "Europe/London"),
+         "probe-amd64-kolkata": (lambda: T.compiler_stand_in("amd64"), "amd64", "Asia/Kolkata")}
 
 
 def main(gen, outdir):
     os.makedirs(outdir, exist_ok=True)
-    for name, make in sorted(CASES.items()):
+    for name, (make, probe_arch, zone) in sorted(CASES.items()):
         config, layers = make()
         with tempfile.TemporaryDirectory() as tmp:
             paths = []
@@ -92,7 +104,8 @@ def main(gen, outdir):
                 with open(paths[-1], "wb") as fh:
                     fh.write(data)
             out = os.path.abspath(os.path.join(outdir, name + ".tar"))
-            subprocess.run([gen, paths[0], out, T.R.OUTPUT_TAG] + paths[1:], check=True, env={"TZ": "UTC", "TMPDIR": tmp})
+            saved = compiler_reference(probe_arch) if probe_arch else T.R.OUTPUT_TAG
+            subprocess.run([gen, paths[0], out, saved] + paths[1:], check=True, env={"TZ": zone, "TMPDIR": tmp})
         print(name, os.path.getsize(out))
 
 

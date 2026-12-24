@@ -126,6 +126,10 @@
       "bytes": 190464,
       "sha256": "06c16697395e74db78e01a60e2923da7794f1eebd3ca40df0b416960b7cb7ebb"
     },
+    "built-arm64-london.tar": {
+      "bytes": 190464,
+      "sha256": "2829e801733ecf6b789efe6a9db81cffe8bab8644fd547d9c9ed538b09e59cfb"
+    },
     "built-arm64.tar": {
       "bytes": 190464,
       "sha256": "31834c42138e5038062074138184bbf9208c6f5a32028a48b1cafbc226f104e8"
@@ -138,6 +142,22 @@
       "bytes": 32768,
       "sha256": "0bea225f69de773c1fb961f2cacfd07064c37e2878f3d44d6e7fa871bd92b5d1"
     },
+    "probe-amd64-kolkata.tar": {
+      "bytes": 95744,
+      "sha256": "c5060db0b44a664f187b577cdc933b74c0b9b8ce4232fbb98b9338f654c66761"
+    },
+    "probe-amd64.tar": {
+      "bytes": 95744,
+      "sha256": "f29795a69b9a1170998e204f4095405b61be31fb551d06562e286f8846154c0c"
+    },
+    "probe-arm64-london.tar": {
+      "bytes": 95744,
+      "sha256": "cffd2f14bd9f0cff24755e3ff56acfe3d759acc2fa178bee6e329921835c64f4"
+    },
+    "probe-arm64.tar": {
+      "bytes": 95744,
+      "sha256": "1e67e0ef3feaaf8dfcba0aaf622c7aaa86ad69cd39df72c8b50a53503d27b3e8"
+    },
     "sparse.tar": {
       "bytes": 20480,
       "sha256": "2c58c90ea47481b785369d2a066fb3a0af7800610352255131324d79dc3fdfe8"
@@ -148,13 +168,14 @@
   "reference_generator": {
     "build": "in a checkout of engine_source.commit: cp vendor.mod go.mod; cp vendor.sum go.sum; git apply --unidiff-zero host-guard.patch; cp gen_save.go .; GOFLAGS=-mod=vendor GOPROXY=off CGO_ENABLED=0 go build -trimpath -o gen_save gen_save.go",
     "files": {
-      "gen_save.go": "9ec374b401b8661318006c059b0c2a34e90d858b90c5ef99fb36360fd41293c6",
+      "gen_save.go": "5ad3418a267bb87a7f1f86d88caf06e33623bae6e4ef9c38fb99401a69dc525b",
       "host-guard.patch": "74ff84ad3c14d29fc2692bdf107cc9fc23bebbbbf86f6049373113744bcb825a",
-      "make_fixtures.py": "4c8448959506d2707abc59027dd2f2129aba2a23f9314438a983e0380a636f3c"
+      "make_fixtures.py": "8045741ca6e109736b71d334b472fd49c00dd2f562bcc716288aca7768ed56f6"
     },
     "host": "darwin/arm64; host-guard.patch only lets the exporter accept a linux image on this host and changes no serialized byte",
     "run": "python3 -I scripts/budget-image-rebuild/reference/make_fixtures.py /abs/path/gen_save",
-    "toolchain": "go1.23.7 (GOTOOLCHAIN=go1.23.7)"
+    "toolchain": "go1.23.7 (GOTOOLCHAIN=go1.23.7)",
+    "zones": "make_fixtures.py sets TZ per case (UTC, Europe/London, Asia/Kolkata); probe cases save by the pinned compiler digest reference"
   },
   "retrieved_utc": "2026-12-24",
   "runner_definitions": {

@@ -158,7 +158,8 @@ def input_problems(doc, repo=REPO):
     lim = doc.get("limits") or {}
     want = {"job_deadline_seconds": 1800, "harness_deadline_seconds": 1620, "compiler_phase_seconds": 480, "source_phase_seconds": 180,
             "build_phase_seconds": 480, "final_scan_phase_seconds": 480, "reserve_seconds": 180, "archive_max_bytes": 1 << 30,
-            "evidence_max_bytes": 256 << 20, "artifact_retention_days": 7, "max_builds_per_platform": 1, "max_scans_per_platform": 2}
+            "evidence_max_bytes": 256 << 20, "artifact_retention_days": 7, "max_builds_per_platform": 1, "max_scans_per_platform": 2,
+            "max_saves_per_platform": 2}
     if lim != want:
         p.append("limits differ from the plan: %s" % sorted(k for k in set(want) | set(lim) if want.get(k) != lim.get(k)))
     elif lim["compiler_phase_seconds"] + lim["source_phase_seconds"] + lim["build_phase_seconds"] + lim["final_scan_phase_seconds"] + lim["reserve_seconds"] != lim["job_deadline_seconds"]:
@@ -736,7 +737,7 @@ def docker_manifest_problems(entry, output_tag, layers):
     if not _fields(entry, ("Config", "RepoTags", "Layers"), ("LayerSources",)):
         return ["manifest.json has fields outside the permitted schema"]
     p = []
-    if entry["RepoTags"] != [output_tag]:
+    if entry["RepoTags"] != (None if output_tag is None else [output_tag]):
         p.append("manifest.json tags %r, not exactly the output tag" % (entry["RepoTags"],))
     sources = entry.get("LayerSources", {})
     actual = {"sha256:" + l["uncompressed_sha256"]: l for l in layers}
@@ -796,14 +797,16 @@ def legacy():
     return _LEGACY
 
 
-def profile_shape_problems(index, man, entry, layers, names):
-    """The exact metadata shape of the one supported export (classic Moby save), narrower than what the parser can read."""
+def profile_shape_problems(index, man, entry, layers, names, probe=False):
+    """The exact metadata shape of the one supported export (classic Moby save), narrower than what the parser can read.
+    The probe saves by digest reference, which the exporter writes with no tag, annotation or repositories file."""
     p = []
     desc, ref = index["manifests"][0], "docker.io/" + OUTPUT_TAG
-    if index.get("mediaType") != OCI_INDEX or set(desc) != {"mediaType", "digest", "size", "annotations"} \
-            or desc["mediaType"] != MANIFEST_TYPES[0] \
-            or desc["annotations"] != {"io.containerd.image.name": ref, "org.opencontainers.image.ref.name": OUTPUT_TAG.rsplit(":", 1)[1]}:
-        p.append("index.json is not the supported profile's single annotated manifest descriptor")
+    notes = {} if probe else {"annotations": {"io.containerd.image.name": ref,
+                                             "org.opencontainers.image.ref.name": OUTPUT_TAG.rsplit(":", 1)[1]}}
+    if index.get("mediaType") != OCI_INDEX or set(desc) != {"mediaType", "digest", "size", *notes} \
+            or desc["mediaType"] != MANIFEST_TYPES[0] or desc.get("annotations") != notes.get("annotations"):
+        p.append("index.json is not the supported profile's single manifest descriptor")
     if man.get("mediaType") != MANIFEST_TYPES[0] or man["config"]["mediaType"] != CONFIG_TYPES[0] \
             or any(l["mediaType"] != PLAIN_LAYER_TYPES[0] for l in man["layers"]):
         p.append("the image manifest does not use the supported profile's OCI media types with plain tar layers")
@@ -811,18 +814,39 @@ def profile_shape_problems(index, man, entry, layers, names):
     if not isinstance(sources, dict) or set(sources) != {"sha256:" + l["uncompressed_sha256"] for l in layers} \
             or any(not isinstance(v, dict) or v.get("mediaType") != PLAIN_LAYER_TYPES[0] for v in sources.values()):
         p.append("manifest.json's LayerSources do not name every layer exactly")
-    for need in ("manifest.json", "repositories"):
+    for need in ("manifest.json",) if probe else ("manifest.json", "repositories"):
         if need not in names:
             p.append("the supported profile always writes %s" % need)
+    if probe and "repositories" in names:
+        p.append("an export by digest reference has no repositories file")
     return p
 
 
-def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUTPUT_TAG, profile=True, window=None):
+def probe_epoch(names, referenced, blob):
+    """The daemon's epoch form, read from the one record that has no parent; every record is then derived from it."""
+    found = set()
+    for name, member in names.items():
+        if not name.startswith("blobs/sha256/") or name in referenced or member.size > MAX_METADATA:
+            continue
+        try:
+            record = json.loads(blob(name).read())
+        except ValueError:
+            continue
+        if isinstance(record, dict) and "parent" not in record and isinstance(record.get("created"), str):
+            found.add(record["created"])
+    return found.pop() if len(found) == 1 else None
+
+
+def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUTPUT_TAG, profile=True, window=None, epoch=None,
+                    probe=False):
     """Validate a `docker save` archive without extracting it: the complete member inventory, every blob's real hashes and
     sizes against its descriptors and the config's diff_ids, the preserved base chain, the single new layer and (when given)
     the archive config's digest against the inspected/scanned image ID. With `profile` (always, in production) only the
     supported classic-Moby save is accepted, including its exactly derived compatibility records; profile=False exists for
-    unit tests of the broader parser and clears nothing. Returns (record, problems)."""
+    unit tests of the broader parser and clears nothing. `epoch` is the daemon's rendering of the Unix epoch.
+
+    With `probe`, the archive is the digest-reference export of the compiler image: `base_config` is that image's exact
+    config bytes, the epoch form is read from its records, and there is no new layer to judge. Returns (record, problems)."""
     import hashlib
     p, rec = [], {"archive_sha256": None, "archive_bytes": None}
     try:
@@ -926,8 +950,15 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
                     return rec, p + ["only the supported classic Moby save with its OCI metadata is accepted"]
                 if names[cfg_name].size > MAX_METADATA:
                     return rec, p + ["the config exceeds the metadata ceiling"]
+                if probe:
+                    if len(layer_names) < 2:
+                        return rec, p + ["a single-layer image shows nothing about the non-final records"]
+                    epoch = probe_epoch(names, referenced, blob)
+                    if epoch is None:
+                        return rec, p + ["the probe does not show one epoch form in its parentless record"]
+                    rec["epoch"] = epoch
                 try:
-                    sidecars = legacy().legacy_records(blob(cfg_name).read())
+                    sidecars = legacy().legacy_records(blob(cfg_name).read(), legacy().EPOCH if epoch is None else epoch)
                 except legacy().Unreproducible as exc:
                     p.append("the compatibility records cannot be reproduced: %s" % exc)
                 matched = 0
@@ -971,9 +1002,9 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
                     p.append("layer %d's actual uncompressed content (sha256:%s) is not its config diff_id %s" % (k, unch, diff_ids[k] if k < len(diff_ids) else None))
             rec["layers"] = layers
             if profile:
-                p.extend(profile_shape_problems(index, man, docker_entry, layers, names))
+                p.extend(profile_shape_problems(index, man, docker_entry, layers, names, probe))
             if docker_entry is not None:
-                p.extend(docker_manifest_problems(docker_entry, output_tag, layers))
+                p.extend(docker_manifest_problems(docker_entry, None if probe else output_tag, layers))
             if "repositories" in names and "repositories" in root_files:      # moby: {name: {tag: hex of the top diff_id}}
                 name, tag = output_tag.rsplit(":", 1)
                 top = str(diff_ids[-1]).split(":", 1)[-1] if diff_ids else None
@@ -981,6 +1012,15 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
                     p.append("repositories is not exactly the output tag naming the top layer")
         except (KeyError, ValueError, TypeError, AttributeError, IndexError, tarfile.TarError, OSError, EOFError, zlib.error) as exc:
             return rec, p + ["the archive structure is not valid: %s: %s" % (type(exc).__name__, exc)]
+        if probe:
+            rec["diff_ids"] = diff_ids
+            if craw != base_config:
+                p.append("the probed config is not the scanned compiler image's config")
+            if len(layer_names) != len(diff_ids):
+                p.append("the probe does not hold every layer of the compiler image")
+            if cfg.get("architecture") != arch or cfg.get("os") != "linux":
+                p.append("the probed image is not native linux/%s" % arch)
+            return rec, p
         base_ids = (base_config.get("rootfs") or {}).get("diff_ids") or []
         rec["diff_ids"] = diff_ids
         if image_id is not None and image_id != "sha256:" + rec["config_sha256"]:
@@ -1012,6 +1052,53 @@ def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUT
     return rec, p
 
 
+def load_compiler(repo, plat, doc):
+    """(config bytes, image ID) of the pinned compiler, from the committed provenance."""
+    raw = read(os.path.join(repo, PROVENANCE, "golang-%s-config.json" % ARCH[plat]))
+    image_id = doc["golang"]["platforms"][plat]["config"]
+    if "sha256:" + sha(raw) != image_id:
+        raise ValueError("the committed compiler config is not the pinned image")
+    return raw, image_id
+
+
+def probe_argv(doc, plat, private_dir):
+    return ["docker", "save", "--output", os.path.join(private_dir, "exporter-probe-%s.tar" % plat.replace("/", "-")),
+            pg_view(doc, "golang", plat)[0]["reference"]]
+
+
+RECEIPT_KEYS = ("argv", "endpoint", "platform", "archive_bytes", "archive_sha256", "config_sha256", "epoch", "diff_ids", "sidecars")
+
+
+def receipt_digest(receipt):
+    return sha(json.dumps(receipt, sort_keys=True, separators=(",", ":")).encode())
+
+
+def probe_receipt_problems(receipt, repo, plat, doc, private_dir, endpoint_log):
+    """Re-derive what a downloaded receipt can be checked against. The probe archive is deleted by design, so its byte
+    count and digest are the run's own report."""
+    if not isinstance(receipt, dict) or set(receipt) != set(RECEIPT_KEYS):
+        return ["the exporter probe receipt is missing or has other fields"]
+    try:
+        raw, _ = load_compiler(repo, plat, doc)
+        records = legacy().legacy_records(raw, receipt["epoch"])
+    except (OSError, ValueError) as exc:
+        return ["the exporter probe cannot be re-derived: %s" % exc]
+    p = []
+    want = {"argv": probe_argv(doc, plat, private_dir), "platform": plat, "config_sha256": sha(raw),
+            "diff_ids": json.loads(raw)["rootfs"]["diff_ids"], "sidecars": records}
+    p.extend("the exporter probe receipt's %s is not the derived value" % k for k, v in want.items() if receipt[k] != v)
+    if len(records) < 2:
+        p.append("the compiler image has no non-final record to observe")
+    endpoint = receipt["endpoint"]
+    if not isinstance(endpoint, str) or not re.fullmatch(r"unix://(/[^\s\0]+)", endpoint) \
+            or (endpoint_log is not None and endpoint_log.decode("utf-8", "replace").strip() != endpoint):
+        p.append("the exporter probe receipt names another or no local daemon endpoint")
+    if type(receipt["archive_bytes"]) is not int or not 0 < receipt["archive_bytes"] <= MAX_ARCHIVE \
+            or not re.fullmatch(r"[0-9a-f]{64}", str(receipt["archive_sha256"])):
+        p.append("the exporter probe receipt lacks a bounded archive size and digest")
+    return p
+
+
 def load_base_config(repo, plat):
     """The pinned base image config (committed provenance bytes, already identity-checked by input_problems)."""
     return json.loads(read(os.path.join(repo, PROVENANCE, "postgres-%s-config.json" % ARCH[plat])).decode("utf-8"))
@@ -1033,11 +1120,13 @@ REBUILD_SOURCE_FILES = (
     "agents/plans/P2-T3-r4-provenance/INDEX.json", AMENDMENT_FILE, AMENDMENT2_FILE, PROFILE_PROVENANCE,
 )
 STEP_COMPILER_SCAN, STEP_BUILD, STEP_SAVE, STEP_FINAL_SCAN = "scan-compiler", "build-final", "export-archive", "scan-final"
+STEP_PROBE = "exporter-probe"
 REQUIRED_MIN = ("RESULT.json", "commands.json", "source.json", "tools.json", "inputs-observed.json", "compiler-observed.json",
                 "image-gate-compiler.json", "scan-compiler/trivy-report.json", "scan-compiler/trivy-version.json", "scan-compiler/scan.log")
-REQUIRED_BUILT = ("build.json", "final-observed.json", "image-gate-final.json", "build/build.log",
+REQUIRED_BUILT = ("exporter-probe.json", "build.json", "final-observed.json", "image-gate-final.json", "build/build.log",
                   "scan-final/trivy-report.json", "scan-final/trivy-version.json", "scan-final/scan.log")
 SIZE_LIMIT_EVIDENCE = 256 << 20
+PROBE_TIMEOUT = 100                         # amendment 2, inside the 480 s compiler phase
 BUILD_TIMEOUT, SAVE_TIMEOUT = 380, 100      # inside the 480 s build/export phase; module-level only so the offline controls can shorten them
 BUILD_WINDOW_MAX = 381                      # the approved 380 s command limit plus the recorder's one-second truncation
 _BASE = None
@@ -1170,6 +1259,7 @@ def make_lifecycle_class():
             self.phases = {}
             self.absolute = None
             self.sums = None
+            self.probe = None
 
         # ---- the allowlist: its own, never the generic harness's ----------------------------------------------
         def cmd(self, name, argv, timeout, env, cwd=None, honor=True):
@@ -1194,8 +1284,10 @@ def make_lifecycle_class():
                     raise B.StepFailure("rebuild mode refuses a docker version that is not one of the two fixed queries")
                 if rest[:1] == ("build",) and (name != STEP_BUILD or list(argv) != build_argv(self.doc, self.plat, self.ctx)):
                     raise B.StepFailure("rebuild mode refuses a docker build that is not the one approved command")
-                if rest[:1] == ("save",) and (name != STEP_SAVE or list(rest) != ["save", "--output", self.archive_path(), self.doc["output_tag"]]):
-                    raise B.StepFailure("rebuild mode refuses a docker save that is not the one approved export")
+                if rest[:1] == ("save",) and not (
+                        name == STEP_SAVE and list(rest) == ["save", "--output", self.archive_path(), self.doc["output_tag"]]
+                        or name == STEP_PROBE and list(argv) == probe_argv(self.doc, self.plat, self.wd.path)):
+                    raise B.StepFailure("rebuild mode refuses a docker save that is not the probe or the one approved export")
 
         def archive_path(self):
             return os.path.join(self.archive_dir, "%s-%s.tar" % (self.doc["id"], self.plat.replace("/", "-")))
@@ -1264,6 +1356,35 @@ def make_lifecycle_class():
             gate.update(status="pass", trivy_version=ver.get("Version"))
             self.steps_done.append(step)
 
+        def probe_stage(self):
+            """Observe this daemon's exporter on the scanned compiler image, before anything is built. The archive stays in
+            the private workdir, is never uploaded and is removed whatever happens."""
+            argv = probe_argv(self.doc, self.plat, self.wd.path)
+            path = argv[3]
+            try:
+                res = self.cmd(STEP_PROBE, argv, PROBE_TIMEOUT, dict(self.docker_env))
+                if not res.ok:
+                    self.fail("the exporter probe save failed (%s)" % res.describe())
+                config, image_id = load_compiler(self.cfg.repo, self.plat, self.doc)
+                if image_id != self.image_id:
+                    self.fail("the probe would not be of the scanned compiler image")
+                rec, problems = analyze_archive(path, ARCH[self.plat], config, None, probe=True)
+                if time.monotonic() > self.deadline:
+                    problems.append("overrun: the exporter probe passed the compiler phase budget")
+                if problems:
+                    self.fail("the exporter probe failed: " + "; ".join(problems))
+                self.probe = dict({k: rec[k] for k in ("archive_bytes", "archive_sha256", "config_sha256", "epoch", "diff_ids", "sidecars")},
+                                  argv=argv, endpoint=self.endpoint, platform=self.plat)
+            finally:
+                try:
+                    os.unlink(path)
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    self.probe = None
+                    self.fail("cleanup: the exporter probe archive could not be removed (%s)" % exc.strerror)
+            self.steps_done.append(STEP_PROBE)
+
         def source_stage(self):
             raw = B.read_bytes(os.path.join(self.cfg.repo, self.doc["gosu"]["archive"]))
             if B.sha256_bytes(raw) != self.doc["gosu"]["archive_sha256"]:
@@ -1320,8 +1441,9 @@ def make_lifecycle_class():
             self.steps_done.append(STEP_SAVE)
             window, window_problems = build_window(self.runner.ledger, self.phases)
             rec, problems = analyze_archive(self.archive_path(), ARCH[self.plat], load_base_config(self.cfg.repo, self.plat), self.sums,
-                                            image_id=self.final["image_id"], window=window)
+                                            image_id=self.final["image_id"], window=window, epoch=self.probe["epoch"])
             problems.extend(window_problems)
+            self.final["epoch"] = self.probe["epoch"]
             self.final.update(rec)
             self.final["analysis_problems"] = problems
             if time.monotonic() > self.deadline:
@@ -1375,6 +1497,7 @@ def make_lifecycle_class():
                 self.fail("the runner is native linux/%s, not the requested %s: emulation is refused" % (self.arch, self.plat))
             self.profile_stage()
             self.compiler_stage()
+            self.probe_stage()
             self.phase("source", lim["source_phase_seconds"])
             self.source_stage()
             self.phase("build", lim["build_phase_seconds"])
@@ -1410,9 +1533,13 @@ def make_lifecycle_class():
             B.write_json(root, "source.json", obs["source"])
             B.write_json(root, "tools.json", obs["tools"])
             execution = {"checkout": self.cfg.repo, "evidence_dir": root, "archive_dir": self.archive_dir,
-                         "context_root": os.path.dirname(self.ctx) if self.ctx else None, "context": self.ctx}
+                         "context_root": os.path.dirname(self.ctx) if self.ctx else None, "context": self.ctx,
+                         "private_dir": self.wd.path}
+            if self.probe:
+                B.write_json(root, "exporter-probe.json", self.probe)
             B.write_json(root, "inputs-observed.json", dict(obs.get("inputs", {}), phases=self.phases, execution=execution,
-                                                              exporter_profile=obs.get("exporter_profile")))
+                                                              exporter_profile=obs.get("exporter_profile"),
+                                                              probe_receipt_sha256=receipt_digest(self.probe) if self.probe else None))
             B.write_json(root, "compiler-observed.json", obs.get("compiler", {}))
             B.write_json(root, "commands.json", {"schema": 1, "commands": self.runner.ledger})
             for name in ("image-gate-compiler.json", "image-gate-final.json"):
@@ -1491,7 +1618,7 @@ PHASE_ORDER = ("compiler", "source", "build", "final-scan")
 PHASE_LIMITS = {"compiler": "compiler_phase_seconds", "source": "source_phase_seconds", "build": "build_phase_seconds", "final-scan": "final_scan_phase_seconds"}
 
 
-EXECUTION_KEYS = ("checkout", "evidence_dir", "archive_dir", "context_root", "context")
+EXECUTION_KEYS = ("checkout", "evidence_dir", "archive_dir", "context_root", "context", "private_dir")
 
 
 def _nested(a, b):
@@ -1511,7 +1638,9 @@ def execution_problems(execution, expect=None):
         if not isinstance(v, str) or not v.startswith("/") or v.startswith("//") or os.path.normpath(v) != v or v == "/":
             return ["the recorded %s %r is not an absolute, normalized path" % (k, v)]
     p = []
-    owned = [execution["evidence_dir"], execution["archive_dir"]]
+    owned = [execution["evidence_dir"], execution["archive_dir"], execution["private_dir"]]
+    if not os.path.basename(execution["private_dir"]).startswith("budget-rebuild."):
+        p.append("the recorded private directory is not an owned budget-rebuild workdir")
     if not no_context:
         ctx = execution["context"]
         if os.path.dirname(ctx) != execution["context_root"] or not re.fullmatch(r"budget-rebuild-ctx\.[A-Za-z0-9_]+", os.path.basename(ctx)):
@@ -1551,6 +1680,7 @@ def expected_steps(doc, plat, baseline, comp_id, final_id, execution, B):
         ("image-manifest-index", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["manifest_digest"])]),
         ("image-manifest-child", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["children"][plat])]),
         (STEP_COMPILER_SCAN, [scanner, comp_id]),
+        (STEP_PROBE, probe_argv(doc, plat, execution["private_dir"])),
         (STEP_BUILD, build),
         ("final-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, doc["output_tag"]]),
         (STEP_SAVE, ["docker", "save", "--output", archive, doc["output_tag"]]),
@@ -1704,7 +1834,7 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
             bad("step %s did not end cleanly (state %s)" % (c.get("name"), c.get("state")))
         if c.get("name") not in (STEP_COMPILER_SCAN, STEP_FINAL_SCAN) and c.get("exit_code") != 0:
             bad("step %s exited %r" % (c.get("name"), c.get("exit_code")))
-    if docker_verbs.count(("build",)) > 1 or docker_verbs.count(("save",)) > 1:
+    if docker_verbs.count(("build",)) > 1 or docker_verbs.count(("save",)) > 2:
         bad("more than one build or export was run: a retry consumes the attempt and is not allowed")
     scans = [n for n in names if n in (STEP_COMPILER_SCAN, STEP_FINAL_SCAN)]
     if len(scans) > 2:
@@ -1712,6 +1842,8 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
     pos = {n: i for i, n in enumerate(names)}
     if STEP_BUILD in pos and (STEP_COMPILER_SCAN not in pos or pos[STEP_COMPILER_SCAN] > pos[STEP_BUILD]):
         bad("the build ran without a prior compiler-image scan")
+    if STEP_BUILD in pos and (STEP_PROBE not in pos or not pos.get(STEP_COMPILER_SCAN, -1) < pos[STEP_PROBE] < pos[STEP_BUILD]):
+        bad("the build ran without a prior exporter probe after the compiler scan")
     if STEP_FINAL_SCAN in pos and (STEP_BUILD not in pos or pos[STEP_BUILD] > pos[STEP_FINAL_SCAN]):
         bad("the final scan ran before the build")
     # --- the platform, tools and compiler identity
@@ -1756,8 +1888,8 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
     if probs:
         return 2, probs
     if cd == 1:
-        if STEP_BUILD in by or STEP_FINAL_SCAN in by or any(rel in data for rel in REQUIRED_BUILT):
-            bad("the compiler image failed the gate but a build or final scan exists: nothing may be built on a failing compiler")
+        if STEP_PROBE in by or STEP_BUILD in by or STEP_FINAL_SCAN in by or any(rel in data for rel in REQUIRED_BUILT):
+            bad("the compiler image failed the gate but a probe, build or final scan exists: nothing may follow a failing compiler")
         if result.get("status") != "GATE-FAIL":
             bad("RESULT.json status %r does not match the failing compiler gate" % result.get("status"))
         return (2, probs) if probs else (1, [])
@@ -1768,7 +1900,14 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
     gate_f, build, final = j("image-gate-final.json"), j("build.json"), j("final-observed.json")
     if probs or not all(isinstance(x, dict) for x in (gate_f, build, final)):
         return 2, probs + ["the build evidence is incomplete"]
-    for step in (STEP_BUILD, STEP_SAVE, "final-inspect", STEP_FINAL_SCAN):
+    receipt = j("exporter-probe.json")
+    context = by.get("docker-context")
+    probs.extend(probe_receipt_problems(receipt, repo, plat, doc, (inputs_obs.get("execution") or {}).get("private_dir") or "",
+                                        data.get(context.get("log")) if context else None))
+    if not isinstance(receipt, dict) or inputs_obs.get("probe_receipt_sha256") != receipt_digest(receipt) \
+            or final.get("epoch") != receipt.get("epoch"):
+        bad("the exporter probe receipt disagrees with the run's other records of it")
+    for step in (STEP_PROBE, STEP_BUILD, STEP_SAVE, "final-inspect", STEP_FINAL_SCAN):
         if step not in by:
             bad("required step %s is missing" % step)
     probs.extend(x for x in strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, src_rec, inputs_obs, repo, B, expect) if x not in probs)
@@ -1782,7 +1921,7 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
         window, window_problems = build_window(ledger, inputs_obs.get("phases"))
         probs.extend("build window: " + x for x in window_problems)
         rec, aprobs = analyze_archive(archive, arch, load_base_config(repo, plat), go_sum_lines(repo), image_id=final.get("image_id"),
-                                      window=window)
+                                      window=window, epoch=receipt.get("epoch") if isinstance(receipt, dict) else None)
         probs.extend("archive: " + x for x in aprobs)
         for k in ("archive_sha256", "archive_bytes", "binary_sha256", "config_sha256", "layers", "diff_ids", "format",
                   "index_sha256", "manifest_digest", "sidecars"):

@@ -282,9 +282,12 @@ if sub == "build":
     sys.exit(sc.get("build_rc", 0))
 if sub == "save":
     out = args[args.index("--output") + 1]
-    if sc.get("save_rc"):
-        sys.exit(sc["save_rc"])
-    shutil.copy(sc["archive"], out); sys.exit(0)
+    probe = args[-1] != sc["tag"]
+    if sc.get("probe_sleep") and probe:
+        time.sleep(sc["probe_sleep"])
+    if sc.get("probe_rc" if probe else "save_rc"):
+        sys.exit(sc["probe_rc" if probe else "save_rc"])
+    shutil.copy(sc["probe" if probe else "archive"], out); sys.exit(0)
 sys.stderr.write("stub docker: unexpected %%s\n" %% sub); sys.exit(97)
 '''
 
@@ -367,11 +370,55 @@ def base_config(arch):
 
 
 LAST = {}
+UTC = "1970-01-01T00:00:00Z"
+
+
+def compiler_stand_in(arch):
+    """The committed compiler config with diff_ids that are the true hashes of synthetic layers (the real ones are not
+    available offline): (config bytes, layers). Tests patch R.load_compiler to return it under the pinned image ID."""
+    cfg = json.loads(slurp(os.path.join(REPO, R.PROVENANCE, "golang-%s-config.json" % arch)))
+    layers = [tar_bytes([("f%d" % i, b"layer %d" % i, 0o644, 0, 0, "file")]) for i in range(len(cfg["rootfs"]["diff_ids"]))]
+    cfg["rootfs"] = {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(x).hexdigest() for x in layers]}
+    return json.dumps(cfg, separators=(",", ":")).encode(), layers
+
+
+def make_probe(path, arch, epoch=UTC, sidecars=None, edit=None, extra_members=(), swap_layer=None, config=None, tamper=None):
+    """A synthetic digest-reference export of the compiler stand-in, in the shape the real exporter's probe fixtures have."""
+    craw, layers = compiler_stand_in(arch)
+    if config:
+        cfg = json.loads(craw)
+        config(cfg)
+        craw = json.dumps(cfg, separators=(",", ":")).encode()
+    shipped = [(swap_layer or {}).get(i, x) for i, x in enumerate(layers)]
+    digs = ["sha256:" + hashlib.sha256(x).hexdigest() for x in layers]
+    ltype, cdig = "application/vnd.oci.image.layer.v1.tar", "sha256:" + hashlib.sha256(craw).hexdigest()
+    man = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+                      "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": cdig, "size": len(craw)},
+                      "layers": [{"mediaType": ltype, "digest": d, "size": len(x)} for d, x in zip(digs, shipped)]}).encode()
+    mdig = "sha256:" + hashlib.sha256(man).hexdigest()
+    at = lambda d: "blobs/sha256/" + d.split(":")[1]
+    records = [(r["path"], r["text"].encode()) for r in R.legacy().legacy_records(craw, epoch)]
+    out = [(at(d), x) for d, x in zip(digs, shipped)] + [(at(cdig), craw), (at(mdig), man)] + (sidecars(records) if sidecars else records)
+    out += [("oci-layout", b'{"imageLayoutVersion":"1.0.0"}'),
+            ("index.json", json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.index.v1+json", "manifests": [
+                {"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": mdig, "size": len(man)}]}).encode()),
+            ("manifest.json", json.dumps([{"Config": at(cdig), "RepoTags": None, "Layers": [at(d) for d in digs], "LayerSources": {
+                d: {"mediaType": ltype, "digest": d, "size": len(x)} for d, x in zip(digs, shipped)}}]).encode())]
+    out = [(n, edit[n](d)) if edit and n in edit else (n, d) for n, d in out]
+    with tarfile.open(path, "w") as t:
+        for name, data in out + list(extra_members):
+            ti = tarfile.TarInfo(name)
+            ti.size = len(data)
+            t.addfile(ti, io.BytesIO(data))
+    if tamper:
+        raw = tamper(slurp(path, "rb"))
+        with open(path, "wb") as fh:
+            fh.write(raw)
 
 
 def make_archive(path, arch, fmt=None, binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False,
                  swap_layer=None, extra_members=(), bad_desc_size=False, bad_desc_digest=False,
-                 moby=False, edit=None, tamper=None, mutate_manifest=None, gzip_layer=None, layer_tar=None, sidecars=None):
+                 moby=False, edit=None, tamper=None, mutate_manifest=None, gzip_layer=None, layer_tar=None, sidecars=None, epoch=UTC):
     """fmt=None (the default) is the supported production profile: the classic Moby save with every compatibility record.
     "docker" and "oci" are broader shapes only the parser unit tests accept. `sidecars` rewrites the [(path, bytes)] records."""
     if fmt is None:
@@ -428,7 +475,7 @@ def make_archive(path, arch, fmt=None, binary=None, layer_members=None, mutate_c
                 "LayerSources": {d: {"mediaType": ltype, "digest": d, "size": len(x)} for d, x in zip(digs, blobs)}}]).encode()))
             out.append(("repositories", json.dumps({name: {tag: cfg["rootfs"]["diff_ids"][-1].split(":")[1]}}).encode() + b"\n"))
             try:
-                records = [(r["path"], r["text"].encode()) for r in R.legacy().legacy_records(craw)]
+                records = [(r["path"], r["text"].encode()) for r in R.legacy().legacy_records(craw, epoch)]
             except R.legacy().Unreproducible:
                 records = []
             out += sidecars(records) if sidecars else records
@@ -761,6 +808,10 @@ class Life(unittest.TestCase):
         patch = mock.patch.object(R, "load_base_config", lambda repo, plat: base_config(R.ARCH[plat]))
         patch.start()
         self.addCleanup(patch.stop)
+        patch = mock.patch.object(R, "load_compiler", lambda repo, plat, doc: (
+            compiler_stand_in(R.ARCH[plat])[0], doc["golang"]["platforms"][plat]["config"]))
+        patch.start()
+        self.addCleanup(patch.stop)
         # the pinned plugin path does not exist here; the stub runner reports the pinned digest for its architecture
         self.plugin_sha = None
         patch = mock.patch.object(R, "plugin_digest", lambda path: self.plugin_sha if path == BUILDX["path"] else None)
@@ -776,7 +827,8 @@ class Life(unittest.TestCase):
         sc.update(over)
         return sc
 
-    def run_one(self, plat="linux/arm64", scenario=None, log_sha=None, mutate_repo=None, evidence=None, archive_dir=None, tweak=None, **archive_kw):
+    def run_one(self, plat="linux/arm64", scenario=None, log_sha=None, mutate_repo=None, evidence=None, archive_dir=None, tweak=None,
+                epoch=UTC, probe_kw=None, **archive_kw):
         self.n += 1
         arch = R.ARCH[plat]
         repo = os.path.join(self.tmp, "repo%d" % self.n)
@@ -791,7 +843,9 @@ class Life(unittest.TestCase):
             TB.write(os.path.join(stubs, tool), DOCKER % {"py": sys.executable}, 0o755)
         arch_path = os.path.join(self.tmp, "fake%d.tar" % self.n)
         self.plugin_sha = BUILDX["sha256"][arch]
-        sha = make_archive(arch_path, arch, **archive_kw)
+        sha = make_archive(arch_path, arch, epoch=epoch, **archive_kw)
+        probe_path = os.path.join(self.tmp, "probe%d.tar" % self.n)
+        make_probe(probe_path, arch, **dict({"epoch": epoch}, **(probe_kw or {})))
         sha = log_sha or sha
         log = "#9 0.5 /out/gosu: go1.27.5\n#9 0.5 \tpath\tgithub.com/tianon/gosu\n#9 0.6 %s  /out/gosu\n" % sha
         sd = os.path.join(self.tmp, "sock%d" % self.n)
@@ -800,7 +854,7 @@ class Life(unittest.TestCase):
         srv = socket.socket(socket.AF_UNIX)
         srv.bind(path)
         self.addCleanup(srv.close)
-        sc = self.scenario(plat, archive=arch_path, build_log=log, endpoint="unix://" + path, final_id="sha256:" + LAST["config_sha256"])
+        sc = self.scenario(plat, archive=arch_path, probe=probe_path, build_log=log, endpoint="unix://" + path, final_id="sha256:" + LAST["config_sha256"])
         sc.update(scenario or {})
         TB.write(os.path.join(stubs, "scenario.json"), json.dumps(sc))
         wd = os.path.join(self.tmp, "wd%d" % self.n)
@@ -837,7 +891,7 @@ class LifecycleTests(Life):
                 self.assertEqual(self.check(r), (0, []))
                 subs = self.subs(r)
                 self.assertEqual(subs.count("build"), 1)
-                self.assertEqual(subs.count("save"), 1)
+                self.assertEqual(subs.count("save"), 2, "the probe and the one export")
                 self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler", "scan-final"])
                 for forbidden in R.FORBIDDEN_DOCKER:
                     if forbidden != "buildx":              # only the two fixed read-only queries below
@@ -899,7 +953,8 @@ class LifecycleTests(Life):
         r = self.run_one(scenario={"build_rc": 1})
         self.assertEqual(r.rc, 2, r.out)
         self.assertEqual(self.subs(r).count("build"), 1)
-        self.assertNotIn("save", self.subs(r))
+        self.assertEqual([c["name"] for c in jload(os.path.join(r.ev, "commands.json"))["commands"] if c["argv"][1:2] == ["save"]],
+                         [R.STEP_PROBE], "no export after a failed build: only the earlier probe")
         self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
         self.assertEqual(self.check(r, archive=False)[0], 2)
 
@@ -2296,10 +2351,14 @@ class LegacyRecordTests(unittest.TestCase):
 
     def test_every_record_the_real_exporter_wrote_is_reproduced_byte_for_byte(self):
         counts = {}
+        with self.subTest("built-arm64-london"):
+            config, _, written = unpack(real_archive("built-arm64-london"))
+            zone = "1970-01-01T01:00:00+01:00"
+            self.assertEqual({r["path"]: r["text"].encode() for r in R.legacy().legacy_records(config, zone)}, written)
+            self.assertNotEqual(self.records(config), written)
         for name in ("built-amd64", "built-arm64", "edge", "minimal", "sparse"):
             with self.subTest(name):
                 config, layers, written = unpack(real_archive(name))
-                self.assertEqual(self.records(config), written)
                 counts[name] = len(written)
                 self.assertEqual(len(written), len(layers))
         self.assertEqual(counts, {"built-amd64": 14, "built-arm64": 14, "edge": 3, "minimal": 2, "sparse": 1})
@@ -2362,12 +2421,13 @@ class RealExportTests(Life):
     """Complete native positives: archives written by the real exporter pass the analysis, lifecycle and checker."""
 
     def test_the_real_exporters_archives_pass_the_live_lifecycle_and_the_downloaded_checker(self):
-        for plat in R.PLATFORMS:
-            with self.subTest(plat):
+        for plat, built, probe in (("linux/amd64", "built-amd64", "probe-amd64"), ("linux/arm64", "built-arm64", "probe-arm64"),
+                                   ("linux/arm64", "built-arm64-london", "probe-arm64-london")):
+            with self.subTest(built):
                 arch = R.ARCH[plat]
-                config, _, written = unpack(real_archive("built-" + arch))
-                r = self.run_one(plat, log_sha=hashlib.sha256(fake_gosu(arch)).hexdigest(),
-                                 scenario={"archive": real_archive("built-" + arch), "final_id": "sha256:" + hashlib.sha256(config).hexdigest()})
+                config, _, written = unpack(real_archive(built))
+                r = self.run_one(plat, log_sha=hashlib.sha256(fake_gosu(arch)).hexdigest(), scenario={
+                    "archive": real_archive(built), "probe": real_archive(probe), "final_id": "sha256:" + hashlib.sha256(config).hexdigest()})
                 self.assertEqual(r.rc, 0, r.out)
                 self.assertEqual(self.check(r), (0, []))
                 self.assertTrue(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
@@ -2456,7 +2516,7 @@ class ProfileInventoryTests(Life):
 
         def permissive(*a, **kw):
             rec = real(*a, **kw)[0]
-            if "binary_sha256" not in rec:                      # the profile stopped early: take the parser's record
+            if not kw.get("probe") and "binary_sha256" not in rec:  # the profile stopped early: take the parser's record
                 rec = real(*a, **dict(kw, profile=False))[0]
             return rec, []
         for name, kw in self.defects():
@@ -2546,6 +2606,279 @@ def without_member(name):
                     dst.addfile(m, src.extractfile(m) if m.isreg() else None)
         return buf.getvalue()
     return go
+
+
+def probe_defects():
+    """(name, make_probe kwargs): each changes one thing about an otherwise passing compiler export."""
+    add = lambda fn: lambda d: (lambda o: (fn(o), json.dumps(o).encode())[1])(json.loads(d))
+
+    def record(i, key, value):
+        def go(records):
+            doc = dict(json.loads(records[i][1]), **{key: value})
+            data = json.dumps(doc, separators=(",", ":")).encode()
+            return records[:i] + [("blobs/sha256/" + hashlib.sha256(data).hexdigest(), data)] + records[i + 1:]
+        return go
+
+    def one_layer(cfg):
+        cfg["rootfs"]["diff_ids"] = cfg["rootfs"]["diff_ids"][:1]
+    first = lambda key, value: {"sidecars": record(0, key, value)}
+    cases = {
+        "missing record": {"sidecars": lambda r: r[:2] + r[3:]}, "missing final record": {"sidecars": lambda r: r[:-1]},
+        "extra record": {"sidecars": lambda r: r + [("blobs/sha256/" + hashlib.sha256(b"{}").hexdigest(), b"{}")]},
+        "another later record": {"sidecars": record(3, "os", "windows")}, "another first record": first("os", "windows"),
+        "two epoch forms": {"sidecars": lambda r: r + [("blobs/sha256/" + hashlib.sha256(b'{"created":"x"}').hexdigest(), b'{"created":"x"}')]},
+        "no parentless record": first("parent", "0" * 64),
+        "epoch not the epoch": first("created", "1970-01-01T00:00:01Z"), "epoch of no zone": first("created", "1970-01-01T01:00:00Z"),
+        "another config": {"config": lambda c: c["config"].__setitem__("WorkingDir", "/x")},
+        "another platform": {"config": lambda c: c.__setitem__("architecture", "386")},
+        "one layer": {"config": one_layer},
+        "swapped layer bytes": {"swap_layer": {1: b"x" * 10240}},
+        "truncated": {"tamper": lambda raw: raw[:len(raw) // 2]}, "trailing bytes": {"tamper": lambda raw: raw + b"x" * 512},
+        "a repositories file": {"extra_members": [("repositories", b"{}\n")]},
+        "an unknown file": {"extra_members": [("notes", b"x")]},
+        "a tag": {"edit": {"manifest.json": add(lambda o: o[0].__setitem__("RepoTags", [R.OUTPUT_TAG]))}},
+        "annotations": {"edit": {"index.json": add(lambda o: o["manifests"][0].__setitem__("annotations", {}))}},
+        "a platform descriptor": {"edit": {"index.json": add(lambda o: o["manifests"][0].__setitem__("platform", {"os": "linux", "architecture": "arm64"}))}},
+        "another descriptor digest": {"edit": {"index.json": add(lambda o: o["manifests"][0].__setitem__("digest", "sha256:" + "0" * 64))}},
+        "no LayerSources": {"edit": {"manifest.json": add(lambda o: o[0].pop("LayerSources"))}},
+        "partial LayerSources": {"edit": {"manifest.json": add(lambda o: o[0]["LayerSources"].popitem())}},
+    }
+    return list(cases.items())
+
+
+class EpochProbeTests(Life):
+    """Amendment 2 (r12-1): the daemon's epoch form is observed from its own exporter before the build."""
+
+    ZONES = (UTC, "1970-01-01T01:00:00+01:00", "1969-12-31T16:00:00-08:00", "1970-01-01T05:30:00+05:30", "1969-12-31T23:15:30-00:44",
+             "1970-01-01T14:00:00+14:00")
+
+    def probe_file(self, r):
+        return os.path.join(jload(os.path.join(r.ev, "inputs-observed.json"))["execution"]["private_dir"],
+                            "exporter-probe-%s.tar" % r.plat.replace("/", "-"))
+
+    def assert_no_build(self, r):
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertNotIn("build", self.subs(r), r.out)
+        self.assertFalse(os.path.exists(self.probe_file(r)), "the probe archive is removed on failure too")
+        self.assertFalse(os.path.exists(os.path.join(r.ev, "exporter-probe.json")))
+        self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
+
+    def test_only_real_renderings_of_the_epoch_are_accepted(self):
+        for text in self.ZONES:
+            with self.subTest(text):
+                self.assertTrue(R.legacy().epoch_ok(text))
+        for text in ("1970-01-01T00:00:00+00:00", "1970-01-01T00:00:00-00:00", "1970-01-01T01:00:00Z", "1970-01-01T00:00:00+01:00",
+                     "1970-01-01T00:00:00.0Z", "1970-01-01T15:00:00+15:00", "1969-12-31T11:00:00-13:00", "1970-01-01T01:75:00+01:75",
+                     "1970-01-02T00:00:00Z", "1970-01-01T01:00:00+0100", "1970-01-01T99:00:00Z", "", None):
+            with self.subTest(text):
+                self.assertFalse(R.legacy().epoch_ok(text))
+                with self.assertRaises(R.legacy().Unreproducible):
+                    R.legacy().legacy_records(compiler_stand_in("arm64")[0], text)
+
+    def test_every_zone_is_probed_and_the_final_records_follow_it_on_both_platforms(self):
+        for plat in R.PLATFORMS:
+            for epoch in self.ZONES if plat == "linux/arm64" else self.ZONES[:2]:
+                with self.subTest(plat, epoch=epoch):
+                    r = self.run_one(plat, epoch=epoch)
+                    self.assertEqual(r.rc, 0, r.out)
+                    self.assertEqual(self.check(r), (0, []))
+                    receipt = jload(os.path.join(r.ev, "exporter-probe.json"))
+                    self.assertEqual((receipt["epoch"], receipt["platform"]), (epoch, plat))
+                    self.assertFalse(os.path.exists(receipt["argv"][3]))
+                    self.assertTrue(R.archive_eligibility(r.ev, r.ad, r.repo)[0])
+
+    def test_the_probe_runs_once_between_the_compiler_scan_and_the_build_and_leaves_nothing_behind(self):
+        r = self.run_one()
+        self.assertEqual(r.rc, 0, r.out)
+        names = [c["name"] for c in jload(os.path.join(r.ev, "commands.json"))["commands"]]
+        self.assertEqual([n for n in names if n in (R.STEP_COMPILER_SCAN, R.STEP_PROBE, R.STEP_BUILD, R.STEP_SAVE)],
+                         [R.STEP_COMPILER_SCAN, R.STEP_PROBE, R.STEP_BUILD, R.STEP_SAVE])
+        saves = [c["argv"] for c in r.calls if c["argv"][:1] == ["save"]]
+        self.assertEqual(len(saves), 2)
+        self.assertEqual(saves[0][2:], [self.probe_file(r), R.pg_view(DOC, "golang", r.plat)[0]["reference"]])
+        self.assertEqual(os.listdir(r.ad), [os.path.basename(self.archive_file(r))])
+        self.assertFalse([n for _, _, names in os.walk(r.ev) for n in names if n.endswith(".tar")])
+        self.assertEqual([n for n in os.listdir(r.wd) if not n.startswith("budget-rebuild-buildx.")], [])
+
+    def test_a_london_daemon_is_read_as_one_hour_ahead_even_when_its_offset_today_is_zero(self):
+        config, _, _ = unpack(real_archive("probe-arm64-london"))
+        rec, problems = R.analyze_archive(real_archive("probe-arm64-london"), "arm64", config, None, probe=True)
+        self.assertEqual((problems, rec["epoch"]), ([], "1970-01-01T01:00:00+01:00"))
+        self.assertNotEqual({r["path"] for r in R.legacy().legacy_records(config)}, {r["path"] for r in rec["sidecars"]})
+
+    def test_the_real_exporters_digest_reference_archives_are_reproduced(self):
+        for name, arch, epoch in (("probe-amd64", "amd64", UTC), ("probe-arm64", "arm64", UTC),
+                                  ("probe-arm64-london", "arm64", "1970-01-01T01:00:00+01:00"),
+                                  ("probe-amd64-kolkata", "amd64", "1970-01-01T05:30:00+05:30")):
+            with self.subTest(name):
+                config, layers, written = unpack(real_archive(name))
+                self.assertEqual(config, compiler_stand_in(arch)[0])
+                rec, problems = R.analyze_archive(real_archive(name), arch, config, None, probe=True)
+                self.assertEqual((problems, rec["epoch"], len(rec["sidecars"])), ([], epoch, len(layers)))
+                self.assertEqual({x["path"]: x["text"].encode() for x in rec["sidecars"]}, written)
+
+    def test_the_pinned_compiler_configs_are_reproducible_by_the_model(self):
+        for plat in R.PLATFORMS:
+            raw = slurp(os.path.join(REPO, R.PROVENANCE, "golang-%s-config.json" % R.ARCH[plat]), "rb")
+            self.assertGreaterEqual(len(R.legacy().legacy_records(raw)), 2)
+
+    def test_each_probe_record_defect_changes_the_records(self):
+        craw = compiler_stand_in("arm64")[0]
+        records = [(r["path"], r["text"].encode()) for r in R.legacy().legacy_records(craw)]
+        for name, kw in probe_defects():
+            if "sidecars" in kw:
+                with self.subTest(name):
+                    self.assertNotEqual(kw["sidecars"](list(records)), records)
+
+    def test_every_defect_in_the_probe_archive_prevents_the_build(self):
+        for name, kw in probe_defects():
+            with self.subTest(name):
+                self.assert_no_build(self.run_one(probe_kw=kw))
+
+    def test_a_failed_timed_out_or_overrun_probe_and_a_scan_mismatch_prevent_the_build(self):
+        with self.subTest("command failure"):
+            self.assert_no_build(self.run_one(scenario={"probe_rc": 1}))
+        with self.subTest("timeout"), mock.patch.object(R, "PROBE_TIMEOUT", 1):
+            self.assert_no_build(self.run_one(scenario={"probe_sleep": 30}))
+        real = R.analyze_archive
+
+        def slow(*a, **kw):
+            out = real(*a, **kw)
+            time.sleep(1.2)
+            return out
+        with self.subTest("overrun"), mock.patch.object(R, "analyze_archive", slow), \
+                mock.patch.object(R, "load_inputs", lambda repo=REPO: (dict(DOC, limits=dict(DOC["limits"], compiler_phase_seconds=1)), DOC_SHA)), \
+                mock.patch.object(R, "input_problems", lambda d, repo=REPO: []):
+            r = self.run_one()
+            self.assertEqual(r.rc, 2, r.out)
+            self.assertNotIn("build", self.subs(r))
+        with self.subTest("the probe is not of the scanned image"), mock.patch.object(
+                R, "load_compiler", lambda repo, plat, doc: (compiler_stand_in(R.ARCH[plat])[0], "sha256:" + "0" * 64)):
+            self.assert_no_build(self.run_one())
+
+    def test_a_probe_archive_that_cannot_be_removed_is_a_hard_failure(self):
+        real = R.analyze_archive
+
+        def then_undeletable(path, *args, **kw):
+            out = real(path, *args, **kw)            # the probe itself passes; only its removal fails
+            if kw.get("probe"):
+                self.assertEqual(out[1], [])
+                os.unlink(path)
+                os.mkdir(path)
+            return out
+        with mock.patch.object(R, "analyze_archive", then_undeletable):
+            r = self.run_one()
+        self.assertEqual(r.rc, 2, r.out)
+        self.assertIn("could not be removed", r.out)
+        self.assertIn("RETAINED", r.out)
+        self.assertNotIn("build", self.subs(r))
+        self.assertFalse(os.path.exists(os.path.join(r.ev, "exporter-probe.json")))
+
+    def test_a_failing_compiler_scan_prevents_the_probe(self):
+        r = self.run_one(scenario={"scan_rc": {"scan-compiler": 1}})
+        self.assertEqual(r.rc, 1, r.out)
+        self.assertFalse({"save", "build"} & set(self.subs(r)))
+
+    def test_final_records_from_another_zone_than_the_probe_are_refused(self):
+        for final, probe in (("1970-01-01T01:00:00+01:00", UTC), (UTC, "1970-01-01T01:00:00+01:00")):
+            with self.subTest(final=final):
+                r = self.run_one(epoch=final, probe_kw={"epoch": probe})
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
+
+    def test_the_allowlist_admits_only_the_two_exact_saves(self):
+        cls = R.make_lifecycle_class()
+        life = cls.__new__(cls)
+        life.doc, life.plat, life.archive_dir = DOC, "linux/arm64", "/a"
+        life.wd = type("W", (), {"path": "/w/budget-rebuild.x"})()
+        probe = R.probe_argv(DOC, life.plat, life.wd.path)
+        life.refuse_unlisted(R.STEP_PROBE, probe)
+        life.refuse_unlisted(R.STEP_SAVE, ["docker", "save", "--output", life.archive_path(), DOC["output_tag"]])
+        for name, argv in ((R.STEP_SAVE, probe), ("x", probe), (R.STEP_PROBE, probe + ["alpine"]),
+                           (R.STEP_PROBE, probe[:3] + ["/a/x.tar", probe[4]]), (R.STEP_PROBE, probe[:4] + [DOC["output_tag"]])):
+            with self.subTest(argv=argv, name=name), self.assertRaises(B.StepFailure):
+                life.refuse_unlisted(name, argv)
+
+    def forge(self, r, edits, drop=()):
+        dst = os.path.join(self.tmp, "eps%d" % self.n)
+        self.n += 1
+        shutil.copytree(r.ev, dst)
+        for d, _, _ in os.walk(dst):
+            os.chmod(d, 0o700)
+        for rel, fn in edits.items():
+            doc = jload(os.path.join(dst, rel))
+            fn(doc)
+            os.unlink(os.path.join(dst, rel))
+            B.write_json(dst, rel, doc)
+        for rel in drop:
+            os.unlink(os.path.join(dst, rel))
+        os.unlink(os.path.join(dst, "INDEX.json"))
+        B.write_json(dst, "INDEX.json", B.build_index(dst, "reindexed"))
+        self.assertFalse(R.archive_eligibility(dst, r.ad, r.repo)[0])
+        return R.check_evidence(dst, r.repo, self.archive_file(r))
+
+    def test_reindexed_forgeries_of_every_receipt_and_record_field_are_rejected(self):
+        r = self.run_one()
+        self.assertEqual(self.check(r), (0, []))
+        receipt = jload(os.path.join(r.ev, "exporter-probe.json"))
+        other = {"argv": receipt["argv"][:4] + ["alpine"], "endpoint": "tcp://x:1", "platform": "linux/amd64",
+                 "archive_bytes": receipt["archive_bytes"] + 1, "archive_sha256": "0" * 64, "config_sha256": "0" * 64,
+                 "epoch": "1970-01-01T01:00:00+01:00", "diff_ids": receipt["diff_ids"][1:], "sidecars": receipt["sidecars"][1:]}
+        self.assertEqual(sorted(other), sorted(receipt))
+        for key, value in other.items():
+            with self.subTest("receipt", key=key):
+                self.assertEqual(self.forge(r, {"exporter-probe.json": lambda d: d.__setitem__(key, value)})[0], 2)
+        for key in receipt["sidecars"][0]:
+            with self.subTest("sidecar", key=key):
+                self.assertEqual(self.forge(r, {"exporter-probe.json": lambda d: d["sidecars"][0].__setitem__(key, "forged")})[0], 2)
+
+        def step(d):
+            return next(c for c in d["commands"] if c["name"] == R.STEP_PROBE)
+
+        def after_build(d):
+            c = d["commands"]
+            i = c.index(step(d))
+            c[i], c[i + 1] = c[i + 1], c[i]
+            for k, item in enumerate(c):
+                item["seq"] = k + 1
+        for label, kw in {
+            "no receipt": {"edits": {}, "drop": ("exporter-probe.json",)},
+            "no probe step": {"edits": {"commands.json": lambda d: d["commands"].remove(step(d))}},
+            "probe after the build": {"edits": {"commands.json": after_build}},
+            "probe of another image": {"edits": {"commands.json": lambda d: step(d)["argv"].__setitem__(4, "alpine")}},
+            "another private dir": {"edits": {"inputs-observed.json": lambda d: d["execution"].update(private_dir="/x/budget-rebuild.y")}},
+            "no receipt digest": {"edits": {"inputs-observed.json": lambda d: d.pop("probe_receipt_sha256")}},
+            "another final epoch": {"edits": {"final-observed.json": lambda d: d.__setitem__("epoch", "1970-01-01T01:00:00+01:00")}},
+        }.items():
+            with self.subTest(label):
+                self.assertEqual(self.forge(r, **kw)[0], 2)
+
+    def test_a_coordinated_substitution_of_the_zone_across_every_copy_is_still_rejected(self):
+        r = self.run_one()
+        zone = "1970-01-01T01:00:00+01:00"
+        raw = compiler_stand_in("arm64")[0]
+        receipt = dict(jload(os.path.join(r.ev, "exporter-probe.json")), epoch=zone, sidecars=R.legacy().legacy_records(raw, zone))
+        digest = R.receipt_digest(receipt)
+        code, problems = self.forge(r, {
+            "exporter-probe.json": lambda d: d.update(receipt),
+            "inputs-observed.json": lambda d: d.__setitem__("probe_receipt_sha256", digest),
+            "final-observed.json": lambda d: d.__setitem__("epoch", zone)})
+        self.assertEqual(code, 2)
+        self.assertTrue(any(x.startswith("archive: ") for x in problems), problems)
+
+    def test_the_stated_limit_a_coordinated_probe_digest_cannot_be_re_derived(self):
+        # The probe archive is deleted by design: unsigned evidence can only be self-consistent about its digest.
+        r = self.run_one()
+        receipt = dict(jload(os.path.join(r.ev, "exporter-probe.json")), archive_sha256="1" * 64)
+        dst = os.path.join(self.tmp, "limit")
+        shutil.copytree(r.ev, dst)
+        for d, _, _ in os.walk(dst):
+            os.chmod(d, 0o700)
+        for rel, value in (("exporter-probe.json", receipt), ("inputs-observed.json", dict(
+                jload(os.path.join(dst, "inputs-observed.json")), probe_receipt_sha256=R.receipt_digest(receipt))), ("INDEX.json", None)):
+            os.unlink(os.path.join(dst, rel))
+            B.write_json(dst, rel, value if value is not None else B.build_index(dst, "reindexed"))
+        self.assertEqual(R.check_evidence(dst, r.repo, self.archive_file(r)), (0, []))
 
 
 class ExporterKindTests(unittest.TestCase):
