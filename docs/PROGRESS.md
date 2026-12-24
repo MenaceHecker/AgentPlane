@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 r10-2 is fixed offline and ready for Codex review r11 (code head e41f448); r10-1 is deliberately unimplemented and the task stays BLOCKED on it, on a directory-mtime decision for the same plan amendment, and on the plan metadata/wording, APPROVED_PLAN_COMMIT and r1-1 gates. No request, image selection, SQL acceptance or Stage B authorization.
+Current work: P2-T3 review r11 remains CHANGES_REQUESTED / BLOCKED at 0fafd35 (code e41f448). R10-2 is resolved offline; r10-1 remains unimplemented. The archive-contract and bounded directory-mtime amendment is a DRAFT PROPOSAL for owner approval, not execution permission: [proposal](../agents/plans/P2-T3-image-revision-4-amendment-1.md), [review](../agents/reviews/P2-T3-r11.md). Accepted plan metadata, implementation/review, exporter mapping, APPROVED_PLAN_COMMIT and r1-1 remain gates. No request, image selection, SQL acceptance or Stage B authorization.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,9 +34,11 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED; r10-2 fix awaits review; r10-1 archive contract and directory-mtime decision need a Codex plan amendment; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
+| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED after r11; r10-2 resolved offline; archive/mtime amendment proposed for owner approval; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
 
 ## Task evidence and notes
+
+**P2-T3 review r11 and archive-contract proposal (2026-12-24):** [review](../agents/reviews/P2-T3-r11.md), exact 0fafd35, code e41f448; verdict CHANGES_REQUESTED. R10-2 raw paths and base-derived directory metadata are resolved offline. Independently passed 88 rebuild and 122 budget controls sequentially; original traversal/permission probes now fail. R10-1 remains open. [Amendment 1](../agents/plans/P2-T3-image-revision-4-amendment-1.md) is a DRAFT PROPOSAL: exact legacy sidecars/profile inventory, bounded directory-mtime allowance within the successful build window, unsigned-evidence trust boundary and corrected phase/archive/approval wording. Owner approval is required for offline implementation; no request/evaluation is released. Ordinary CI 51609478285 at dcb782a passes both suites and ten jobs, then fails only the unchanged image gate before database creation. Its Docker 29.4.2 version record is not proof of a supported rebuild exporter/store. Original plan and authorization constant remain unchanged; r1-1/SQL/Stage B gates remain. No product edit, real Docker/build/scan/database/cloud operation, image selection, merge or next task.
 
 **P2-T3 review r10 fix, r10-2 only (2026-12-24; READY FOR CODEX REVIEW r11, NOT RELEASED):** commit e41f448. Offline: 88 rebuild and 122 budget controls pass. r10-1 not implemented; directory mtime differences are rejected pending a decision. See the run-report section "Review r10 fix". No Docker, build, scan, database or request.
 
