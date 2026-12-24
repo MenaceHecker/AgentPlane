@@ -1,4 +1,75 @@
 {
+  "amendment2": {
+    "approved_commit": "f17e4a8",
+    "plan": "agents/plans/P2-T3-image-revision-4-amendment-2.md"
+  },
+  "buildkit": {
+    "source": "moby v28.0.4 vendored module (dockerd build info, both architectures); builder/builder-next/worker sets version.Version from it and the control Info RPC returns it",
+    "version": "v0.20.2"
+  },
+  "buildx": {
+    "assets": {
+      "buildx-v0.39.1.linux-amd64": {
+        "sha256": "903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4",
+        "size": 68296864
+      },
+      "buildx-v0.39.1.linux-arm64": {
+        "sha256": "05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8",
+        "size": 63570080
+      }
+    },
+    "checksums_txt_sha256": "c4adb506db178ece1145888a6ded02e5862a040b4823c779896999916af8da61",
+    "go_version_m": "go1.27.4; vcs.revision=334b63fe2bb0f0e89a8fd067704a0d113f57ec25 vcs.modified=false (both)",
+    "install_script_blob": "16dec038aa32078e2ad5446da49a4506c3cacfad",
+    "limit": "no runner was observed; installed bytes equal to the release asset follows from the install script and is enforced by the preflight digest",
+    "runner_image_reports": {
+      "ubuntu24-arm64/20261129.199": "47b74b32451a5fbd8d7324caf0db4a5600e89651",
+      "ubuntu24-arm64/20261207.207": "d0d129180126a5c2239fc984846e9d35c4e0d8a5",
+      "ubuntu24-arm64/20261213.212": "d5dc013e438e1d1ab1aea0b28888875be066469c",
+      "ubuntu24/20261122.23": "710e8ff2142ab0ff47974681dba1ae59b2ac4982",
+      "ubuntu24/20261129.29": "869a8c5bac4db14fb1aa56a3a3aa28db5b23e253"
+    },
+    "source_blobs": {
+      "builder/builder.go": "93b5eba9942fd7722d7a8ef4124d949e19022541",
+      "builder/node.go": "d5cfc346eb44b2ccb9301edda8e332acfa8ce10f",
+      "commands/inspect.go": "bf004c4fa8bc83a8219b774e2ce0911e56283cf1",
+      "commands/version.go": "fe6efd8a256e1a12f5462805b5256975e17d82dd",
+      "driver/docker/driver.go": "a805b521bd2c7e665342ec115835b585605c51d8",
+      "store/storeutil/storeutil.go": "1ad4da6a143bfb3f71112538172a0dc938832564"
+    },
+    "source_commit": "334b63fe2bb0f0e89a8fd067704a0d113f57ec25",
+    "tag_object": "aef00094bafba9d70c5f51e30c26f9f2b31b6ad4",
+    "version": "v0.39.1"
+  },
+  "client": {
+    "go_version_m": "go1.23.7; -X github.com/docker/cli/cli/version.GitCommit=b8034c0 Version=28.0.4 (both architectures; read, never executed)",
+    "packages": {
+      "amd64": {
+        "file": "docker-ce-cli_28.0.4-1~ubuntu.24.04~noble_amd64.deb",
+        "sha256": "b1069d84a0b4d9ecb196df7890e0aa872a738c227403507d0e9cb5aa7ce1568f",
+        "size": 15766216,
+        "usr_bin_docker_sha256": "6435ff9214bf8e0931078fb0980809728cac0a54a526d4f28a26d3e48132b58d"
+      },
+      "arm64": {
+        "file": "docker-ce-cli_28.0.4-1~ubuntu.24.04~noble_arm64.deb",
+        "sha256": "9f021d54d3337167e2e2928be5bcbcc9226aa7a7c80e7475a1a59ffe6abb964f",
+        "size": 14304580,
+        "usr_bin_docker_sha256": "94128e4afada0d46de642165e79dd70beb08e6775014648013283ed901b68248"
+      }
+    },
+    "packages_index_sha256": {
+      "amd64": "5da8b9e644904a052667ae616ad5aec090aa696eca42cc6a9f5f1bc1a59cf7fd",
+      "arm64": "cfc5e9226072d8fc22856d4b50099c92d3cd168ffe70fbbe41c219758212401e"
+    },
+    "source": "docker/cli v28.0.4 b8034c0ed70494a90c133461d145cd072d920d7c",
+    "source_blobs": {
+      "cli-plugins/manager/plugin.go": "ec196df16f521b4120f9c3aad30ae5f97cc41f5e",
+      "cli-plugins/metadata/metadata.go": "9d408c00b3ddbf4463d4f2d7677d8e30a8a7b4a6",
+      "cli/command/system/info.go": "108a65a5f1f47761c61e4d7eac5547cb470c1040",
+      "cli/command/system/version.go": "3a0ad75c351e6c9bd957a94a871fb84b626e276f",
+      "cmd/docker/builder.go": "1ca735ffb60d9c4a0457f85c832c5202c8c84d33"
+    }
+  },
   "engine_packages": {
     "dockerd_go_version": "go1.23.7",
     "dockerd_ldflags": {

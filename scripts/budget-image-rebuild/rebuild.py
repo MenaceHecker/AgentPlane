@@ -18,6 +18,7 @@ import os
 import posixpath
 import re
 import stat
+import stat
 import subprocess
 import sys
 import tarfile
@@ -30,6 +31,7 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 INPUTS_FILE = "scripts/budget-image-rebuild/inputs.json"
 DOCKERFILE = "scripts/budget-image-rebuild/Dockerfile"
 PLAN_FILE = "agents/plans/P2-T3-image-revision-4.md"
+AMENDMENT2_FILE = "agents/plans/P2-T3-image-revision-4-amendment-2.md"
 AMENDMENT_FILE = "agents/plans/P2-T3-image-revision-4-amendment-1.md"
 PROFILE_PROVENANCE = "scripts/budget-image-rebuild/exporter-profile/provenance.json"
 PROVENANCE = "agents/plans/P2-T3-r4-provenance"
@@ -173,7 +175,14 @@ EXPORTER_PROFILES = [{
     "id": "moby-28.0.4-overlay2-classic-save", "engine_version": "28.0.4", "git_commit": "6430e49", "go_version": "go1.23.7",
     "source_commit": "6430e49a55babd9b8f4d08e70ecb2b68900770fe", "storage_driver": "overlay2",
     "platforms": ["linux/amd64", "linux/arm64"], "provenance": PROFILE_PROVENANCE,
+    "client": {"Version": "28.0.4", "ApiVersion": "1.48", "GitCommit": "b8034c0", "GoVersion": "go1.23.7", "Os": "linux", "Context": "default"},
+    "buildx": {"version": "v0.39.1", "revision": "334b63fe2bb0f0e89a8fd067704a0d113f57ec25",
+               "path": "/usr/libexec/docker/cli-plugins/docker-buildx",
+               "sha256": {"amd64": "903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4",
+                          "arm64": "05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8"}},
+    "buildkit_version": "v0.20.2",
 }]
+MAX_PLUGIN = 256 << 20
 
 
 def profile_input_problems(doc, repo=REPO):
@@ -186,14 +195,19 @@ def profile_input_problems(doc, repo=REPO):
     return []
 
 
-PROFILE_VERSION_FMT = "{{json .Server}}"
-PROFILE_INFO_FMT = '{"driver":{{json .Driver}},"driver_status":{{json .DriverStatus}}}'
+PROFILE_VERSION_FMT = '{"client":{{json .Client}},"server":{{json .Server}}}'
+PROFILE_INFO_FMT = '{"driver":{{json .Driver}},"driver_status":{{json .DriverStatus}},"plugins":{{json .ClientInfo.Plugins}}}'
+PROFILE_ARGV = {
+    "profile-version": ("docker", "version", "--format", PROFILE_VERSION_FMT),
+    "profile-info": ("docker", "info", "--format", PROFILE_INFO_FMT),
+    "profile-buildx-version": ("docker", "buildx", "version"),
+    "profile-buildx-inspect": ("docker", "buildx", "inspect", "default"),
+}
+PROFILE_STEPS = tuple(PROFILE_ARGV)
 
 
 def profile_argv(step):
-    if step == "profile-version":
-        return ["docker", "version", "--format", PROFILE_VERSION_FMT]
-    return ["docker", "info", "--format", PROFILE_INFO_FMT]
+    return list(PROFILE_ARGV[step])
 
 
 def docker_json(raw):
@@ -208,10 +222,83 @@ def docker_json(raw):
         return None
 
 
-def match_profile(doc, plat, server, info):
-    """(record, problems): the engine, its source identity, platform and image store must match one committed entry."""
-    if not isinstance(server, dict) or not isinstance(info, dict):
-        return None, ["the engine identity or image store could not be read"]
+def plugin_digest(path):
+    """SHA-256 of the plugin executable the CLI reported, read in process; None when it is not a bounded regular file."""
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as fh:
+            st = os.fstat(fh.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_PLUGIN:
+                return None
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def plugin_problems(plugins, want):
+    """Exactly one error-free, unshadowed buildx entry at the pinned path and version; no duplicate or errored plugin."""
+    if not isinstance(plugins, list) or not all(isinstance(x, dict) and isinstance(x.get("Name"), str) for x in plugins):
+        return ["the client plugin list is malformed"]
+    names = [x["Name"] for x in plugins]
+    if len(set(names)) != len(names):
+        return ["a client plugin is listed more than once"]
+    if any("Err" in x for x in plugins):
+        return ["a client plugin reports an error"]
+    found = [x for x in plugins if x["Name"] == "buildx"]
+    if len(found) != 1 or "ShadowedPaths" in found[0] or found[0].get("Path") != want["path"] or found[0].get("Version") != want["version"]:
+        return ["the buildx plugin is not exactly %s at %s" % (want["version"], want["path"])]
+    return []
+
+
+def buildx_version_problems(raw, want):
+    lines = [l.strip() for l in raw.decode("utf-8", "replace").splitlines() if l.strip() and not l.startswith("WARNING:")]
+    if lines != ["github.com/docker/buildx %s %s" % (want["version"], want["revision"])]:
+        return ["`docker buildx version` is not exactly %s at %s" % (want["version"], want["revision"])]
+    return []
+
+
+INSPECT_KEYS = {"header": ("Name", "Driver", "Last Activity"), "node": ("Name", "Endpoint", "Status", "BuildKit version", "Platforms", "Labels", "Devices")}
+
+
+def buildx_inspect_problems(raw, buildkit_version):
+    """The `default` builder must be the engine's own: docker driver, one running node on the default endpoint with the
+    reviewed BuildKit. Indented lines (labels, devices, GC rules) are detail; any other unindented key is refused."""
+    bad = ["`docker buildx inspect default` is not the engine's integrated builder"]
+    section, seen = "header", {"header": {}, "node": {}}
+    for line in raw.decode("utf-8", "replace").splitlines():
+        if not line.strip() or line[0] in " \t" or line.startswith("WARNING:"):
+            if line.strip().startswith("Error:"):
+                return bad
+            continue
+        key, sep, value = line.partition(":")
+        if not sep:
+            return bad
+        if key == "Nodes" and section == "header" and not value.strip():
+            section = "node"
+            continue
+        if section == "node" and re.fullmatch(r"GC Policy rule#[0-9]+", key):
+            continue
+        if key not in INSPECT_KEYS[section] or key in seen[section]:
+            return bad
+        seen[section][key] = value.strip()
+    header, node = seen["header"], seen["node"]
+    if section != "node" or (header.get("Name"), header.get("Driver")) != ("default", "docker") \
+            or (node.get("Name"), node.get("Endpoint"), node.get("Status"), node.get("BuildKit version")) \
+            != ("default", "default", "running", buildkit_version):
+        return bad
+    return []
+
+
+def match_profile(doc, plat, version, info, buildx_version, inspect, binary):
+    """(record, problems): the engine, client, plugin bytes, selected builder, platform and image store must match one
+    committed entry. `version` and `info` are parsed JSON, the two buildx outputs raw bytes, `binary` the plugin's digest."""
+    server, client = (version.get("server"), version.get("client")) if isinstance(version, dict) else (None, None)
+    if not isinstance(server, dict) or not isinstance(client, dict) or not isinstance(info, dict):
+        return None, ["the engine identity, client identity or image store could not be read"]
     comps = server.get("Components")
     engine = [c for c in comps if isinstance(c, dict) and c.get("Name") == "Engine"] if isinstance(comps, list) else []
     details = engine[0].get("Details") if len(engine) == 1 else None
@@ -221,13 +308,26 @@ def match_profile(doc, plat, server, info):
         return None, ["the engine components or image store status are malformed"]
     if any(k == "driver-type" for k, _ in status):
         return None, ["the image store is a containerd snapshotter, which no reviewed profile supports"]
+    arch = ARCH[plat]
     for e in doc.get("exporter_profiles") or []:
-        if (server.get("Version"), engine[0].get("Version")) == (e["engine_version"],) * 2 \
-                and (server.get("GitCommit"), details.get("GitCommit")) == (e["git_commit"],) * 2 \
-                and server.get("GoVersion") == e["go_version"] and server.get("Os") == "linux" \
-                and server.get("Arch") == ARCH[plat] and plat in e["platforms"] and info.get("driver") == e["storage_driver"]:
-            return {"id": e["id"], "engine_version": e["engine_version"], "git_commit": e["git_commit"],
-                    "go_version": e["go_version"], "driver": e["storage_driver"], "arch": ARCH[plat]}, []
+        if not ((server.get("Version"), engine[0].get("Version")) == (e["engine_version"],) * 2
+                and (server.get("GitCommit"), details.get("GitCommit")) == (e["git_commit"],) * 2
+                and server.get("GoVersion") == e["go_version"] and server.get("Os") == "linux"
+                and server.get("Arch") == arch and plat in e["platforms"] and info.get("driver") == e["storage_driver"]):
+            continue
+        want = dict(e["client"], Arch=arch)
+        got = {k: client.get(k) for k in want}
+        if got != want:
+            return None, ["the docker client %r is not the reviewed client %r" % (got, want)]
+        p = plugin_problems(info.get("plugins"), e["buildx"]) + buildx_version_problems(buildx_version, e["buildx"]) \
+            + buildx_inspect_problems(inspect, e["buildkit_version"])
+        if binary != e["buildx"]["sha256"][arch]:
+            p.append("the buildx plugin executable is not the pinned %s binary" % arch)
+        if p:
+            return None, p
+        return {"id": e["id"], "engine_version": e["engine_version"], "git_commit": e["git_commit"], "go_version": e["go_version"],
+                "driver": e["storage_driver"], "arch": arch, "client_version": e["client"]["Version"],
+                "buildx_version": e["buildx"]["version"], "buildx_sha256": binary, "buildkit_version": e["buildkit_version"]}, []
     return None, ["no reviewed exporter profile matches engine %r commit %r %r %r/%r with image store %r" % (
         server.get("Version"), server.get("GitCommit"), server.get("GoVersion"), server.get("Os"), server.get("Arch"), info.get("driver"))]
 
@@ -930,7 +1030,7 @@ REBUILD_SOURCE_FILES = (
     "scripts/budget-image-rebuild/inputs.json", "scripts/budget-image-rebuild/Dockerfile",
     "scripts/test-budget-store.py", "scripts/budget-store-pins.json", "scripts/scan-mock-image.sh", "scripts/lib/owned_process.py",
     "scripts/lib/owned_workdir.py", "scripts/lib/evaluate_trivy.py", "agents/plans/P2-T3-image-disposition.json", PLAN_FILE,
-    "agents/plans/P2-T3-r4-provenance/INDEX.json", AMENDMENT_FILE, PROFILE_PROVENANCE,
+    "agents/plans/P2-T3-r4-provenance/INDEX.json", AMENDMENT_FILE, AMENDMENT2_FILE, PROFILE_PROVENANCE,
 )
 STEP_COMPILER_SCAN, STEP_BUILD, STEP_SAVE, STEP_FINAL_SCAN = "scan-compiler", "build-final", "export-archive", "scan-final"
 REQUIRED_MIN = ("RESULT.json", "commands.json", "source.json", "tools.json", "inputs-observed.json", "compiler-observed.json",
@@ -997,12 +1097,17 @@ def pg_view(doc, which, plat):
             {pl: e["config"] for pl, e in blk["platforms"].items()}, ent)
 
 
+def docker_command_allowed(name, argv):
+    """The buildx queries are the only buildx commands ever admitted, each under its own step and in its exact form."""
+    return name in PROFILE_STEPS and list(argv) == profile_argv(name)
+
+
 def build_argv(doc, plat, ctx):
-    """The ONE docker build command this harness may issue. Nothing is added: no cache, output, secret, network, builder or
-    privilege options, and no external frontend."""
+    """The ONE docker build command this harness may issue. It names the preflighted `default` builder and adds nothing else:
+    no cache, output, secret, network or privilege options, and no external frontend."""
     pg, _, _ = pg_view(doc, "postgres", plat)
     go, _, _ = pg_view(doc, "golang", plat)
-    return ["docker", "build", "--platform", plat, "--no-cache", "--progress=plain", "--file", os.path.join(ctx, "Dockerfile"),
+    return ["docker", "build", "--builder", "default", "--platform", plat, "--no-cache", "--progress=plain", "--file", os.path.join(ctx, "Dockerfile"),
             "--build-arg", "BASE_REF=" + pg["reference"], "--build-arg", "GOLANG_REF=" + go["reference"],
             "--tag", doc["output_tag"], ctx]
 
@@ -1075,14 +1180,17 @@ def make_lifecycle_class():
             tool = os.path.basename(argv[0]) if argv else ""
             if tool not in REBUILD_TOOLS:
                 raise B.StepFailure("rebuild mode refuses to run %r" % tool)
-            if tool == "docker":
+            if tool == "docker" and argv[1:2] == ["buildx"]:
+                if not docker_command_allowed(name, argv):
+                    raise B.StepFailure("rebuild mode refuses a buildx command that is not one of the two fixed queries")
+            elif tool == "docker":
                 rest = tuple(argv[1:])
                 if not any(rest[:len(a)] == a for a in REBUILD_DOCKER) or any(x in FORBIDDEN_DOCKER for x in rest[:2]):
                     raise B.StepFailure("rebuild mode refuses the docker command %r" % (" ".join(rest[:2]),))
                 if rest[:1] == ("info",) and (name != "profile-info" or list(argv) != profile_argv(name)):
                     raise B.StepFailure("rebuild mode refuses a docker info that is not the one profile query")
                 if rest[:1] == ("version",) and not (name == "tool-docker" and list(rest) == ["version", "--format", B.VER_FMT]
-                                                      or name == "profile-version" and list(argv) == profile_argv(name)):
+                                                      or name == "profile-version" and docker_command_allowed(name, argv)):
                     raise B.StepFailure("rebuild mode refuses a docker version that is not one of the two fixed queries")
                 if rest[:1] == ("build",) and (name != STEP_BUILD or list(argv) != build_argv(self.doc, self.plat, self.ctx)):
                     raise B.StepFailure("rebuild mode refuses a docker build that is not the one approved command")
@@ -1111,11 +1219,20 @@ def make_lifecycle_class():
         def private_files(self):
             B.ScanOnly.scan_private_files(self)
 
+        def private_buildx_state(self):
+            """buildx keeps state beside DOCKER_CONFIG, which would leave unknown entries in the private workdir and block
+            its removal. It gets its own 0700 directory, which holds no input of this run and is left to the ephemeral runner."""
+            state = tempfile.mkdtemp(prefix="budget-rebuild-buildx.", dir=os.path.abspath(self.cfg.tmpdir or tempfile.gettempdir()))
+            self.docker_env = dict(self.docker_env, BUILDX_CONFIG=state)
+            self.cleanup_info["buildx_state"] = state
+
         def profile_stage(self):
-            """Refuse an unreviewed exporter before anything is pulled or built; there is no fallback."""
-            got = [docker_json(self.must(step, profile_argv(step), self.cfg.t["docker"], self.docker_env).output)
-                   for step in ("profile-version", "profile-info")]
-            record, problems = match_profile(self.doc, self.plat, *got)
+            """Refuse an unreviewed exporter, client, plugin or builder before anything is pulled or built; no fallback."""
+            self.private_buildx_state()
+            out = {step: self.must(step, profile_argv(step), self.cfg.t["docker"], self.docker_env).output for step in PROFILE_STEPS}
+            path = ((self.doc.get("exporter_profiles") or [{}])[0].get("buildx") or {}).get("path")
+            record, problems = match_profile(self.doc, self.plat, docker_json(out["profile-version"]), docker_json(out["profile-info"]),
+                                             out["profile-buildx-version"], out["profile-buildx-inspect"], plugin_digest(path))
             if problems:
                 self.fail("unsupported exporter: " + "; ".join(problems))
             self.obs["exporter_profile"] = record
@@ -1174,7 +1291,8 @@ def make_lifecycle_class():
 
         def build_stage(self):
             c = self.cfg
-            env = dict(B.pick(c.env, B.BASE_ENV + B.NET_ENV), DOCKER_HOST=self.endpoint, DOCKER_CONFIG=self.wd.path, DOCKER_BUILDKIT="1")
+            env = dict(B.pick(c.env, B.BASE_ENV + B.NET_ENV), DOCKER_HOST=self.endpoint, DOCKER_CONFIG=self.wd.path, DOCKER_BUILDKIT="1",
+                       BUILDX_CONFIG=self.docker_env["BUILDX_CONFIG"])
             res = self.cmd(STEP_BUILD, build_argv(self.doc, self.plat, self.ctx), BUILD_TIMEOUT, env)
             os.makedirs(os.path.join(self.root, "build"), exist_ok=True)
             B.write_evidence(self.root, "build/build.log", res.output)
@@ -1427,8 +1545,7 @@ def expected_steps(doc, plat, baseline, comp_id, final_id, execution, B):
         ("tool-uname", ["uname", "-srm"]),
         ("docker-context?", ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]),
         ("tool-docker", ["docker", "version", "--format", B.VER_FMT]),
-        ("profile-version", profile_argv("profile-version")),
-        ("profile-info", profile_argv("profile-info")),
+        *((step, profile_argv(step)) for step in PROFILE_STEPS),
         ("image-pull", ["docker", "pull", "--platform", plat, ref]),
         ("image-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, ref]),
         ("image-manifest-index", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["manifest_digest"])]),
@@ -1475,10 +1592,13 @@ def strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, source, i
     def log_json(step):
         c = next((c for c in ledger if c.get("name") == step), None)
         return B.load_json_bytes(data.get(c.get("log"), b"")) if c else None
-    def log_line(step):
+    def raw_log(step):
         c = next((c for c in ledger if c.get("name") == step), None)
-        return docker_json(data.get(c.get("log"), b"")) if c else None
-    record, profile_probs = match_profile(doc, plat, log_line("profile-version"), log_line("profile-info"))
+        return data.get(c.get("log"), b"") if c else b""
+    recorded = inputs_obs.get("exporter_profile")
+    record, profile_probs = match_profile(doc, plat, docker_json(raw_log("profile-version")), docker_json(raw_log("profile-info")),
+                                          raw_log("profile-buildx-version"), raw_log("profile-buildx-inspect"),
+                                          recorded.get("buildx_sha256") if isinstance(recorded, dict) else None)
     p.extend(profile_probs)
     if inputs_obs.get("exporter_profile") != record:
         p.append("the recorded exporter profile is not the one the retained engine queries establish")
@@ -1567,7 +1687,10 @@ def check_evidence(root, repo=REPO, archive=None, expect=None):
         tool = os.path.basename(str(argv[0])) if argv else ""
         if tool not in REBUILD_TOOLS:
             bad("step %s ran %r, which rebuild mode never runs" % (c.get("name"), tool))
-        if tool == "docker":
+        if tool == "docker" and argv[1:2] == ["buildx"]:
+            if not docker_command_allowed(c.get("name"), argv):
+                bad("step %s ran a buildx command that is not one of the two fixed queries" % c.get("name"))
+        elif tool == "docker":
             rest = tuple(str(x) for x in argv[1:])
             docker_verbs.append(rest[:1])
             if not any(rest[:len(a)] == a for a in REBUILD_DOCKER) or any(x in FORBIDDEN_DOCKER for x in rest[:2]):

@@ -18,6 +18,24 @@
   },
   "exporter_profiles": [
     {
+      "buildkit_version": "v0.20.2",
+      "buildx": {
+        "path": "/usr/libexec/docker/cli-plugins/docker-buildx",
+        "revision": "334b63fe2bb0f0e89a8fd067704a0d113f57ec25",
+        "sha256": {
+          "amd64": "903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4",
+          "arm64": "05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8"
+        },
+        "version": "v0.39.1"
+      },
+      "client": {
+        "ApiVersion": "1.48",
+        "Context": "default",
+        "GitCommit": "b8034c0",
+        "GoVersion": "go1.23.7",
+        "Os": "linux",
+        "Version": "28.0.4"
+      },
       "engine_version": "28.0.4",
       "git_commit": "6430e49",
       "go_version": "go1.23.7",
@@ -27,7 +45,7 @@
         "linux/arm64"
       ],
       "provenance": "scripts/budget-image-rebuild/exporter-profile/provenance.json",
-      "provenance_sha256": "3ace2cc9beea1fa1b9dfc256a7a2c32f3a045f6b53b9e2da050e4e15b25f28f3",
+      "provenance_sha256": "e0a85462cc756a10e6ef5fae42a014159c2bfefb323e15511eadb3f68bb41731",
       "source_commit": "6430e49a55babd9b8f4d08e70ecb2b68900770fe",
       "storage_driver": "overlay2"
     }

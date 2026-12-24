@@ -30,6 +30,7 @@ def load(name, rel):
 
 
 R = load("rebuild_under_test", "scripts/budget-image-rebuild/rebuild.py")
+BUILDX = R.EXPORTER_PROFILES[0]["buildx"]
 
 
 def slurp(path, mode="r"):
@@ -233,16 +234,34 @@ a0 = args[0] if args else ""
 sub = " ".join(args[:2]) if a0 in ("context", "image", "manifest") else a0
 if sub == "context inspect":
     print(sc["endpoint"]); sys.exit(0)
-if sub == "version" and args[-1] == "{{json .Server}}":
+def state():     # the real CLI's buildx leaves state beside DOCKER_CONFIG unless BUILDX_CONFIG says otherwise
+    d = os.environ.get("BUILDX_CONFIG") or os.path.join(os.environ["DOCKER_CONFIG"], "buildx")
+    os.makedirs(os.path.join(d, "instances"), exist_ok=True)
+INSPECT = ("Name:   default\nDriver: docker\n\nNodes:\nName:             default\nEndpoint:         default\n"
+           "Status:           running\nBuildKit version: v0.20.2\nPlatforms:        linux/%%s\nLabels:\n"
+           " org.mobyproject.buildkit.worker.moby.host-gateway-ip: 172.17.0.1\nGC Policy rule#0:\n All:            false\n"
+           " Keep Duration:  48h0m0s\n")
+if args[:2] == ["buildx", "version"]:
+    state()
+    print(sc.get("buildx_version", "github.com/docker/buildx v0.39.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25")); sys.exit(sc.get("buildx_version_rc", 0))
+if args[:2] == ["buildx", "inspect"]:
+    state()
+    sys.stdout.write(sc.get("inspect", INSPECT %% sc["arch"])); sys.exit(sc.get("inspect_rc", 0))
+if sub == "version" and args[-1] == '{"client":{{json .Client}},"server":{{json .Server}}}':
     identity = dict({"Version": "28.0.4", "GitCommit": "6430e49", "GoVersion": "go1.23.7", "Os": "linux", "Arch": sc["arch"]}, **sc.get("server", {}))
     identity["Components"] = [{"Name": "Engine", "Version": identity["Version"], "Details": {"GitCommit": identity["GitCommit"]}},
                               {"Name": "containerd", "Version": "x", "Details": {"GitCommit": "y"}}]
-    print(json.dumps(identity)); sys.exit(sc.get("server_rc", 0))
+    client = dict({"Version": "28.0.4", "ApiVersion": "1.48", "DefaultAPIVersion": "1.48", "GitCommit": "b8034c0", "GoVersion": "go1.23.7",
+                   "Os": "linux", "Arch": sc["arch"], "BuildTime": "x", "Context": "default"}, **sc.get("client", {}))
+    print(json.dumps({"client": client, "server": identity})); sys.exit(sc.get("server_rc", 0))
 if sub == "version":
     print(json.dumps({"client": "28.0.0", "server": "28.0.0", "os": "linux", "arch": sc["arch"]})); sys.exit(0)
 if sub == "info":
+    plugins = sc.get("plugins", [{"SchemaVersion": "0.1.0", "Vendor": "Docker Inc.", "Version": "v0.39.1", "Name": "buildx",
+                                  "Path": "/usr/libexec/docker/cli-plugins/docker-buildx"},
+                                 {"SchemaVersion": "0.1.0", "Version": "2.38.2", "Name": "compose", "Path": "/usr/libexec/docker/cli-plugins/docker-compose"}])
     print(sc.get("info_warning", "") + json.dumps({"driver": sc.get("driver", "overlay2"), "driver_status": sc.get(
-        "driver_status", [["Backing Filesystem", "extfs"], ["Native Overlay Diff", "true"]])})); sys.exit(0)
+        "driver_status", [["Backing Filesystem", "extfs"], ["Native Overlay Diff", "true"]]), "plugins": plugins})); sys.exit(0)
 if sub == "pull":
     print("pulled"); sys.exit(0)
 if sub == "image inspect":
@@ -256,6 +275,7 @@ if sub == "manifest inspect":
         print(json.dumps({"manifests": [{"digest": d, "platform": {"os": "linux", "architecture": a}} for a, d in sc["compiler_children"].items()]})); sys.exit(0)
     print(json.dumps({"config": {"digest": sc["compiler_config"]}})); sys.exit(0)
 if sub == "build":
+    state()
     if sc.get("build_sleep"):
         time.sleep(sc["build_sleep"])
     sys.stdout.write(sc.get("build_log", ""))
@@ -741,6 +761,11 @@ class Life(unittest.TestCase):
         patch = mock.patch.object(R, "load_base_config", lambda repo, plat: base_config(R.ARCH[plat]))
         patch.start()
         self.addCleanup(patch.stop)
+        # the pinned plugin path does not exist here; the stub runner reports the pinned digest for its architecture
+        self.plugin_sha = None
+        patch = mock.patch.object(R, "plugin_digest", lambda path: self.plugin_sha if path == BUILDX["path"] else None)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def scenario(self, plat, **over):
         arch = R.ARCH[plat]
@@ -765,6 +790,7 @@ class Life(unittest.TestCase):
         for tool in ("docker", "trivy"):
             TB.write(os.path.join(stubs, tool), DOCKER % {"py": sys.executable}, 0o755)
         arch_path = os.path.join(self.tmp, "fake%d.tar" % self.n)
+        self.plugin_sha = BUILDX["sha256"][arch]
         sha = make_archive(arch_path, arch, **archive_kw)
         sha = log_sha or sha
         log = "#9 0.5 /out/gosu: go1.27.5\n#9 0.5 \tpath\tgithub.com/tianon/gosu\n#9 0.6 %s  /out/gosu\n" % sha
@@ -814,14 +840,17 @@ class LifecycleTests(Life):
                 self.assertEqual(subs.count("save"), 1)
                 self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler", "scan-final"])
                 for forbidden in R.FORBIDDEN_DOCKER:
-                    self.assertNotIn(forbidden, subs)
+                    if forbidden != "buildx":              # only the two fixed read-only queries below
+                        self.assertNotIn(forbidden, subs)
+                self.assertEqual([c["argv"] for c in r.calls if c["argv"][:1] == ["buildx"]],
+                                 [["buildx", "version"], ["buildx", "inspect", "default"]])
                 res = jload(os.path.join(r.ev, "RESULT.json"))
                 self.assertEqual((res["scope"], res["database_created"], res["acceptance_eligible"], res["status"]),
                                  ("build-and-scan-only", False, False, "PASS"))
                 self.assertIn("scope=build-and-scan-only database_created=false acceptance_eligible=false", r.out)
                 build = [c for c in r.calls if c["argv"][:1] == ["build"]][0]["argv"]
                 self.assertEqual(["docker"] + build, R.build_argv(DOC, plat, build[-1]))
-                self.assertEqual(os.listdir(r.wd), [], "the private workdir is removed")
+                self.assertEqual([n for n in os.listdir(r.wd) if not n.startswith("budget-rebuild-buildx.")], [], "the private workdir is removed")
                 self.assertEqual(os.stat(self.archive_file(r)).st_size > 0, True)
 
     def test_the_evidence_places_the_module_download_inside_the_one_build(self):
@@ -2067,13 +2096,14 @@ class ExporterProfileTests(Life):
                 self.assertFalse({"pull", "build", "save"} & set(self.subs(r)), r.out)
                 self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
 
-    def test_the_two_queries_run_once_before_the_compiler_pull_and_a_cli_warning_is_tolerated(self):
+    def test_the_four_queries_run_once_before_the_compiler_pull_and_a_cli_warning_is_tolerated(self):
         r = self.run_one(scenario={"info_warning": "WARNING: No swap limit support\n"})
         self.assertEqual(r.rc, 0, r.out)
         self.assertEqual(self.check(r), (0, []))
         subs = self.subs(r)
-        self.assertEqual(subs.count("info"), 1)
-        self.assertLess(subs.index("info"), subs.index("pull"))
+        self.assertEqual((subs.count("info"), subs.count("buildx")), (1, 2))
+        self.assertLess(max(i for i, s in enumerate(subs) if s in ("info", "buildx")), subs.index("pull"))
+        self.assertEqual([c["argv"] for c in r.calls if c["argv"][:1] == ["buildx"]], [["buildx", "version"], ["buildx", "inspect", "default"]])
         self.assertEqual(jload(os.path.join(r.ev, "inputs-observed.json"))["exporter_profile"]["id"], DOC["exporter_profiles"][0]["id"])
 
     def test_a_forged_profile_record_or_query_is_rejected_downloaded(self):
@@ -2102,17 +2132,145 @@ class ExporterProfileTests(Life):
             with self.subTest(label):
                 self.assertEqual(forged(rel, edit)[0], 2)
 
-    def test_the_allowlist_admits_only_the_two_fixed_queries(self):
+    def test_the_allowlist_admits_only_the_fixed_queries(self):
         life = R.make_lifecycle_class().__new__(R.make_lifecycle_class())
         for name, argv in (("x", ["docker", "info"]), ("profile-info", ["docker", "info", "--format", "{{json .}}"]),
                            ("profile-info", R.profile_argv("profile-info") + ["--debug"]),
                            ("x", R.profile_argv("profile-info")), ("x", R.profile_argv("profile-version")),
-                           ("profile-version", ["docker", "version", "--format", "{{json .}}"]), ("tool-docker", ["docker", "version"])):
+                           ("profile-version", ["docker", "version", "--format", "{{json .}}"]), ("tool-docker", ["docker", "version"]),
+                           ("x", ["docker", "buildx", "version"]), ("profile-buildx-inspect", ["docker", "buildx", "inspect", "--bootstrap"]),
+                           ("profile-buildx-inspect", ["docker", "buildx", "inspect", "default", "--bootstrap"]),
+                           ("profile-buildx-version", ["docker", "buildx", "build", "."]), ("x", ["docker", "buildx", "use", "default"]),
+                           ("profile-buildx-inspect", ["docker", "buildx", "create"])):
             with self.subTest(argv=argv, name=name), self.assertRaises(B.StepFailure):
                 life.refuse_unlisted(name, argv)
-        for name in ("profile-version", "profile-info"):
+        for name in R.PROFILE_STEPS:
             life.refuse_unlisted(name, R.profile_argv(name))
         life.refuse_unlisted("tool-docker", ["docker", "version", "--format", B.VER_FMT])
+
+
+class InvocationProfileTests(Life):
+    """Amendment 2 (r12-2): the client, the plugin bytes and the selected builder are bound before any pull or build."""
+
+    BX = {"SchemaVersion": "0.1.0", "Version": "v0.39.1", "Name": "buildx", "Path": BUILDX["path"]}
+    GOOD = ("Name:   default\nDriver: docker\n\nNodes:\nName:             default\nEndpoint:         default\n"
+            "Status:           running\nBuildKit version: v0.20.2\n")
+
+    def cases(self):
+        g = self.GOOD
+        client = {"Version": "28.0.5", "ApiVersion": "1.47", "GitCommit": "0000000", "GoVersion": "go1.24.0", "Os": "darwin",
+                  "Arch": "386", "Context": "remote"}
+        cases = {"client " + k: {"client": {k: v}} for k, v in client.items()}
+        cases.update({
+            "client field missing": {"client": {"GitCommit": None}},
+            "no plugins": {"plugins": []}, "null plugins": {"plugins": None}, "malformed plugins": {"plugins": ["buildx"]},
+            "duplicate plugin": {"plugins": [self.BX, self.BX]}, "errored plugin": {"plugins": [dict(self.BX, Err="broken")]},
+            "another errored plugin": {"plugins": [self.BX, {"Name": "compose", "Err": "broken"}]},
+            "shadowed": {"plugins": [dict(self.BX, ShadowedPaths=["/x"])]},
+            "wrong path": {"plugins": [dict(self.BX, Path="/usr/local/bin/docker-buildx")]},
+            "wrong plugin version": {"plugins": [dict(self.BX, Version="v0.39.2")]},
+            "buildx version differs": {"buildx_version": "github.com/docker/buildx v0.39.2 334b63fe2bb0f0e89a8fd067704a0d113f57ec25"},
+            "buildx revision differs": {"buildx_version": "github.com/docker/buildx v0.39.1 " + "0" * 40},
+            "buildx version extra line": {"buildx_version": "github.com/docker/buildx v0.39.1 334b63fe2bb0f0e89a8fd067704a0d113f57ec25\nx"},
+            "buildx version fails": {"buildx_version_rc": 1}, "inspect fails": {"inspect_rc": 1}, "inspect empty": {"inspect": ""},
+        })
+        for name, text in {
+            "another builder": g.replace("Name:   default", "Name:   other"), "container driver": g.replace("docker\n", "docker-container\n"),
+            "another node": g.replace("Name:             default", "Name:             other"),
+            "remote endpoint": g.replace("Endpoint:         default", "Endpoint:         tcp://x:2376"),
+            "not running": g.replace("running", "inactive"), "another buildkit": g.replace("v0.20.2", "v0.35.1"),
+            "no buildkit": g.replace("BuildKit version: v0.20.2\n", ""), "node error": g + "Error: cannot connect\n",
+            "builder error": g.replace("Driver: docker\n", "Driver: docker\nError:  x\n"),
+            "two nodes": g + "\nName: default\nEndpoint: default\n", "driver options": g + "Driver Options: image=\"x\"\n",
+            "daemon flags": g + "BuildKit daemon flags: --x\n", "config file": g + "File#buildkitd.toml:\n > x\n",
+        }.items():
+            cases["inspect: " + name] = {"inspect": text}
+        return cases
+
+    def test_the_minimal_and_detailed_builder_reports_are_accepted(self):
+        for name, text in {"minimal": self.GOOD, "with detail": self.GOOD + "Platforms: linux/arm64\nLabels:\n a: b\nDevices:\n Name: x\n"}.items():
+            with self.subTest(name):
+                r = self.run_one(scenario={"inspect": text})
+                self.assertEqual(r.rc, 0, r.out)
+
+    def test_every_other_client_plugin_or_builder_is_refused_before_any_pull_or_build(self):
+        for name, over in self.cases().items():
+            with self.subTest(name):
+                r = self.run_one(scenario=over)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertFalse({"pull", "build", "save"} & set(self.subs(r)), r.out)
+
+    def test_a_plugin_executable_with_other_bytes_is_refused(self):
+        other = {"another digest": "0" * 64, "the other architecture": BUILDX["sha256"]["amd64"], "unreadable": None}
+        for name, value in other.items():
+            with self.subTest(name), mock.patch.object(R, "plugin_digest", lambda path: value):
+                r = self.run_one()
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertFalse({"pull", "build", "save"} & set(self.subs(r)), r.out)
+
+    def test_the_sole_build_names_the_preflighted_builder_exactly_once(self):
+        r = self.run_one()
+        builds = [c["argv"] for c in r.calls if c["argv"][:1] == ["build"]]
+        self.assertEqual(len(builds), 1)
+        self.assertEqual((builds[0].count("--builder"), builds[0][1:3]), (1, ["--builder", "default"]))
+
+    def test_buildx_state_stays_out_of_the_private_workdir_so_cleanup_completes(self):
+        r = self.run_one()
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertEqual([n for n in os.listdir(r.wd) if n.startswith("budget-rebuild.")], [], r.out)
+        self.assertEqual(len([n for n in os.listdir(r.wd) if n.startswith("budget-rebuild-buildx.")]), 1)
+
+    def forge(self, r, rel, edit):
+        dst = os.path.join(self.tmp, "inv%d" % self.n)
+        self.n += 1
+        shutil.copytree(r.ev, dst)
+        for d, _, _ in os.walk(dst):
+            os.chmod(d, 0o700)
+        path = os.path.join(dst, rel)
+        if rel.endswith(".json"):
+            doc = jload(path)
+            edit(doc)
+            os.unlink(path)
+            B.write_json(dst, rel, doc)
+        else:
+            raw = slurp(path, "rb")
+            os.chmod(path, 0o600)
+            with open(path, "wb") as fh:
+                fh.write(edit(raw))
+            doc = jload(os.path.join(dst, "commands.json"))
+            next(c for c in doc["commands"] if c["log"] == rel)["bytes"] = os.path.getsize(path)
+            os.unlink(os.path.join(dst, "commands.json"))
+            B.write_json(dst, "commands.json", doc)
+        os.unlink(os.path.join(dst, "INDEX.json"))
+        B.write_json(dst, "INDEX.json", B.build_index(dst, "reindexed"))
+        return R.check_evidence(dst, r.repo, self.archive_file(r))
+
+    def test_reindexed_forgeries_of_every_profile_field_log_and_argv_are_rejected(self):
+        r = self.run_one()
+        self.assertEqual(self.check(r), (0, []))
+        record = jload(os.path.join(r.ev, "inputs-observed.json"))["exporter_profile"]
+        for key in record:
+            with self.subTest("record", key=key):
+                self.assertEqual(self.forge(r, "inputs-observed.json", lambda d: d["exporter_profile"].update({key: "forged"}))[0], 2)
+        ledger = jload(os.path.join(r.ev, "commands.json"))["commands"]
+        logs = {c["name"]: c["log"] for c in ledger}
+        for step, old, new in (("profile-version", b'"b8034c0"', b'"0000000"'), ("profile-version", b'"6430e49"', b'"0000000"'),
+                               ("profile-info", b"v0.39.1", b"v0.39.2"), ("profile-info", b"overlay2", b"vfsvfsvf"),
+                               ("profile-buildx-version", b"v0.39.1", b"v0.39.2"), ("profile-buildx-inspect", b"v0.20.2", b"v0.35.1")):
+            with self.subTest("log", step=step, old=old):
+                self.assertEqual(self.forge(r, logs[step], lambda raw: raw.replace(old, new))[0], 2)
+
+        def argv(name, fn):
+            return lambda d: fn(next(c for c in d["commands"] if c["name"] == name)["argv"])
+        for label, edit in {
+            "builder dropped": argv("build-final", lambda a: a.__delitem__(slice(2, 4))),
+            "another builder": argv("build-final", lambda a: a.__setitem__(3, "other")),
+            "builder twice": argv("build-final", lambda a: a.__setitem__(slice(2, 2), ["--builder", "default"])),
+            "bootstrap": argv("profile-buildx-inspect", lambda a: a.append("--bootstrap")),
+            "dropped query": lambda d: d["commands"].remove(next(c for c in d["commands"] if c["name"] == "profile-buildx-inspect")),
+        }.items():
+            with self.subTest(label):
+                self.assertEqual(self.forge(r, "commands.json", edit)[0], 2)
 
 
 def real_archive(name):
