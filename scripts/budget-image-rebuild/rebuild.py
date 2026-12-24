@@ -31,6 +31,7 @@ PROVENANCE = "agents/plans/P2-T3-r4-provenance"
 DISPOSITION = "agents/plans/P2-T3-image-disposition.json"
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 PLATFORMS = ("linux/amd64", "linux/arm64")
+OUTPUT_TAG = "agentplane/budget-postgres:17.12-bookworm-gosu1.20-go1.27.5-r4"
 ARCH = {"linux/amd64": "amd64", "linux/arm64": "arm64"}
 
 
@@ -145,7 +146,7 @@ def input_problems(doc, repo=REPO):
         p.append("build flags must be GOTOOLCHAIN=local CGO_ENABLED=0 GOFLAGS=-mod=readonly and -mod=readonly -trimpath -buildvcs=false")
     if b.get("binary_path") != "/usr/local/bin/gosu" or b.get("binary_mode") != "0755" or b.get("binary_owner") != "0:0":
         p.append("only /usr/local/bin/gosu, root:root 0755, may be replaced")
-    if doc.get("output_tag") != "agentplane/budget-postgres:17.12-bookworm-gosu1.20-go1.27.5-r4":
+    if doc.get("output_tag") != OUTPUT_TAG:
         p.append("the output tag is not the plan's local derived tag")
     lim = doc.get("limits") or {}
     want = {"job_deadline_seconds": 1800, "harness_deadline_seconds": 1620, "compiler_phase_seconds": 480, "source_phase_seconds": 180,
@@ -316,11 +317,19 @@ def open_layer_tar(blob_fh):
 def new_layer_problems(blob_fh, arch, sums):
     """The single new layer must hold exactly /usr/local/bin/gosu (root:root 0755, regular, not setuid) and nothing else.
     Returns (problems, binary_bytes_or_None)."""
+    import io
     p, binary = [], None
     try:
-        t = open_layer_tar(blob_fh)
-    except (tarfile.TarError, OSError, EOFError) as exc:
-        return ["the new layer cannot be read: %s" % exc], None
+        data = blob_fh.read()
+        if data[:2] == b"\x1f\x8b":
+            z = zlib.decompressobj(31)
+            data = z.decompress(data, MAX_LAYER_SCAN)
+            if not z.eof:
+                return ["the new layer is truncated or unreasonably large"], None
+        p.extend("the new layer " + x for x in tar_layout_problems(io.BytesIO(data)))
+        t = open_layer_tar(io.BytesIO(data))
+    except (tarfile.TarError, OSError, EOFError, zlib.error) as exc:
+        return p + ["the new layer cannot be read: %s" % exc], None
     with t:
         files, total = [], 0
         for m in t:
@@ -352,8 +361,150 @@ def new_layer_problems(blob_fh, arch, sums):
     return p, binary
 
 
-ARCHIVE_ROOT_FILES = ("manifest.json", "index.json", "oci-layout", "repositories")
 MAX_ARCHIVE = 1 << 30
+MAX_METADATA = 64 << 10
+BLOCK = 512
+OCI_INDEX = "application/vnd.oci.image.index.v1+json"
+MANIFEST_TYPES = ("application/vnd.oci.image.manifest.v1+json", "application/vnd.docker.distribution.manifest.v2+json")
+CONFIG_TYPES = ("application/vnd.oci.image.config.v1+json", "application/vnd.docker.container.image.v1+json")
+PLAIN_LAYER_TYPES = ("application/vnd.oci.image.layer.v1.tar", "application/vnd.docker.image.rootfs.diff.tar")
+LAYER_TYPES = PLAIN_LAYER_TYPES + ("application/vnd.oci.image.layer.v1.tar+gzip", "application/vnd.docker.image.rootfs.diff.tar.gzip")
+
+
+def _zero(data):
+    return data.count(0) == len(data)
+
+
+def _pax_problem(data):
+    """A PAX extended header may only refine timestamps; any other record is an unparsed payload."""
+    seen = set()
+    while data:
+        head, sp, _ = data.partition(b" ")
+        if not sp or not head.isdigit() or head.startswith(b"0") or int(head) > len(data):
+            return "a malformed PAX record"
+        record, data = data[:int(head)], data[int(head):]
+        m = re.fullmatch(rb"[0-9]+ (mtime|atime|ctime)=[0-9]{1,12}(\.[0-9]{1,9})?\n", record)
+        if not m or m.group(1) in seen:
+            return "a PAX record other than a single timestamp"
+        seen.add(m.group(1))
+    return None
+
+
+def tar_layout_problems(fh):
+    """Account for every byte of a tar stream: each is a validated header field, a member's data or zero padding. tarfile
+    alone stops at the first end marker and ignores padding, spare header fields and most PAX records."""
+    fh.seek(0, os.SEEK_END)
+    size = fh.tell()
+    fh.seek(0)
+    pax_name = None
+    while True:
+        h = fh.read(BLOCK)
+        if len(h) != BLOCK:
+            return ["ends without the end-of-archive marker (truncated)"]
+        if _zero(h):
+            second = fh.read(BLOCK)
+            if len(second) != BLOCK or not _zero(second):
+                return ["does not end with two zero blocks, or holds data after the first"]
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                if not _zero(chunk):
+                    return ["holds non-padding bytes after the logical end of the tar (trailing data or a concatenated archive)"]
+            return ["has a PAX header with no member"] if pax_name is not None else []
+        strings = (h[0:100], h[157:257], h[265:297], h[297:329], h[345:500])
+        if any(not _zero(f[f.find(b"\0"):]) for f in strings if b"\0" in f) or not _zero(h[500:]):
+            return ["has a header with bytes hidden after a string field"]
+        numbers = (h[100:108], h[108:116], h[116:124], h[124:136], h[136:148], h[148:156], h[329:337], h[337:345])
+        if any(not re.fullmatch(rb" *[0-7]*[ \0]*", f) for f in numbers) or h[257:265] not in (b"ustar\x0000", b"ustar  \x00"):
+            return ["has a header that is not a plain ustar header"]
+        value = lambda f: int(f.strip(b" \0") or b"0", 8)
+        if value(h[148:156]) != sum(h[:148]) + 8 * 32 + sum(h[156:]):
+            return ["has a header with a wrong checksum"]
+        name, kind, length = h[0:100].rstrip(b"\0"), h[156:157], value(h[124:136])
+        if kind not in (b"0", b"\0", b"5", b"x"):
+            return ["has a link or special member, or an extension header: %r" % name]
+        if not _zero(h[157:257]) or not _zero(h[345:500]) or value(h[329:337]) or value(h[337:345]) \
+                or any(f.rstrip(b"\0") not in (b"", b"root") for f in (h[265:297], h[297:329])):
+            return ["has unexpected link, owner-name, device or prefix bytes in the header of %r" % name]
+        if (kind == b"5" and length) or (kind == b"x" and (length > 4096 or pax_name is not None)) or length > size - fh.tell():
+            return ["has an impossible or truncated member %r" % name]
+        if pax_name is not None:
+            head, _, tail = name.rstrip(b"/").rpartition(b"/")
+            if pax_name not in (b"././@PaxHeader", (head + b"/" if head else b"") + b"PaxHeaders.0/" + tail):
+                return ["has a PAX header with an unexpected name"]
+        pax_name = None
+        pad = -length % BLOCK
+        if kind == b"x":
+            bad = _pax_problem(fh.read(length))
+            if bad:
+                return ["has " + bad]
+            pax_name = name
+        else:
+            fh.seek(length, os.SEEK_CUR)
+        if len(padding := fh.read(pad)) != pad or not _zero(padding):
+            return ["has non-zero or truncated padding after %r" % name]
+
+
+def strict_json(raw):
+    """Metadata parses with nothing left over: bounded, and no duplicate key that a parser would silently drop."""
+    def unique(pairs):
+        d = dict(pairs)
+        if len(d) != len(pairs):
+            raise ValueError("duplicate JSON key")
+        return d
+    if len(raw) > MAX_METADATA:
+        raise ValueError("oversized metadata file")
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
+
+
+def _fields(obj, required, optional=()):
+    return isinstance(obj, dict) and set(required) <= set(obj) <= set(required) | set(optional)
+
+
+def _descriptor(obj, types, optional=()):
+    return _fields(obj, ("mediaType", "digest", "size"), optional) and obj["mediaType"] in types \
+        and bool(DIGEST.fullmatch(str(obj["digest"]))) and type(obj["size"]) is int
+
+
+def index_problems(index, arch, output_tag):
+    ref, tag = "docker.io/" + output_tag, output_tag.rsplit(":", 1)[1]
+    if not _fields(index, ("schemaVersion", "manifests"), ("mediaType",)) or index["schemaVersion"] != 2 \
+            or index.get("mediaType", OCI_INDEX) != OCI_INDEX or not isinstance(index["manifests"], list) or len(index["manifests"]) != 1:
+        return ["index.json is not an OCI index of exactly one image manifest with only the permitted fields"]
+    m = index["manifests"][0]
+    if not _descriptor(m, MANIFEST_TYPES, ("annotations", "platform")):
+        return ["index.json's descriptor is not a plain image manifest descriptor (an index or unknown fields are refused)"]
+    ann = m.get("annotations", {})
+    if not _fields(ann, (), ("io.containerd.image.name", "org.opencontainers.image.ref.name")) \
+            or ann.get("io.containerd.image.name", ref) != ref or ann.get("org.opencontainers.image.ref.name", tag) != tag:
+        return ["index.json carries annotations other than the output tag"]
+    plat = m.get("platform", {"os": "linux", "architecture": arch})
+    if not _fields(plat, ("os", "architecture"), ("variant",)) or plat["os"] != "linux" or plat["architecture"] != arch \
+            or plat.get("variant", "v8") != "v8":
+        return ["index.json names another platform"]
+    return []
+
+
+def manifest_problems(man):
+    if not _fields(man, ("schemaVersion", "config", "layers"), ("mediaType",)) or man["schemaVersion"] != 2 \
+            or man.get("mediaType", MANIFEST_TYPES[0]) not in MANIFEST_TYPES or not _descriptor(man["config"], CONFIG_TYPES) \
+            or not isinstance(man["layers"], list) or not all(_descriptor(l, LAYER_TYPES) for l in man["layers"]):
+        return ["the image manifest has fields or media types outside the permitted schema"]
+    return []
+
+
+def docker_manifest_problems(entry, output_tag, layers):
+    """manifest.json: only the output tag and, if present, LayerSources restating the layers actually verified."""
+    if not _fields(entry, ("Config", "RepoTags", "Layers"), ("LayerSources",)):
+        return ["manifest.json has fields outside the permitted schema"]
+    p = []
+    if entry["RepoTags"] != [output_tag]:
+        p.append("manifest.json tags %r, not exactly the output tag" % (entry["RepoTags"],))
+    sources = entry.get("LayerSources", {})
+    actual = {"sha256:" + l["uncompressed_sha256"]: l for l in layers}
+    if not isinstance(sources, dict) or not all(
+            k in actual and _descriptor(v, PLAIN_LAYER_TYPES) and v["digest"] == k and v["size"] == actual[k]["bytes"]
+            and actual[k]["sha256"] == actual[k]["uncompressed_sha256"] for k, v in sources.items()):
+        p.append("manifest.json's LayerSources do not restate the archived layers")
+    return p
 
 
 def _digest_of(data):
@@ -361,8 +512,8 @@ def _digest_of(data):
 
 
 def _stream_hashes(fh, gz):
-    """(raw sha256, raw size, uncompressed sha256) of a blob; the uncompressed hash is the layer's diff_id."""
-    import gzip
+    """(raw sha256, raw size, uncompressed sha256, framing problem) of a blob; the uncompressed hash is the diff_id. A gzip
+    blob must be one plain member: header fields and trailing members are bytes the diff_id does not cover."""
     import hashlib
     raw, size = hashlib.sha256(), 0
     fh.seek(0)
@@ -370,16 +521,28 @@ def _stream_hashes(fh, gz):
         raw.update(chunk)
         size += len(chunk)
     if not gz:
-        return raw.hexdigest(), size, raw.hexdigest()
+        return raw.hexdigest(), size, raw.hexdigest(), None
     fh.seek(0)
-    unc = hashlib.sha256()
-    with gzip.GzipFile(fileobj=fh) as g:
-        for chunk in iter(lambda: g.read(1 << 20), b""):
-            unc.update(chunk)
-    return raw.hexdigest(), size, unc.hexdigest()
+    unc, z, problem = hashlib.sha256(), zlib.decompressobj(31), None
+    head = fh.read(4)
+    if len(head) < 4 or head[3]:
+        problem = "carries optional gzip header fields"
+    fh.seek(0)
+    for chunk in iter(lambda: fh.read(1 << 20), b""):
+        while chunk and not z.eof:
+            unc.update(z.decompress(chunk, 1 << 20))
+            chunk = z.unconsumed_tail
+        if z.eof and (chunk or z.unused_data):
+            problem = "holds bytes after its gzip stream"
+    while not z.eof:
+        more = z.decompress(b"", 1 << 20)
+        if not more:
+            raise EOFError("truncated gzip layer")
+        unc.update(more)
+    return raw.hexdigest(), size, unc.hexdigest(), problem
 
 
-def analyze_archive(path, arch, base_config, sums, image_id=None):
+def analyze_archive(path, arch, base_config, sums, image_id=None, output_tag=OUTPUT_TAG):
     """Validate a `docker save` archive (docker-archive or OCI layout) without extracting it: the complete member inventory,
     every blob's real hashes and sizes against its descriptors and the config's diff_ids, the preserved base chain, the single
     new layer and (when given) the archive config's digest against the inspected/scanned image ID. Returns (record, problems)."""
@@ -398,6 +561,8 @@ def analyze_archive(path, arch, base_config, sums, image_id=None):
         p.append("the archive exceeds the 1 GiB limit")
     t = None
     try:
+        with open(path, "rb") as fh:
+            p.extend("the archive " + x for x in tar_layout_problems(fh))
         t = tarfile.open(path, "r:")
         members = t.getmembers()
     except (tarfile.TarError, OSError, EOFError) as exc:
@@ -425,20 +590,26 @@ def analyze_archive(path, arch, base_config, sums, image_id=None):
 
         try:
             referenced, expect = set(), {}          # expect[name] = (descriptor digest, descriptor size) where a descriptor exists
+            docker_entry = None
             if "index.json" in names and "oci-layout" in names:
                 rec["format"] = "oci-layout"
+                root_files = {"index.json", "oci-layout", "manifest.json"} | ({"repositories"} if "manifest.json" in names else set())
                 iraw = blob("index.json").read()
                 rec["index_sha256"] = sha(iraw)
-                allm = json.loads(iraw).get("manifests", [])
-                ms = [m for m in allm if "manifest" in str(m.get("mediaType", ""))]
-                if len(allm) != 1 or len(ms) != 1:
-                    return rec, p + ["the OCI index must reference exactly one image manifest"]
-                mname = "blobs/sha256/" + ms[0]["digest"].split(":", 1)[1]
-                expect[mname] = (ms[0]["digest"], ms[0].get("size"))
+                index = strict_json(iraw)
+                bad_index = index_problems(index, arch, output_tag)
+                if bad_index:
+                    return rec, p + bad_index
+                if strict_json(blob("oci-layout").read()) != {"imageLayoutVersion": "1.0.0"}:
+                    p.append("oci-layout is not exactly the 1.0.0 layout marker")
+                desc = index["manifests"][0]
+                mname = "blobs/sha256/" + desc["digest"].split(":", 1)[1]
+                expect[mname] = (desc["digest"], desc["size"])
                 mraw = blob(mname).read()
-                man = json.loads(mraw)
+                man = strict_json(mraw)
                 if "manifests" in man:
                     return rec, p + ["the archive's top descriptor is an index, not a single native image manifest"]
+                p.extend(manifest_problems(man))
                 cfg_name = "blobs/sha256/" + man["config"]["digest"].split(":", 1)[1]
                 expect[cfg_name] = (man["config"]["digest"], man["config"].get("size"))
                 layer_names = []
@@ -447,18 +618,22 @@ def analyze_archive(path, arch, base_config, sums, image_id=None):
                     layer_names.append(ln)
                     expect[ln] = (l["digest"], l.get("size"))
                 referenced |= {mname, cfg_name, *layer_names}
-                rec.update(manifest_digest=ms[0]["digest"], config_descriptor=man["config"]["digest"], layer_descriptors=[l["digest"] for l in man["layers"]])
+                rec.update(manifest_digest=desc["digest"], config_descriptor=man["config"]["digest"], layer_descriptors=[l["digest"] for l in man["layers"]])
                 if "manifest.json" in names:                    # Docker also writes its own manifest: it must agree
-                    dm = json.loads(blob("manifest.json").read())
+                    dm = strict_json(blob("manifest.json").read())
                     if not isinstance(dm, list) or len(dm) != 1 or dm[0].get("Config") != cfg_name or list(dm[0].get("Layers", [])) != layer_names:
                         p.append("manifest.json disagrees with the OCI manifest about the config or layers")
+                    else:
+                        docker_entry = dm[0]
             elif "manifest.json" in names:
                 rec["format"] = "docker-archive"
+                root_files = {"manifest.json", "repositories"}
                 mraw = blob("manifest.json").read()
                 rec["manifest_json_sha256"] = sha(mraw)
-                man = json.loads(mraw)
+                man = strict_json(mraw)
                 if not isinstance(man, list) or len(man) != 1:
                     return rec, p + ["the archive must hold exactly one image"]
+                docker_entry = man[0]
                 cfg_name, layer_names = man[0]["Config"], list(man[0]["Layers"])
                 referenced |= {cfg_name, *layer_names}
             else:
@@ -468,7 +643,7 @@ def analyze_archive(path, arch, base_config, sums, image_id=None):
                     return rec, p + ["the archive lacks the referenced file %r" % name]
             if len(set(layer_names)) != len(layer_names):
                 p.append("the manifest references a layer more than once")
-            allowed = referenced | set(ARCHIVE_ROOT_FILES)
+            allowed = referenced | root_files
             for name in sorted(set(names) - allowed):
                 p.append("the archive holds %r, which the image does not reference (unreferenced payload)" % name)
             for d in sorted(dirs):
@@ -486,13 +661,22 @@ def analyze_archive(path, arch, base_config, sums, image_id=None):
             for k, ln in enumerate(layer_names):
                 with blob(ln) as fh:
                     head = fh.read(2)
-                    rawh, size, unch = _stream_hashes(fh, head == b"\x1f\x8b")
+                    rawh, size, unch, framing = _stream_hashes(fh, head == b"\x1f\x8b")
+                if framing:
+                    p.append("layer blob %s %s" % (ln, framing))
                 layers.append({"name": ln, "sha256": rawh, "bytes": size, "uncompressed_sha256": unch})
                 if ln in expect and expect[ln] != ("sha256:" + rawh, size):
                     p.append("layer blob %s does not match its descriptor digest and size" % ln)
                 if k >= len(diff_ids) or diff_ids[k] != "sha256:" + unch:
                     p.append("layer %d's actual uncompressed content (sha256:%s) is not its config diff_id %s" % (k, unch, diff_ids[k] if k < len(diff_ids) else None))
             rec["layers"] = layers
+            if docker_entry is not None:
+                p.extend(docker_manifest_problems(docker_entry, output_tag, layers))
+            if "repositories" in names and "repositories" in root_files:      # moby: {name: {tag: hex of the top diff_id}}
+                name, tag = output_tag.rsplit(":", 1)
+                top = str(diff_ids[-1]).split(":", 1)[-1] if diff_ids else None
+                if strict_json(blob("repositories").read()) != {name: {tag: top}}:
+                    p.append("repositories is not exactly the output tag naming the top layer")
         except (KeyError, ValueError, TypeError, AttributeError, IndexError, tarfile.TarError, OSError, EOFError, zlib.error) as exc:
             return rec, p + ["the archive structure is not valid: %s: %s" % (type(exc).__name__, exc)]
         base_ids = (base_config.get("rootfs") or {}).get("diff_ids") or []

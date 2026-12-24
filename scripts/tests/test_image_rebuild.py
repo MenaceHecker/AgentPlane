@@ -340,7 +340,8 @@ LAST = {}
 
 
 def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, mutate_cfg=None, drop_layer=False, extra_layer=False,
-                 swap_layer=None, extra_members=(), bad_desc_size=False, bad_desc_digest=False):
+                 swap_layer=None, extra_members=(), bad_desc_size=False, bad_desc_digest=False,
+                 moby=False, edit=None, tamper=None, mutate_manifest=None, gzip_layer=None):
     base = base_config(arch)
     cfg = json.loads(json.dumps(base))
     cfg["config"]["Labels"] = dict(cfg["config"].get("Labels") or {}, **R.NEW_LABELS)
@@ -355,27 +356,44 @@ def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, muta
     shipped = list(unc)                       # what is actually archived; swap_layer changes bytes WITHOUT changing the claims
     for k, data in (swap_layer or {}).items():
         shipped[k] = data
-    blobs = [tar_bytes_gz(u) if fmt == "oci" else u for u in shipped]
+    blobs = [tar_bytes_gz(u) if fmt == "oci" and not moby else u for u in shipped]
+    if gzip_layer:
+        blobs[0] = gzip_layer(blobs[0])
     craw = json.dumps(cfg).encode()
     out = []
     if fmt == "docker":
         names = ["l%d/layer.tar" % i for i in range(len(blobs))]
         out += list(zip(names, blobs))
         out.append(("cfg.json", craw))
-        out.append(("manifest.json", json.dumps([{"Config": "cfg.json", "RepoTags": ["x:y"], "Layers": names}]).encode()))
+        out.append(("manifest.json", json.dumps([{"Config": "cfg.json", "RepoTags": [R.OUTPUT_TAG], "Layers": names}]).encode()))
     else:
         digs = ["sha256:" + hashlib.sha256(d).hexdigest() for d in blobs]
         if bad_desc_digest:
             digs[0] = "sha256:" + "0" * 64
         cdig = "sha256:" + hashlib.sha256(craw).hexdigest()
-        man = json.dumps({"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        ltype = "application/vnd.oci.image.layer.v1.tar" + ("" if moby else "+gzip")
+        man = {"schemaVersion": 2, "mediaType": "application/vnd.oci.image.manifest.v1+json",
                           "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": cdig, "size": len(craw)},
-                          "layers": [{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": d, "size": len(x) + (1 if bad_desc_size else 0)}
-                                     for d, x in zip(digs, blobs)]}).encode()
+                          "layers": [{"mediaType": ltype, "digest": d, "size": len(x) + (1 if bad_desc_size else 0)} for d, x in zip(digs, blobs)]}
+        if mutate_manifest:
+            mutate_manifest(man)
+        man = json.dumps(man).encode()
         mdig = "sha256:" + hashlib.sha256(man).hexdigest()
         out += [("blobs/sha256/" + d.split(":")[1], x) for d, x in zip(digs, blobs)]
         out += [("blobs/sha256/" + cdig.split(":")[1], craw), ("blobs/sha256/" + mdig.split(":")[1], man), ("oci-layout", b'{"imageLayoutVersion":"1.0.0"}'),
                 ("index.json", json.dumps({"schemaVersion": 2, "manifests": [{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": mdig, "size": len(man)}]}).encode())]
+        if moby:            # the other files moby v28's tarexport writes (without its per-layer legacy config blobs)
+            name, tag = R.OUTPUT_TAG.rsplit(":", 1)
+            index = json.loads(out[-1][1])
+            index["mediaType"] = "application/vnd.oci.image.index.v1+json"
+            index["manifests"][0]["annotations"] = {"io.containerd.image.name": "docker.io/" + R.OUTPUT_TAG, "org.opencontainers.image.ref.name": tag}
+            out[-1] = ("index.json", json.dumps(index).encode())
+            out.append(("manifest.json", json.dumps([{
+                "Config": "blobs/sha256/" + cdig.split(":")[1], "RepoTags": [R.OUTPUT_TAG],
+                "Layers": ["blobs/sha256/" + d.split(":")[1] for d in digs],
+                "LayerSources": {d: {"mediaType": ltype, "digest": d, "size": len(x)} for d, x in zip(digs, blobs)}}]).encode()))
+            out.append(("repositories", json.dumps({name: {tag: cfg["rootfs"]["diff_ids"][-1].split(":")[1]}}).encode() + b"\n"))
+    out = [(n, edit[n](d)) if edit and n in edit else (n, d) for n, d in out]
     with tarfile.open(path, "w") as t:
         for name, data in list(out) + list(extra_members):
             ti = tarfile.TarInfo(name)
@@ -385,8 +403,81 @@ def make_archive(path, arch, fmt="docker", binary=None, layer_members=None, muta
                 continue
             ti.size = len(data)
             t.addfile(ti, io.BytesIO(data))
+    if tamper:
+        raw = tamper(slurp(path, "rb"))
+        with open(path, "wb") as fh:
+            fh.write(raw)
     LAST["config_sha256"] = hashlib.sha256(craw).hexdigest()
     return hashlib.sha256(binary).hexdigest()
+
+
+def members_of(raw):
+    with tarfile.open(fileobj=io.BytesIO(raw)) as t:
+        return t.getmembers()
+
+
+def patch_header(raw, name, start, value):
+    """Overwrite header bytes of one member and repair the checksum, so only the targeted bytes are wrong."""
+    off = next(m for m in members_of(raw) if m.name == name).offset
+    h = bytearray(raw[off:off + 512])
+    h[start:start + len(value)] = value
+    h[148:156] = b" " * 8
+    h[148:156] = ("%06o\0 " % sum(h)).encode()
+    return raw[:off] + bytes(h) + raw[off + 512:]
+
+
+def dirty_padding(raw):
+    m = next(m for m in members_of(raw) if m.size % 512)
+    at = m.offset_data + m.size
+    return raw[:at] + b"X" + raw[at + 1:]
+
+
+def with_pax(record):
+    def go(raw):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=io.BytesIO(raw)) as src, tarfile.open(fileobj=buf, mode="w") as dst:
+            for i, m in enumerate(src.getmembers()):
+                if i == 0:
+                    m.pax_headers = dict(record)
+                dst.addfile(m, src.extractfile(m) if m.isreg() else None)
+        return buf.getvalue()
+    return go
+
+
+def archive_bypasses():
+    """(name, format, make_archive kwargs): bytes that ride in the archive outside the verified image graph."""
+    name, tag = R.OUTPUT_TAG.rsplit(":", 1)
+    payload = b"SYNTHETIC_UNRELATED_PAYLOAD"
+    add = lambda key, value: lambda d: json.dumps(dict(json.loads(d), **{key: value})).encode()
+    add_item = lambda key, value: lambda d: json.dumps([dict(json.loads(d)[0], **{key: value})]).encode()
+    moby = lambda **kw: ("oci", dict(kw, moby=True))
+    docker = lambda **kw: ("docker", kw)
+    cases = {
+        "unparsed repositories payload": docker(extra_members=[("repositories", payload)]),
+        "repositories naming something else": docker(extra_members=[("repositories", json.dumps({name: {tag: "a" * 64}}).encode())]),
+        "moby repositories with an extra entry": moby(edit={"repositories": add("payload", {"x": "y"})}),
+        "lone index.json in a docker archive": docker(extra_members=[("index.json", payload)]),
+        "lone oci-layout in a docker archive": docker(extra_members=[("oci-layout", payload)]),
+        "oci-layout payload": moby(edit={"oci-layout": add("payload", "x")}),
+        "index.json extra field": moby(edit={"index.json": add("payload", "x")}),
+        "manifest.json extra field": moby(edit={"manifest.json": add_item("Payload", "x")}),
+        "manifest.json extra tag": moby(edit={"manifest.json": add_item("RepoTags", [R.OUTPUT_TAG, "payload:x"])}),
+        "manifest.json bogus LayerSources": moby(edit={"manifest.json": add_item("LayerSources", {"sha256:" + "a" * 64: {}})}),
+        "duplicate key": moby(edit={"oci-layout": lambda d: b'{"imageLayoutVersion":"SYNTHETIC","imageLayoutVersion":"1.0.0"}'}),
+        "oversized metadata": moby(edit={"repositories": lambda d: d + b" " * (R.MAX_METADATA + 1)}),
+        "image manifest extra field": moby(mutate_manifest=lambda m: m.__setitem__("annotations", {"x": "y"})),
+        "trailing bytes": docker(tamper=lambda raw: raw + payload),
+        "concatenated archive": docker(tamper=lambda raw: raw + tar_bytes([("x", payload, 0o644, 0, 0, "file")])),
+        "concatenated after a moby archive": moby(tamper=lambda raw: raw + tar_bytes([("x", payload, 0o644, 0, 0, "file")])),
+        "non-zero data padding": docker(tamper=dirty_padding),
+        "owner-name bytes": docker(tamper=lambda raw: patch_header(raw, "cfg.json", 265, b"payload")),
+        "bytes after a name's terminator": docker(tamper=lambda raw: patch_header(raw, "cfg.json", 20, b"payload")),
+        "header spare bytes": docker(tamper=lambda raw: patch_header(raw, "cfg.json", 500, b"payload")),
+        "PAX comment record": docker(tamper=with_pax({"comment": "SYNTHETIC"})),
+        "gzip file name field": ("oci", {"gzip_layer": lambda b: b[:3] + b"\x08" + b[4:10] + b"payload\0" + b[10:]}),
+        "gzip trailing bytes": ("oci", {"gzip_layer": lambda b: b + b"\0" * 8}),
+    }
+    return [(n, f, kw) for n, (f, kw) in cases.items()]
 
 
 def tar_bytes_gz(raw):
@@ -521,6 +612,23 @@ class ArchiveAnalysisTests(unittest.TestCase):
             for name, kw in cases.items():
                 with self.subTest("%s %s" % (fmt, name)):
                     self.assertNotEqual(self.analyze(fmt=fmt, **kw)[1], [], name)
+
+    def test_moby_shaped_metadata_is_accepted(self):
+        for arch in ("amd64", "arm64"):
+            with self.subTest(arch):
+                self.assertEqual(self.analyze(arch, fmt="oci", moby=True)[1], [])
+        pax = self.analyze(tamper=with_pax({"mtime": "1.5"}))[1]
+        self.assertEqual(pax, [], "a timestamp-only PAX record is ordinary tar output")
+
+    def test_bytes_outside_the_verified_image_graph_are_rejected(self):
+        for name, fmt, kw in archive_bypasses():
+            with self.subTest(name):
+                self.assertNotEqual(self.analyze(fmt=fmt, **kw)[1], [], name)
+        for name, tail in (("trailing bytes", b"SYNTHETIC"), ("second archive", tar_bytes([]))):
+            with self.subTest("inside the new layer: " + name):
+                layer = tar_bytes([("usr/local/bin/gosu", fake_gosu("arm64"), 0o755, 0, 0, "file")]) + tail + b"SYNTHETIC"
+                problems, _ = R.new_layer_problems(io.BytesIO(layer), "arm64", SUMS)
+                self.assertTrue(any("after the logical end" in x for x in problems), problems)
 
     def test_a_truncated_partial_save_is_never_accepted(self):
         path = os.path.join(self.tmp, "full.tar")
@@ -1479,6 +1587,47 @@ class ArchiveEligibilityTests(Life):
         ok, _, problems = R.archive_eligibility(dst, r.ad, r.repo)
         self.assertFalse(ok)
         self.assertTrue(any("privileged" in x or "approved command" in x for x in problems), problems)
+
+
+class ArchiveClearanceTests(Life):
+    """r9-1: each bypass must stay private through the live lifecycle AND the reindexed downloaded checker."""
+
+    def test_the_live_lifecycle_never_clears_an_archive_with_unverified_bytes(self):
+        for name, fmt, kw in archive_bypasses():
+            with self.subTest(name):
+                r = self.run_one(fmt=fmt, **kw)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
+                self.assertEqual([c["kind"] for c in r.calls if c["tool"] == "scan-mock-image.sh"], ["scan-compiler"])
+
+    def test_a_reindexed_record_cannot_clear_a_substituted_archive(self):
+        passing = {fmt: self.run_one(fmt=fmt, moby=fmt == "oci") for fmt in ("docker", "oci")}
+        for r in passing.values():
+            self.assertEqual(r.rc, 0, r.out)
+        for name, fmt, kw in archive_bypasses():
+            with self.subTest(name):
+                r = passing[fmt]
+                arc = self.archive_file(r)
+                original = slurp(arc, "rb")
+                ev = os.path.join(self.tmp, "sub%d" % self.n)
+                self.n += 1
+                shutil.copytree(r.ev, ev)
+                for d, _, _ in os.walk(ev):
+                    os.chmod(d, 0o700)
+                make_archive(arc, "arm64", fmt=fmt, **kw)
+                raw = slurp(arc, "rb")
+                final = jload(os.path.join(ev, "final-observed.json"))
+                final.update(archive_sha256=hashlib.sha256(raw).hexdigest(), archive_bytes=len(raw))
+                os.unlink(os.path.join(ev, "final-observed.json"))
+                B.write_json(ev, "final-observed.json", final)
+                os.unlink(os.path.join(ev, "INDEX.json"))
+                B.write_json(ev, "INDEX.json", B.build_index(ev, "reindexed"))
+                code, problems = R.check_evidence(ev, r.repo, arc)
+                self.assertEqual(code, 2, problems)
+                self.assertTrue(any(x.startswith("archive: ") for x in problems), problems)
+                self.assertFalse(R.archive_eligibility(ev, r.ad, r.repo)[0])
+                with open(arc, "wb") as fh:
+                    fh.write(original)
 
 
 class ExporterKindTests(unittest.TestCase):
