@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 review r8 fixes (r8-1..r8-6, hosted CI recorded in the run report) are implemented on `phase-2/budget-accounting` and READY FOR CODEX REVIEW r9; still NOT released, no approval or release readiness is claimed. Offline: 75 rebuild and 122 budget controls pass. `APPROVED_PLAN_COMMIT` stays unset, no request exists, the plan is untouched (Codex handoff), r1-1 remains an owner decision. See "Review r8 fixes" in [the run report](../agents/runs/P2-T3.md).
+Current work: P2-T3 review r9 is CHANGES_REQUESTED / BLOCKED at reviewed head 18bd468. R8-1, r8-3, r8-5 and r8-6 are resolved offline; r8-2 and r8-4 remain partially resolved (unbound ledger paths and incomplete archive byte clearance). See [review r9](../agents/reviews/P2-T3-r9.md). Evaluation remains NOT released; plan metadata/wording, APPROVED_PLAN_COMMIT and r1-1 remain open. No request, image selection, SQL acceptance or Stage B authorization.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,9 +34,11 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED after r8; rebuild safety/evidence/retention fixes required; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-23 |
+| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED after r9; archive clearance and ledger path fixes required; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
 
 ## Task evidence and notes
+
+**P2-T3 review r9 — CHANGES_REQUESTED (2026-12-24):** [review](../agents/reviews/P2-T3-r9.md), exact head 18bd468, code a8e4350, previous reviewed head 002b49e. R8-1/3/5/6 resolved offline; r8-2/4 partially resolved. Majors: unparsed root metadata and trailing archive bytes can still become eligible; coordinated scanner/context/save path substitutions pass the reindexed checker. Minor: failed-analysis export control does not assert successful export. Reviewer independently passed all 75 rebuild and 122 budget controls. Independent synthetic failed-analysis case exports complete, secret-cleared logs while correctly withholding the archive. Hosted code-head run 51468917408 passes both offline suites and ten jobs, then fails only the unchanged image gate before database creation; documentation head differs only in report/progress. Plan metadata/wording, unset authorization constant and r1-1 stay open and outside this handoff. No request/release, plan/product edit, real Docker/build/scan/database/cloud operation, image selection, merge or next task.
 
 **P2-T3 review r8 fixes (2026-12-23; READY FOR CODEX REVIEW r9, NOT RELEASED):** commits 3898052 (r8-6), 98e8d30 (r8-5), 69227f7 (r8-1 and inventory half of r8-4), 6215dd1 (r8-2), 013f5f2 (r8-3 and eligibility half of r8-4), 6127293 (test plumbing). Run-report section "Review r8 fixes" corrects the overstated archive-identity and evidence-checking claims. No Docker, build, scan, database or request.
 
