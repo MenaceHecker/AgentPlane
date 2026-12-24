@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 review r8 fixes (r8-1..r8-6) are implemented on `phase-2/budget-accounting` and READY FOR CODEX REVIEW r9; still NOT released, no approval or release readiness is claimed. Offline: 75 rebuild and 122 budget controls pass. `APPROVED_PLAN_COMMIT` stays unset, no request exists, the plan is untouched (Codex handoff), r1-1 remains an owner decision. See "Review r8 fixes" in [the run report](../agents/runs/P2-T3.md).
+Current work: P2-T3 review r8 fixes (r8-1..r8-6, hosted CI recorded in the run report) are implemented on `phase-2/budget-accounting` and READY FOR CODEX REVIEW r9; still NOT released, no approval or release readiness is claimed. Offline: 75 rebuild and 122 budget controls pass. `APPROVED_PLAN_COMMIT` stays unset, no request exists, the plan is untouched (Codex handoff), r1-1 remains an owner decision. See "Review r8 fixes" in [the run report](../agents/runs/P2-T3.md).
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
