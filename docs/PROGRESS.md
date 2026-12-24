@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 archive-contract amendment 2 is drafted, DRAFT/BLOCKED. The proposed r12-1 resolution observes the pinned daemon's legacy sidecar bytes by saving the already-pulled, scanned compiler image before build; timezone proof alone may move from before any pull to before build. Other profile probes stay before pull. The r12-2 query and explicit-builder proposal is recorded, but the runner definitions say Buildx `latest` and no reviewed source establishes the installed finite version/binary hashes. Do not hand off implementation until that source pin is resolved and the owner approves the amendment. See [draft amendment 2](../agents/plans/P2-T3-image-revision-4-amendment-2.md), [r12](../agents/reviews/P2-T3-r12.md), and [run report](../agents/runs/P2-T3.md). APPROVED_PLAN_COMMIT stays unset; r1-1, exact-source owner release, real rebuild evidence and SQL/Stage B acceptance remain open. No request, image selection, merge or next task.
+Current work: P2-T3 archive-contract amendment 2 (owner-approved at f17e4a8) is implemented at 311bd83 and awaits independent review; status stays BLOCKED. Offline evidence only: 137 rebuild tests and 122 budget-store tests passed with Docker stubbed; no hosted runner, probe or query has been observed. See [amendment 2](../agents/plans/P2-T3-image-revision-4-amendment-2.md), [r12](../agents/reviews/P2-T3-r12.md) and [run report](../agents/runs/P2-T3.md). The script's APPROVED_PLAN_COMMIT stays unset; r1-1, exact-source owner release, real rebuild evidence and SQL/Stage B acceptance remain open. No request, image selection, merge or next task.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | BLOCKED; amendment 2 is DRAFT; finite Buildx source/version and official binary hashes unresolved; no implementation handoff; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
+| P2-T3 | `phase-2/budget-accounting` | BLOCKED; amendment 2 implemented offline at 311bd83, awaiting independent review; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
 
 ## Task evidence and notes
 
