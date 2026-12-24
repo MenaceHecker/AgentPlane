@@ -2900,6 +2900,50 @@ class EpochProbeTests(Life):
         self.assertEqual(code, 2)
         self.assertTrue(any(x.startswith("archive: ") for x in problems), problems)
 
+    def test_coordinated_substitutions_that_include_the_ledger_are_rejected(self):
+        r = self.run_one()
+        self.assertEqual(self.check(r), (0, []))
+        receipt = jload(os.path.join(r.ev, "exporter-probe.json"))
+
+        def step(d, name):
+            return next(c for c in d["commands"] if c["name"] == name)
+
+        def probed(change):
+            new = dict(receipt, **change)
+            return {"exporter-probe.json": lambda d: d.update(new),
+                    "inputs-observed.json": lambda d: d.__setitem__("probe_receipt_sha256", R.receipt_digest(new)),
+                    "commands.json": lambda d: step(d, R.STEP_PROBE).__setitem__("argv", new["argv"])}
+
+        def relog(name, old, new, record):
+            dst = os.path.join(self.tmp, "co%d" % self.n)
+            self.n += 1
+            shutil.copytree(r.ev, dst)
+            for d, _, _ in os.walk(dst):
+                os.chmod(d, 0o700)
+            ledger = jload(os.path.join(dst, "commands.json"))
+            path = os.path.join(dst, step(ledger, name)["log"])
+            raw = slurp(path, "rb")
+            self.assertIn(old, raw)
+            os.chmod(path, 0o600)
+            with open(path, "wb") as fh:
+                fh.write(raw.replace(old, new))
+            step(ledger, name)["bytes"] = os.path.getsize(path)
+            obs = jload(os.path.join(dst, "inputs-observed.json"))
+            obs["exporter_profile"].update(record)
+            for rel, doc in (("commands.json", ledger), ("inputs-observed.json", obs), ("INDEX.json", None)):
+                os.unlink(os.path.join(dst, rel))
+                B.write_json(dst, rel, doc if doc is not None else B.build_index(dst, "reindexed"))
+            return R.check_evidence(dst, r.repo, self.archive_file(r))[0]
+
+        with self.subTest("probe of another image"):
+            self.assertEqual(self.forge(r, probed({"argv": receipt["argv"][:4] + ["alpine"]}))[0], 2)
+        with self.subTest("probe by another step argv"):
+            self.assertEqual(self.forge(r, probed({"argv": receipt["argv"] + ["alpine"]}))[0], 2)
+        with self.subTest("another buildx in the log, ledger and record"):
+            self.assertEqual(relog("profile-buildx-version", b"v0.39.1", b"v0.39.2", {"buildx_version": "v0.39.2"}), 2)
+        with self.subTest("another buildkit in the log, ledger and record"):
+            self.assertEqual(relog("profile-buildx-inspect", b"v0.20.2", b"v0.35.1", {"buildkit_version": "v0.35.1"}), 2)
+
     def test_the_stated_limit_a_coordinated_probe_digest_cannot_be_re_derived(self):
         # The probe archive is deleted by design: unsigned evidence can only be self-consistent about its digest.
         r = self.run_one()
