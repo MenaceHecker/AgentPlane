@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 review r11 remains CHANGES_REQUESTED / BLOCKED at 0fafd35 (code e41f448). R10-2 is resolved offline; r10-1 remains unimplemented. The archive-contract and bounded directory-mtime amendment is a DRAFT PROPOSAL for owner approval, not execution permission: [proposal](../agents/plans/P2-T3-image-revision-4-amendment-1.md), [review](../agents/reviews/P2-T3-r11.md). Accepted plan metadata, implementation/review, exporter mapping, APPROVED_PLAN_COMMIT and r1-1 remain gates. No request, image selection, SQL acceptance or Stage B authorization.
+Current work: P2-T3 archive-contract amendment 1 is implemented offline (code 17667bf) and awaits independent review; the owner approved b72edd8 for offline implementation and review only. r10-1 and the directory-mtime rule are implemented, not yet reviewed: [run report](../agents/runs/P2-T3.md), [amendment](../agents/plans/P2-T3-image-revision-4-amendment-1.md), [r11](../agents/reviews/P2-T3-r11.md). Codex's planning record of the acceptance (amendment commit 1), review, APPROVED_PLAN_COMMIT (still unset), r1-1 and owner release remain gates. No request, image selection, SQL acceptance or Stage B authorization.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED / BLOCKED after r11; r10-2 resolved offline; archive/mtime amendment proposed for owner approval; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
+| P2-T3 | `phase-2/budget-accounting` | BLOCKED; amendment 1 implemented offline, READY for independent review; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
 
 ## Task evidence and notes
 
