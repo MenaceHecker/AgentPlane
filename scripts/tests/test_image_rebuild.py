@@ -1630,6 +1630,124 @@ class ArchiveClearanceTests(Life):
                     fh.write(original)
 
 
+class ExecutionPathTests(Life):
+    """r9-2: scanner, context, Dockerfile and save paths are bound to the recorded execution roots."""
+
+    def setUp(self):
+        super().setUp()
+        self.r = self.run_one()
+        self.assertEqual(self.r.rc, 0, self.r.out)
+
+    def forged(self, edit):
+        dst = os.path.join(self.tmp, "paths%d" % self.n)
+        self.n += 1
+        shutil.copytree(self.r.ev, dst)
+        for d, _, _ in os.walk(dst):
+            os.chmod(d, 0o700)
+        led, obs = jload(os.path.join(dst, "commands.json")), jload(os.path.join(dst, "inputs-observed.json"))
+        edit({c["name"]: c["argv"] for c in led["commands"]}, obs["execution"])
+        for rel, doc in (("commands.json", led), ("inputs-observed.json", obs), ("INDEX.json", None)):
+            os.unlink(os.path.join(dst, rel))
+            B.write_json(dst, rel, doc if doc is not None else B.build_index(dst, "reindexed"))
+        return dst
+
+    def rejected(self, edit):
+        dst = self.forged(edit)
+        code, problems = R.check_evidence(dst, self.r.repo, self.archive_file(self.r))
+        self.assertEqual(code, 2, problems)
+        self.assertFalse(R.archive_eligibility(dst, self.r.ad, self.r.repo)[0])
+        return problems
+
+    def test_the_record_is_the_one_the_lifecycle_used(self):
+        ex = jload(os.path.join(self.r.ev, "inputs-observed.json"))["execution"]
+        self.assertEqual((ex["checkout"], ex["evidence_dir"], ex["archive_dir"], ex["context_root"]), (self.r.repo, self.r.ev, self.r.ad, self.r.wd))
+        build = [c for c in self.r.calls if c["argv"][:1] == ["build"]][0]["argv"]
+        self.assertEqual(build[-1], ex["context"])
+
+    def test_a_downloaded_copy_still_verifies_from_another_directory(self):
+        dst = self.forged(lambda argv, ex: None)
+        moved = os.path.join(self.tmp, "downloaded.tar")
+        shutil.copy(self.archive_file(self.r), moved)
+        self.assertEqual(R.check_evidence(dst, self.r.repo, moved), (0, []))
+
+    def test_substituted_ledger_paths_are_rejected(self):
+        name = os.path.basename(self.archive_file(self.r))
+
+        def context(path):
+            def go(argv, ex):
+                b = argv["build-final"]
+                b[-1] = path
+                b[b.index("--file") + 1] = path + "/Dockerfile"
+            return go
+        cases = {
+            "scanner elsewhere (compiler)": lambda a, e: a["scan-compiler"].__setitem__(0, "/unapproved/scan-mock-image.sh"),
+            "scanner elsewhere (final)": lambda a, e: a["scan-final"].__setitem__(0, "/unapproved/scripts/scan-mock-image.sh"),
+            "scanner through dot segments": lambda a, e: a["scan-final"].__setitem__(0, e["checkout"] + "/scripts/../scripts/scan-mock-image.sh"),
+            "save elsewhere": lambda a, e: a["export-archive"].__setitem__(-2, "/unapproved/" + name),
+            "context and matching Dockerfile": context("/unapproved/budget-rebuild-ctx.anything"),
+            "sibling context": lambda a, e: context(e["context_root"] + "/budget-rebuild-ctx.other")(a, e),
+        }
+        for label, edit in cases.items():
+            with self.subTest(label):
+                self.assertTrue(any("approved command" in x for x in self.rejected(edit)))
+
+    def test_coordinated_record_and_ledger_substitutions_are_rejected(self):
+        name = os.path.basename(self.archive_file(self.r))
+
+        def context(root, path):
+            def go(argv, ex):
+                ex.update(context=path, context_root=root)
+                b = argv["build-final"]
+                b[-1] = path
+                b[b.index("--file") + 1] = path + "/Dockerfile"
+            return go
+
+        def save(path):
+            def go(argv, ex):
+                ex["archive_dir"] = path
+                argv["export-archive"][-2] = path + "/" + name
+            return go
+
+        def scanner(root):
+            def go(argv, ex):
+                ex["checkout"] = root
+                for step in ("scan-compiler", "scan-final"):
+                    argv[step][0] = root + "/scripts/scan-mock-image.sh"
+            return go
+        checkout = self.r.repo
+        cases = {
+            "context outside its root": context(self.r.wd, "/unapproved/budget-rebuild-ctx.anything"),
+            "context with another name": context("/unapproved", "/unapproved/elsewhere"),
+            "context inside the checkout": context(checkout, checkout + "/budget-rebuild-ctx.x"),
+            "relative context": context("rel", "rel/budget-rebuild-ctx.x"),
+            "unnormalized context": context("/a/../b", "/a/../b/budget-rebuild-ctx.x"),
+            "archive inside the checkout": save(checkout + "/out"),
+            "archive equal to the evidence directory": save(self.r.ev),
+            "relative archive": save("out"),
+            "a checkout containing the owned locations": scanner(self.tmp),
+            "a missing record": lambda a, e: e.clear(),
+        }
+        for label, edit in cases.items():
+            with self.subTest(label):
+                self.rejected(edit)
+
+    def test_on_the_runner_eligibility_also_matches_the_real_checkout_and_archive_directory(self):
+        # self-consistent but false roots: undetectable from the artifact alone, refused where the real ones are known
+        def scanner(argv, ex):
+            ex["checkout"] = "/unapproved"
+            for step in ("scan-compiler", "scan-final"):
+                argv[step][0] = "/unapproved/scripts/scan-mock-image.sh"
+
+        def save(argv, ex):
+            ex["archive_dir"] = "/unapproved"
+            argv["export-archive"][-2] = "/unapproved/" + os.path.basename(self.archive_file(self.r))
+        for label, edit in {"checkout": scanner, "archive_dir": save}.items():
+            with self.subTest(label):
+                ok, _, problems = R.archive_eligibility(self.forged(edit), self.r.ad, self.r.repo)
+                self.assertFalse(ok)
+                self.assertTrue(any("not the location in use here" in x for x in problems), problems)
+
+
 class ExporterKindTests(unittest.TestCase):
     def test_the_rebuild_kind_is_exported_with_its_required_files_and_the_unchanged_secret_gate(self):
         self.assertIn("image-rebuild", EXP.EXPECTED)

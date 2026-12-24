@@ -893,7 +893,7 @@ def make_lifecycle_class():
             raw = B.read_bytes(os.path.join(self.cfg.repo, self.doc["gosu"]["archive"]))
             if B.sha256_bytes(raw) != self.doc["gosu"]["archive_sha256"]:
                 self.fail("the gosu source archive does not match the pinned SHA-256")
-            self.ctx = tempfile.mkdtemp(prefix="budget-rebuild-ctx.", dir=self.cfg.tmpdir)
+            self.ctx = tempfile.mkdtemp(prefix="budget-rebuild-ctx.", dir=os.path.abspath(self.cfg.tmpdir or tempfile.gettempdir()))
             self.ctx_created = []
             dest = os.path.join(self.ctx, "gosu-src")
             os.mkdir(dest, 0o700)
@@ -1026,7 +1026,9 @@ def make_lifecycle_class():
             gates = obs.get("gates", {})
             B.write_json(root, "source.json", obs["source"])
             B.write_json(root, "tools.json", obs["tools"])
-            B.write_json(root, "inputs-observed.json", dict(obs.get("inputs", {}), phases=self.phases))
+            execution = {"checkout": self.cfg.repo, "evidence_dir": root, "archive_dir": self.archive_dir,
+                         "context_root": os.path.dirname(self.ctx) if self.ctx else None, "context": self.ctx}
+            B.write_json(root, "inputs-observed.json", dict(obs.get("inputs", {}), phases=self.phases, execution=execution))
             B.write_json(root, "compiler-observed.json", obs.get("compiler", {}))
             B.write_json(root, "commands.json", {"schema": 1, "commands": self.runner.ledger})
             for name in ("image-gate-compiler.json", "image-gate-final.json"):
@@ -1105,11 +1107,51 @@ PHASE_ORDER = ("compiler", "source", "build", "final-scan")
 PHASE_LIMITS = {"compiler": "compiler_phase_seconds", "source": "source_phase_seconds", "build": "build_phase_seconds", "final-scan": "final_scan_phase_seconds"}
 
 
-def expected_steps(doc, plat, baseline, comp_id, final_id, B):
-    """The approved step/argv schema, in order. A None target (not yet known) is not compared."""
+EXECUTION_KEYS = ("checkout", "evidence_dir", "archive_dir", "context_root", "context")
+
+
+def _nested(a, b):
+    return a == b or a.startswith(b.rstrip(os.sep) + os.sep)
+
+
+def execution_problems(execution, expect=None):
+    """The recorded execution roots and owned locations, checked as strings so a downloaded copy can be verified elsewhere.
+    `expect` holds locations the caller knows independently (on the runner) and must match the record."""
+    if not isinstance(execution, dict) or set(execution) != set(EXECUTION_KEYS):
+        return ["inputs-observed.json lacks the execution roots and owned locations"]
+    no_context = execution["context"] is None and execution["context_root"] is None
+    for k in EXECUTION_KEYS:
+        v = execution[k]
+        if no_context and k.startswith("context"):
+            continue
+        if not isinstance(v, str) or not v.startswith("/") or v.startswith("//") or os.path.normpath(v) != v or v == "/":
+            return ["the recorded %s %r is not an absolute, normalized path" % (k, v)]
+    p = []
+    owned = [execution["evidence_dir"], execution["archive_dir"]]
+    if not no_context:
+        ctx = execution["context"]
+        if os.path.dirname(ctx) != execution["context_root"] or not re.fullmatch(r"budget-rebuild-ctx\.[A-Za-z0-9_]+", os.path.basename(ctx)):
+            p.append("the recorded build context is not an owned budget-rebuild-ctx directory under the recorded temporary root")
+        owned.append(ctx)
+    for i, a in enumerate(owned):
+        if _nested(a, execution["checkout"]):
+            p.append("the recorded location %s is inside the checkout" % a)
+        if any(_nested(a, b) or _nested(b, a) for b in owned[i + 1:]):
+            p.append("the recorded evidence, archive and context locations overlap at %s" % a)
+    for k, v in (expect or {}).items():
+        if os.path.realpath(execution[k]) != os.path.realpath(v):
+            p.append("the recorded %s %s is not the location in use here, %s" % (k, execution[k], v))
+    return p
+
+
+def expected_steps(doc, plat, baseline, comp_id, final_id, execution, B):
+    """The approved step/argv schema, in order, with every path derived from the recorded execution locations. A None
+    target (not yet known) is not compared."""
     pg, _, _ = pg_view(doc, "golang", plat)
     ref = pg["reference"]
-    archive_name = "%s-%s.tar" % (doc["id"], plat.replace("/", "-"))
+    archive = os.path.join(execution["archive_dir"], "%s-%s.tar" % (doc["id"], plat.replace("/", "-")))
+    scanner = os.path.join(execution["checkout"], "scripts", "scan-mock-image.sh")
+    build = build_argv(doc, plat, execution["context"]) if execution["context"] else []   # no context: no build may appear
     steps = [
         ("source-head", ["git", "rev-parse", "HEAD"]),
         ("source-tree", ["git", "rev-parse", "HEAD^{tree}"]),
@@ -1123,37 +1165,27 @@ def expected_steps(doc, plat, baseline, comp_id, final_id, B):
         ("image-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, ref]),
         ("image-manifest-index", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["manifest_digest"])]),
         ("image-manifest-child", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["children"][plat])]),
-        (STEP_COMPILER_SCAN, ["*/scan-mock-image.sh", comp_id]),
-        (STEP_BUILD, "build"),
+        (STEP_COMPILER_SCAN, [scanner, comp_id]),
+        (STEP_BUILD, build),
         ("final-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, doc["output_tag"]]),
-        (STEP_SAVE, ["docker", "save", "--output", "*/" + archive_name, doc["output_tag"]]),
-        (STEP_FINAL_SCAN, ["*/scan-mock-image.sh", final_id]),
+        (STEP_SAVE, ["docker", "save", "--output", archive, doc["output_tag"]]),
+        (STEP_FINAL_SCAN, [scanner, final_id]),
     ]
     return steps
 
 
-def argv_matches(want, got, doc, plat):
-    if want == "build":
-        ctx = got[-1] if got else ""
-        return os.path.basename(ctx).startswith("budget-rebuild-ctx.") and list(got) == build_argv(doc, plat, ctx)
-    if len(want) != len(got):
-        return False
-    for w, g in zip(want, got):
-        if w is None:
-            continue
-        if w.startswith("*/"):
-            if os.path.basename(g) != w[2:] or os.path.dirname(g) in ("", "."):
-                return False
-        elif w != g:
-            return False
-    return True
+def argv_matches(want, got):
+    return len(want) == len(got) and all(w is None or w == g for w, g in zip(want, got))
 
 
-def strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, source, inputs_obs, repo, B):
+def strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, source, inputs_obs, repo, B, expect=None):
     """Re-derive the exact approved command schema from the retained ledger: names, order, every argv, scan targets, the
     recorded identities and the phase/source records. Nothing here trusts the runtime's own allowlist."""
-    p = []
-    want = expected_steps(doc, plat, pins["baseline"]["sha"], comp.get("image_id"), (final or {}).get("image_id"), B)
+    execution = inputs_obs.get("execution")
+    p = execution_problems(execution, expect)
+    if p:
+        return p
+    want = expected_steps(doc, plat, pins["baseline"]["sha"], comp.get("image_id"), (final or {}).get("image_id"), execution, B)
     names = [c.get("name") for c in ledger]
     i = 0
     for c in ledger:
@@ -1161,14 +1193,14 @@ def strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, source, i
         while i < len(want) and want[i][0] == "docker-context?" and n != "docker-context":
             i += 1
         if i < len(want) and want[i][0] == "docker-context?" and n == "docker-context":
-            if not argv_matches(want[i][1], argv, doc, plat):
+            if not argv_matches(want[i][1], argv):
                 p.append("step docker-context ran an unapproved command %r" % argv[:6])
             i += 1
             continue
         if i >= len(want) or n != want[i][0]:
             p.append("step %r is not the next approved step (expected %r): extra, missing or reordered steps" % (n, want[i][0] if i < len(want) else None))
             return p
-        if not argv_matches(want[i][1], argv, doc, plat):
+        if not argv_matches(want[i][1], argv):
             p.append("step %s ran %r, which is not the approved command" % (n, argv[:12]))
         i += 1
     # recorded identities against the commands' own logs
@@ -1218,7 +1250,7 @@ def strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, source, i
     return p
 
 
-def check_evidence(root, repo=REPO, archive=None):
+def check_evidence(root, repo=REPO, archive=None, expect=None):
     B = base()
     probs = []
 
@@ -1290,7 +1322,7 @@ def check_evidence(root, repo=REPO, archive=None):
     src_rec = j("source.json")
     if not isinstance(src_rec, dict):
         return 2, probs + ["source.json is not a JSON object"]
-    probs.extend(strict_ledger_problems(doc, plat, ledger, data, pins, comp, None, src_rec, inputs_obs, repo, B))
+    probs.extend(strict_ledger_problems(doc, plat, ledger, data, pins, comp, None, src_rec, inputs_obs, repo, B, expect))
     for k, v in want_c.items():
         if comp.get(k) != v:
             bad("compiler-observed.json %s is %r, the pinned compiler has %r" % (k, comp.get(k), v))
@@ -1341,7 +1373,7 @@ def check_evidence(root, repo=REPO, archive=None):
     for step in (STEP_BUILD, STEP_SAVE, "final-inspect", STEP_FINAL_SCAN):
         if step not in by:
             bad("required step %s is missing" % step)
-    probs.extend(x for x in strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, src_rec, inputs_obs, repo, B) if x not in probs)
+    probs.extend(x for x in strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, src_rec, inputs_obs, repo, B, expect) if x not in probs)
     log = data["build/build.log"].decode("utf-8", "replace")
     m = re.findall(r"([0-9a-f]{64})\s+/out/gosu", log)
     if not m or not re.search(r"/out/gosu:\s+go1\.27\.5\b", log) or build.get("log_binary_sha256") != (m[-1] if m else None):
@@ -1393,7 +1425,7 @@ def archive_eligibility(evidence, archive_dir, repo=REPO):
             return False, None, ["the archive is not a regular, unlinked file"]
         if ast.st_size > MAX_ARCHIVE:
             return False, None, ["the archive exceeds the 1 GiB limit"]
-        code, problems = check_evidence(evidence, repo, path)
+        code, problems = check_evidence(evidence, repo, path, expect={"checkout": repo, "archive_dir": archive_dir})
     except (OSError, ValueError) as exc:
         return False, None, ["eligibility cannot be established: %s" % exc]
     if code != 0:
