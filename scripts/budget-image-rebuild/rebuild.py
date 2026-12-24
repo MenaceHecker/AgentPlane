@@ -1167,7 +1167,9 @@ def make_lifecycle_class():
             finally:
                 os.close(fd)
             self.build_info["source"] = {"archive_sha256": self.doc["gosu"]["archive_sha256"], "gosu_commit": self.doc["gosu"]["commit"],
-                                         "dockerfile_sha256": B.sha256_file(os.path.join(self.ctx, "Dockerfile"))}
+                                         "dockerfile_sha256": B.sha256_file(os.path.join(self.ctx, "Dockerfile")),
+                                         # the source phase only extracts and checks; download and verification are part of the build
+                                         "module_fetch": "modules stage of the single build command, before the network-disabled compile"}
             self.steps_done.append("source-prepare")
 
         def build_stage(self):

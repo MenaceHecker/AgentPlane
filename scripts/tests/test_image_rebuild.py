@@ -824,6 +824,11 @@ class LifecycleTests(Life):
                 self.assertEqual(os.listdir(r.wd), [], "the private workdir is removed")
                 self.assertEqual(os.stat(self.archive_file(r)).st_size > 0, True)
 
+    def test_the_evidence_places_the_module_download_inside_the_one_build(self):
+        r = self.run_one()
+        self.assertIn("modules stage of the single build command", jload(os.path.join(r.ev, "build.json"))["source"]["module_fetch"])
+        self.assertEqual(self.subs(r).count("build"), 1)
+
     def test_the_ordering_scan_compiler_then_build_then_export_then_scan_final_is_enforced(self):
         r = self.run_one()
         order = [c["name"] for c in jload(os.path.join(r.ev, "commands.json"))["commands"]]
