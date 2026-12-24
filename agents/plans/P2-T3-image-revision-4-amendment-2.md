@@ -1,6 +1,7 @@
 # Draft amendment 2: P2-T3 archive profile binding
 
-Status: DRAFT — owner approval required; implementation BLOCKED
+Status: OWNER-APPROVED for implementation within this scope; evaluation not released
+APPROVED_PLAN_COMMIT (amendment 2): f17e4a8 — recorded by the executor on the owner's direction. The constant in scripts/validate-image-rebuild-request.py stays unset.
 Branch: phase-2/budget-accounting
 Base: cb6a14e1274c5a1c4bf675ae6718fe2a412b7092
 Scope: close r12-1 and r12-2 only. This amendment does not set `APPROVED_PLAN_COMMIT`, release a request, or close r1-1 / SQL acceptance.
@@ -57,3 +58,17 @@ The current CLI source supports an explicit `--builder` option. Add `--builder d
 3. Only after steps 1–2 may Claude implement the amendment in small commits and run the specified local/live and downloaded-evidence controls under the existing operational limits.
 
 No Docker, build, scan, database, cloud, or request-file operation is authorized by this proposal. Ordinary CI is not rebuild evidence or SQL acceptance.
+
+## Record of approval and of the Buildx identity (executor, on owner direction)
+
+Owner: "I approve the amendment 2 proposal for implementation within its stated scope. This approval does not set APPROVED_PLAN_COMMIT or resolve the finite Buildx version/source/binary-hash blocker." and "If it can be proved, record the exact approved amendment commit in APPROVED_PLAN_COMMIT in the planning files before implementation, keeping the scope limited to amendment 2." The text above this section is the proposal as approved at f17e4a8; its "Open blocker" paragraph is answered here, subject to independent review.
+
+| Item | Value | Evidence |
+| --- | --- | --- |
+| Buildx version | v0.39.1 | Image reports at runner-images releases ubuntu24/20261122.23, ubuntu24/20261129.29, ubuntu24-arm64/20261129.199, 20261207.207 and 20261213.212. The report line is produced by running `docker buildx version` on the built image. |
+| Source commit | 334b63fe2bb0f0e89a8fd067704a0d113f57ec25 | Signed tag v0.39.1 (object aef00094bafba9d70c5f51e30c26f9f2b31b6ad4); both binaries carry vcs.revision with vcs.modified=false. |
+| linux/amd64 SHA-256 | 903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4 | Release asset; equals checksums.txt and the release API digest. |
+| linux/arm64 SHA-256 | 05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8 | Same. |
+| Installed path | /usr/libexec/docker/cli-plugins/docker-buildx | install-docker.sh (blob 16dec038aa32078e2ad5446da49a4506c3cacfad at those releases) installs the release asset there unmodified. |
+
+Limit: no runner was observed. The equality of installed bytes and release asset follows from the install script, and the preflight enforces it: a different file, version or path is refused before any pull.
