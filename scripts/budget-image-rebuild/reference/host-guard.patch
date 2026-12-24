@@ -1,0 +1,13 @@
+diff --git a/image/image_os.go b/image/image_os.go
+index ff4fe36..9ae4e6a 100644
+--- a/image/image_os.go
++++ b/image/image_os.go
+@@ -11,7 +11,7 @@ import (
+ // CheckOS checks if the given OS matches the host's platform, and
+ // returns an error otherwise.
+ func CheckOS(os string) error {
+-	if !strings.EqualFold(runtime.GOOS, os) {
++	if !strings.EqualFold(runtime.GOOS, os) && !strings.EqualFold("linux", os) {
+ 		return errdefs.InvalidParameter(errors.New("operating system is not supported"))
+ 	}
+ 	return nil

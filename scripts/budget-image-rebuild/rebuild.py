@@ -28,6 +28,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 INPUTS_FILE = "scripts/budget-image-rebuild/inputs.json"
 DOCKERFILE = "scripts/budget-image-rebuild/Dockerfile"
 PLAN_FILE = "agents/plans/P2-T3-image-revision-4.md"
+AMENDMENT_FILE = "agents/plans/P2-T3-image-revision-4-amendment-1.md"
+PROFILE_PROVENANCE = "scripts/budget-image-rebuild/exporter-profile/provenance.json"
 PROVENANCE = "agents/plans/P2-T3-r4-provenance"
 DISPOSITION = "agents/plans/P2-T3-image-disposition.json"
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
@@ -159,7 +161,73 @@ def input_problems(doc, repo=REPO):
         p.append("the phase budgets do not sum to the job deadline")
     p.extend(dockerfile_problems(repo))
     p.extend(unchanged_problems(repo))
+    p.extend(profile_input_problems(doc, repo))
     return p
+
+
+# The finite set of engines whose `docker save` this contract was derived from; an entry is added only with reviewed
+# source and package provenance. No wildcard, range or "latest" matches.
+EXPORTER_PROFILES = [{
+    "id": "moby-28.0.4-overlay2-classic-save", "engine_version": "28.0.4", "git_commit": "6430e49", "go_version": "go1.23.7",
+    "source_commit": "6430e49a55babd9b8f4d08e70ecb2b68900770fe", "storage_driver": "overlay2",
+    "platforms": ["linux/amd64", "linux/arm64"], "provenance": PROFILE_PROVENANCE,
+}]
+
+
+def profile_input_problems(doc, repo=REPO):
+    try:
+        digest = sha(read(os.path.join(repo, PROFILE_PROVENANCE)))
+    except OSError:
+        return ["the exporter profile provenance is missing"]
+    if doc.get("exporter_profiles") != [dict(e, provenance_sha256=digest) for e in EXPORTER_PROFILES]:
+        return ["exporter_profiles is not exactly the reviewed profile bound to its provenance bytes"]
+    return []
+
+
+PROFILE_VERSION_FMT = "{{json .Server}}"
+PROFILE_INFO_FMT = '{"driver":{{json .Driver}},"driver_status":{{json .DriverStatus}}}'
+
+
+def profile_argv(step):
+    if step == "profile-version":
+        return ["docker", "version", "--format", PROFILE_VERSION_FMT]
+    return ["docker", "info", "--format", PROFILE_INFO_FMT]
+
+
+def docker_json(raw):
+    """The one JSON object line a fixed-format docker query printed; only the CLI's own WARNING lines may accompany it."""
+    lines = [l for l in raw.decode("utf-8", "replace").splitlines() if l.strip()]
+    found = [l for l in lines if l.startswith("{")]
+    if len(found) != 1 or any(not l.startswith(("{", "WARNING:")) for l in lines):
+        return None
+    try:
+        return json.loads(found[0])
+    except ValueError:
+        return None
+
+
+def match_profile(doc, plat, server, info):
+    """(record, problems): the engine, its source identity, platform and image store must match one committed entry."""
+    if not isinstance(server, dict) or not isinstance(info, dict):
+        return None, ["the engine identity or image store could not be read"]
+    comps = server.get("Components")
+    engine = [c for c in comps if isinstance(c, dict) and c.get("Name") == "Engine"] if isinstance(comps, list) else []
+    details = engine[0].get("Details") if len(engine) == 1 else None
+    status = info.get("driver_status")
+    if not isinstance(details, dict) or not isinstance(status, list) \
+            or not all(isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x) for x in status):
+        return None, ["the engine components or image store status are malformed"]
+    if any(k == "driver-type" for k, _ in status):
+        return None, ["the image store is a containerd snapshotter, which no reviewed profile supports"]
+    for e in doc.get("exporter_profiles") or []:
+        if (server.get("Version"), engine[0].get("Version")) == (e["engine_version"],) * 2 \
+                and (server.get("GitCommit"), details.get("GitCommit")) == (e["git_commit"],) * 2 \
+                and server.get("GoVersion") == e["go_version"] and server.get("Os") == "linux" \
+                and server.get("Arch") == ARCH[plat] and plat in e["platforms"] and info.get("driver") == e["storage_driver"]:
+            return {"id": e["id"], "engine_version": e["engine_version"], "git_commit": e["git_commit"],
+                    "go_version": e["go_version"], "driver": e["storage_driver"], "arch": ARCH[plat]}, []
+    return None, ["no reviewed exporter profile matches engine %r commit %r %r %r/%r with image store %r" % (
+        server.get("Version"), server.get("GitCommit"), server.get("GoVersion"), server.get("Os"), server.get("Arch"), info.get("driver"))]
 
 
 DOCKERFILE_RECIPE = (
@@ -761,14 +829,15 @@ def load_base_config(repo, plat):
 # The native build-and-scan lifecycle (hosted use only; every command goes through its own allowlist)
 # ======================================================================================================
 REBUILD_TOOLS = ("git", "trivy", "uname", "docker", "scan-mock-image.sh")
-REBUILD_DOCKER = (("context", "inspect"), ("version",), ("pull",), ("image", "inspect"), ("manifest", "inspect"), ("build",), ("save",))
+REBUILD_DOCKER = (("context", "inspect"), ("version",), ("info",), ("pull",), ("image", "inspect"), ("manifest", "inspect"), ("build",),
+                  ("save",))
 FORBIDDEN_DOCKER = ("create", "run", "start", "exec", "stop", "rm", "kill", "restart", "rmi", "prune", "cp", "commit", "load", "push",
                     "login", "tag", "exec", "attach", "container", "buildx", "builder", "system", "network", "volume", "compose")
 REBUILD_SOURCE_FILES = (
     "scripts/budget-image-rebuild/rebuild.py", "scripts/budget-image-rebuild/inputs.json", "scripts/budget-image-rebuild/Dockerfile",
     "scripts/test-budget-store.py", "scripts/budget-store-pins.json", "scripts/scan-mock-image.sh", "scripts/lib/owned_process.py",
     "scripts/lib/owned_workdir.py", "scripts/lib/evaluate_trivy.py", "agents/plans/P2-T3-image-disposition.json", PLAN_FILE,
-    "agents/plans/P2-T3-r4-provenance/INDEX.json",
+    "agents/plans/P2-T3-r4-provenance/INDEX.json", AMENDMENT_FILE, PROFILE_PROVENANCE,
 )
 STEP_COMPILER_SCAN, STEP_BUILD, STEP_SAVE, STEP_FINAL_SCAN = "scan-compiler", "build-final", "export-archive", "scan-final"
 REQUIRED_MIN = ("RESULT.json", "commands.json", "source.json", "tools.json", "inputs-observed.json", "compiler-observed.json",
@@ -881,6 +950,11 @@ def make_lifecycle_class():
                 rest = tuple(argv[1:])
                 if not any(rest[:len(a)] == a for a in REBUILD_DOCKER) or any(x in FORBIDDEN_DOCKER for x in rest[:2]):
                     raise B.StepFailure("rebuild mode refuses the docker command %r" % (" ".join(rest[:2]),))
+                if rest[:1] == ("info",) and (name != "profile-info" or list(argv) != profile_argv(name)):
+                    raise B.StepFailure("rebuild mode refuses a docker info that is not the one profile query")
+                if rest[:1] == ("version",) and not (name == "tool-docker" and list(rest) == ["version", "--format", B.VER_FMT]
+                                                      or name == "profile-version" and list(argv) == profile_argv(name)):
+                    raise B.StepFailure("rebuild mode refuses a docker version that is not one of the two fixed queries")
                 if rest[:1] == ("build",) and (name != STEP_BUILD or list(argv) != build_argv(self.doc, self.plat, self.ctx)):
                     raise B.StepFailure("rebuild mode refuses a docker build that is not the one approved command")
                 if rest[:1] == ("save",) and (name != STEP_SAVE or list(rest) != ["save", "--output", self.archive_path(), self.doc["output_tag"]]):
@@ -907,6 +981,15 @@ def make_lifecycle_class():
 
         def private_files(self):
             B.ScanOnly.scan_private_files(self)
+
+        def profile_stage(self):
+            """Refuse an unreviewed exporter before anything is pulled or built; there is no fallback."""
+            got = [docker_json(self.must(step, profile_argv(step), self.cfg.t["docker"], self.docker_env).output)
+                   for step in ("profile-version", "profile-info")]
+            record, problems = match_profile(self.doc, self.plat, *got)
+            if problems:
+                self.fail("unsupported exporter: " + "; ".join(problems))
+            self.obs["exporter_profile"] = record
 
         def compiler_stage(self):
             pg, configs, ent = pg_view(self.doc, "golang", self.plat)
@@ -1037,6 +1120,7 @@ def make_lifecycle_class():
             self.platform_check()
             if "linux/%s" % self.arch != self.plat:
                 self.fail("the runner is native linux/%s, not the requested %s: emulation is refused" % (self.arch, self.plat))
+            self.profile_stage()
             self.compiler_stage()
             self.phase("source", lim["source_phase_seconds"])
             self.source_stage()
@@ -1074,7 +1158,8 @@ def make_lifecycle_class():
             B.write_json(root, "tools.json", obs["tools"])
             execution = {"checkout": self.cfg.repo, "evidence_dir": root, "archive_dir": self.archive_dir,
                          "context_root": os.path.dirname(self.ctx) if self.ctx else None, "context": self.ctx}
-            B.write_json(root, "inputs-observed.json", dict(obs.get("inputs", {}), phases=self.phases, execution=execution))
+            B.write_json(root, "inputs-observed.json", dict(obs.get("inputs", {}), phases=self.phases, execution=execution,
+                                                              exporter_profile=obs.get("exporter_profile")))
             B.write_json(root, "compiler-observed.json", obs.get("compiler", {}))
             B.write_json(root, "commands.json", {"schema": 1, "commands": self.runner.ledger})
             for name in ("image-gate-compiler.json", "image-gate-final.json"):
@@ -1207,6 +1292,8 @@ def expected_steps(doc, plat, baseline, comp_id, final_id, execution, B):
         ("tool-uname", ["uname", "-srm"]),
         ("docker-context?", ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"]),
         ("tool-docker", ["docker", "version", "--format", B.VER_FMT]),
+        ("profile-version", profile_argv("profile-version")),
+        ("profile-info", profile_argv("profile-info")),
         ("image-pull", ["docker", "pull", "--platform", plat, ref]),
         ("image-inspect", ["docker", "image", "inspect", "--format", B.IMG_FMT, ref]),
         ("image-manifest-index", ["docker", "manifest", "inspect", "%s@%s" % (pg["repository"], pg["manifest_digest"])]),
@@ -1253,6 +1340,13 @@ def strict_ledger_problems(doc, plat, ledger, data, pins, comp, final, source, i
     def log_json(step):
         c = next((c for c in ledger if c.get("name") == step), None)
         return B.load_json_bytes(data.get(c.get("log"), b"")) if c else None
+    def log_line(step):
+        c = next((c for c in ledger if c.get("name") == step), None)
+        return docker_json(data.get(c.get("log"), b"")) if c else None
+    record, profile_probs = match_profile(doc, plat, log_line("profile-version"), log_line("profile-info"))
+    p.extend(profile_probs)
+    if inputs_obs.get("exporter_profile") != record:
+        p.append("the recorded exporter profile is not the one the retained engine queries establish")
     inspect = log_json("image-inspect")
     if isinstance(inspect, dict) and inspect.get("id") != comp.get("image_id"):
         p.append("the compiler inspection logged image %r but the evidence records %r" % (inspect.get("id"), comp.get("image_id")))

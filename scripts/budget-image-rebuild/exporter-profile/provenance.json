@@ -1,0 +1,103 @@
+{
+  "engine_packages": {
+    "dockerd_go_version": "go1.23.7",
+    "dockerd_ldflags": {
+      "dockerversion.GitCommit": "6430e49",
+      "dockerversion.Version": "28.0.4"
+    },
+    "note": "downloaded, hash-checked against the repository Packages index and read with `go version -m`; never executed",
+    "packages": {
+      "linux/amd64": {
+        "filename": "dists/noble/pool/stable/amd64/docker-ce_28.0.4-1~ubuntu.24.04~noble_amd64.deb",
+        "sha256": "fd13d5ecb1e6019ed7ecb6c10b9df67e21ccac7c99906fc95111e8c43e9f2113",
+        "size": 19131740
+      },
+      "linux/arm64": {
+        "filename": "dists/noble/pool/stable/arm64/docker-ce_28.0.4-1~ubuntu.24.04~noble_arm64.deb",
+        "sha256": "37080f1d1fde9270de95e9e232213ea26d7852f5ce3a61dd6fb2229ede6db42b",
+        "size": 16611560
+      }
+    },
+    "repository": "https://download.docker.com/linux/ubuntu (noble/stable)",
+    "version": "5:28.0.4-1~ubuntu.24.04~noble"
+  },
+  "engine_source": {
+    "amendment_reference_commit": "af898abe44662d9554fb15ee4d4a7307f1b8e315",
+    "commit": "6430e49a55babd9b8f4d08e70ecb2b68900770fe",
+    "dependency_files": {
+      "Dockerfile": "f61f8b962338685bb0f1ffbc86c82a6b1c6040ca",
+      "vendor.mod": "ffeea2324bca77f98663e938e217b86f1693e429",
+      "vendor.sum": "4300cee303af900d0f2e8cabe05381a827299974"
+    },
+    "identical_to_reference": {
+      "api/types/container/config.go": "d6b03e8b2e9e00a619d4900e08497965c6ef3f03",
+      "api/types/strslice/strslice.go": "82921cebc15021b3c894ecc54f75d56ee7408e08",
+      "image/image.go": "116bf9ec527b77f108074008c5e547cf7a96aa21",
+      "image/tarexport/save.go": "3f25a49faf37fb3114b49fbe8a0e5b64aabbf32e",
+      "image/tarexport/tarexport.go": "ab1860ee36b7777ed52234554e9a270976966c95",
+      "image/v1/imagev1.go": "63f5787b89319bf9fa52e980116cb85a1119952d",
+      "layer/layer.go": "3f2d3adcaac415da8814d7712c22d0c080847406",
+      "vendor/github.com/moby/docker-image-spec/specs-go/v1/image.go": "16726176350fc89a15edec1ebcd7fcdf04b35522"
+    },
+    "note": "every file in identical_to_reference has the same git blob at both commits",
+    "repository": "https://github.com/moby/moby",
+    "tag": "v28.0.4",
+    "tag_object": "3bfe60f8c91fca3ea00d87273756372fae7e1f5d",
+    "vendored": {
+      "github.com/docker/go-connections": "v0.5.0",
+      "github.com/moby/buildkit": "v0.20.2",
+      "github.com/moby/docker-image-spec": "v1.3.1"
+    }
+  },
+  "fixture_limits": "synthetic layers and configs, not real BuildKit or runner output; tar headers carry the generating user's uid/gid (an engine writes 0/0); the blobs/sha256 directory mtime is the generation wall clock, so a regeneration may differ in that field",
+  "fixtures": {
+    "built-amd64.tar": {
+      "bytes": 190464,
+      "sha256": "06c16697395e74db78e01a60e2923da7794f1eebd3ca40df0b416960b7cb7ebb"
+    },
+    "built-arm64.tar": {
+      "bytes": 190464,
+      "sha256": "31834c42138e5038062074138184bbf9208c6f5a32028a48b1cafbc226f104e8"
+    },
+    "edge.tar": {
+      "bytes": 47104,
+      "sha256": "bad79a4ca2b01dc4830c05edc5cbd078dc1f33d6ed47803bec5e539fc911c500"
+    },
+    "minimal.tar": {
+      "bytes": 32768,
+      "sha256": "0bea225f69de773c1fb961f2cacfd07064c37e2878f3d44d6e7fa871bd92b5d1"
+    },
+    "sparse.tar": {
+      "bytes": 20480,
+      "sha256": "2c58c90ea47481b785369d2a066fb3a0af7800610352255131324d79dc3fdfe8"
+    }
+  },
+  "integrated_builder": "a property of the reviewed engine source (BuildKit v0.20.2 vendored, reached through the default docker driver), not probed at run time",
+  "profile": "moby-28.0.4-overlay2-classic-save",
+  "reference_generator": {
+    "build": "in a checkout of engine_source.commit: cp vendor.mod go.mod; cp vendor.sum go.sum; git apply host-guard.patch; cp gen_save.go .; GOFLAGS=-mod=vendor GOPROXY=off CGO_ENABLED=0 go build -trimpath -o gen_save gen_save.go",
+    "files": {
+      "gen_save.go": "9ec374b401b8661318006c059b0c2a34e90d858b90c5ef99fb36360fd41293c6",
+      "host-guard.patch": "87575772cb11160c1fd9a16d83779dacdba49cce40613cdfd41c6fb85e7a8e5f",
+      "make_fixtures.py": "4c8448959506d2707abc59027dd2f2129aba2a23f9314438a983e0380a636f3c"
+    },
+    "host": "darwin/arm64; host-guard.patch only lets the exporter accept a linux image on this host and changes no serialized byte",
+    "run": "python3 -I scripts/budget-image-rebuild/reference/make_fixtures.py /abs/path/gen_save",
+    "toolchain": "go1.23.7 (GOTOOLCHAIN=go1.23.7)"
+  },
+  "retrieved_utc": "2026-12-24",
+  "runner_definitions": {
+    "blobs": {
+      "images/ubuntu/Ubuntu2404-Arm64-Readme.md": "26d7e3411aa2997fcafe4f8a631ef862ccf95d67",
+      "images/ubuntu/Ubuntu2404-Readme.md": "d8d8a04be2bed68f5856f7dcf4fe59bdb8a174bb",
+      "images/ubuntu/scripts/build/install-docker.sh": "50a0706ce1126d1e06666f9693e489d847c3748e",
+      "images/ubuntu/toolsets/toolset-2404-arm64.json": "c16abd170e9d97f4e001faf43fda3624efbfd180",
+      "images/ubuntu/toolsets/toolset-2404.json": "7fd61a0f90c1c975924067862cf6dacd5fbe6600"
+    },
+    "commit": "f389ecfaff086fbae2f97064f17f97e90dc1b8e7",
+    "limit": "the definitions do not prove the image a job actually receives, nor its image store; both are checked by the preflight before any pull",
+    "pins": "docker-ce and docker-ce-cli 28.0.4 in both toolsets",
+    "repository": "https://github.com/actions/runner-images"
+  },
+  "schema": 1
+}

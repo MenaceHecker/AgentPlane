@@ -43,7 +43,7 @@ def git(*args):
 
 class WorkRepo(unittest.TestCase):
     """A private copy of exactly the files the identity controls read, so each test can alter one byte."""
-    FILES = (R.INPUTS_FILE, R.DOCKERFILE, R.PLAN_FILE, R.DISPOSITION, R.PROVENANCE)
+    FILES = (R.INPUTS_FILE, R.DOCKERFILE, R.PLAN_FILE, R.DISPOSITION, R.PROVENANCE, R.PROFILE_PROVENANCE)
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="rebuild-test-")
@@ -233,8 +233,16 @@ a0 = args[0] if args else ""
 sub = " ".join(args[:2]) if a0 in ("context", "image", "manifest") else a0
 if sub == "context inspect":
     print(sc["endpoint"]); sys.exit(0)
+if sub == "version" and args[-1] == "{{json .Server}}":
+    identity = dict({"Version": "28.0.4", "GitCommit": "6430e49", "GoVersion": "go1.23.7", "Os": "linux", "Arch": sc["arch"]}, **sc.get("server", {}))
+    identity["Components"] = [{"Name": "Engine", "Version": identity["Version"], "Details": {"GitCommit": identity["GitCommit"]}},
+                              {"Name": "containerd", "Version": "x", "Details": {"GitCommit": "y"}}]
+    print(json.dumps(identity)); sys.exit(sc.get("server_rc", 0))
 if sub == "version":
     print(json.dumps({"client": "28.0.0", "server": "28.0.0", "os": "linux", "arch": sc["arch"]})); sys.exit(0)
+if sub == "info":
+    print(sc.get("info_warning", "") + json.dumps({"driver": sc.get("driver", "overlay2"), "driver_status": sc.get(
+        "driver_status", [["Backing Filesystem", "extfs"], ["Native Overlay Diff", "true"]])})); sys.exit(0)
 if sub == "pull":
     print("pulled"); sys.exit(0)
 if sub == "image inspect":
@@ -1844,6 +1852,103 @@ class ExecutionPathTests(Life):
                 ok, _, problems = R.archive_eligibility(self.forged(edit), self.r.ad, self.r.repo)
                 self.assertFalse(ok)
                 self.assertTrue(any("not the location in use here" in x for x in problems), problems)
+
+
+FIXTURES = os.path.join(HERE, "fixtures", "image-rebuild", "moby-28.0.4")
+
+
+class ExporterProfileTests(Life):
+    """Amendment 1: a finite engine/source/store mapping, refused before any pull when it does not match."""
+
+    def test_the_committed_entry_is_bound_to_its_provenance_and_fixtures(self):
+        prov = jload(os.path.join(REPO, R.PROFILE_PROVENANCE))
+        entry = DOC["exporter_profiles"][0]
+        self.assertEqual((entry["id"], entry["source_commit"]), (prov["profile"], prov["engine_source"]["commit"]))
+        self.assertTrue(prov["engine_source"]["commit"].startswith(entry["git_commit"]))
+        self.assertEqual(entry["go_version"], prov["engine_packages"]["dockerd_go_version"])
+        self.assertEqual(entry["engine_version"], prov["engine_packages"]["dockerd_ldflags"]["dockerversion.Version"])
+        self.assertEqual(sorted(os.listdir(FIXTURES)), sorted(prov["fixtures"]))
+        for name, want in prov["fixtures"].items():
+            raw = slurp(os.path.join(FIXTURES, name), "rb")
+            self.assertEqual((len(raw), hashlib.sha256(raw).hexdigest()), (want["bytes"], want["sha256"]), name)
+        for name, want in prov["reference_generator"]["files"].items():
+            raw = slurp(os.path.join(REPO, "scripts", "budget-image-rebuild", "reference", name), "rb")
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), want, name)
+
+    def test_any_altered_profile_element_fails_the_input_controls(self):
+        for key, value in (("engine_version", "28.0.5"), ("git_commit", "0000000"), ("go_version", "go1.24.0"), ("storage_driver", "overlayfs"),
+                           ("platforms", ["linux/amd64"]), ("source_commit", "0" * 40), ("provenance_sha256", "0" * 64), ("id", "latest")):
+            with self.subTest(key):
+                doc = copy.deepcopy(DOC)
+                doc["exporter_profiles"][0][key] = value
+                self.assertNotEqual(R.input_problems(doc, REPO), [])
+        for name, value in {"none": [], "two": DOC["exporter_profiles"] * 2}.items():
+            with self.subTest(name):
+                self.assertNotEqual(R.input_problems(dict(DOC, exporter_profiles=value), REPO), [])
+
+    def test_an_unsupported_or_ambiguous_engine_is_refused_before_any_pull_or_build(self):
+        cases = {
+            "newer patch": {"server": {"Version": "28.0.5"}}, "next major": {"server": {"Version": "29.4.2"}},
+            "other commit": {"server": {"GitCommit": "6430e4a"}}, "other toolchain": {"server": {"GoVersion": "go1.24.1"}},
+            "other platform": {"server": {"Arch": "386"}}, "windows": {"server": {"Os": "windows"}},
+            "containerd store": {"driver": "overlayfs", "driver_status": [["driver-type", "io.containerd.snapshotter.v1"]]},
+            "overlay2 name over containerd": {"driver_status": [["driver-type", "io.containerd.snapshotter.v1"]]},
+            "vfs store": {"driver": "vfs"}, "unreadable status": {"driver_status": None},
+            "failed query": {"server_rc": 1}, "unexpected output": {"info_warning": "Error: something\n"},
+        }
+        for name, over in cases.items():
+            with self.subTest(name):
+                r = self.run_one(scenario=over)
+                self.assertEqual(r.rc, 2, r.out)
+                self.assertFalse({"pull", "build", "save"} & set(self.subs(r)), r.out)
+                self.assertEqual(R.archive_eligibility(r.ev, r.ad, r.repo)[:2], (False, None))
+
+    def test_the_two_queries_run_once_before_the_compiler_pull_and_a_cli_warning_is_tolerated(self):
+        r = self.run_one(scenario={"info_warning": "WARNING: No swap limit support\n"})
+        self.assertEqual(r.rc, 0, r.out)
+        self.assertEqual(self.check(r), (0, []))
+        subs = self.subs(r)
+        self.assertEqual(subs.count("info"), 1)
+        self.assertLess(subs.index("info"), subs.index("pull"))
+        self.assertEqual(jload(os.path.join(r.ev, "inputs-observed.json"))["exporter_profile"]["id"], DOC["exporter_profiles"][0]["id"])
+
+    def test_a_forged_profile_record_or_query_is_rejected_downloaded(self):
+        r = self.run_one()
+
+        def forged(rel, edit):
+            dst = os.path.join(self.tmp, "prof%d" % self.n)
+            self.n += 1
+            shutil.copytree(r.ev, dst)
+            for d, _, _ in os.walk(dst):
+                os.chmod(d, 0o700)
+            doc = jload(os.path.join(dst, rel))
+            edit(doc)
+            for name, value in ((rel, doc), ("INDEX.json", None)):
+                os.unlink(os.path.join(dst, name))
+                B.write_json(dst, name, value if value is not None else B.build_index(dst, "reindexed"))
+            return R.check_evidence(dst, r.repo, self.archive_file(r))
+
+        def step(name):
+            return lambda d: next(c for c in d["commands"] if c["name"] == name)
+        for label, rel, edit in (
+                ("another recorded profile", "inputs-observed.json", lambda d: d["exporter_profile"].update(engine_version="29.4.2")),
+                ("a missing record", "inputs-observed.json", lambda d: d.pop("exporter_profile")),
+                ("another query format", "commands.json", lambda d: step("profile-info")(d)["argv"].__setitem__(-1, "{{json .}}")),
+                ("a dropped query", "commands.json", lambda d: d["commands"].remove(step("profile-version")(d)))):
+            with self.subTest(label):
+                self.assertEqual(forged(rel, edit)[0], 2)
+
+    def test_the_allowlist_admits_only_the_two_fixed_queries(self):
+        life = R.make_lifecycle_class().__new__(R.make_lifecycle_class())
+        for name, argv in (("x", ["docker", "info"]), ("profile-info", ["docker", "info", "--format", "{{json .}}"]),
+                           ("profile-info", R.profile_argv("profile-info") + ["--debug"]),
+                           ("x", R.profile_argv("profile-info")), ("x", R.profile_argv("profile-version")),
+                           ("profile-version", ["docker", "version", "--format", "{{json .}}"]), ("tool-docker", ["docker", "version"])):
+            with self.subTest(argv=argv, name=name), self.assertRaises(B.StepFailure):
+                life.refuse_unlisted(name, argv)
+        for name in ("profile-version", "profile-info"):
+            life.refuse_unlisted(name, R.profile_argv(name))
+        life.refuse_unlisted("tool-docker", ["docker", "version", "--format", B.VER_FMT])
 
 
 class ExporterKindTests(unittest.TestCase):

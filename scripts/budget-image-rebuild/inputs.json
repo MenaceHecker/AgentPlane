@@ -16,6 +16,22 @@
     "module_proxy": "https://proxy.golang.org",
     "sum_database": "sum.golang.org"
   },
+  "exporter_profiles": [
+    {
+      "engine_version": "28.0.4",
+      "git_commit": "6430e49",
+      "go_version": "go1.23.7",
+      "id": "moby-28.0.4-overlay2-classic-save",
+      "platforms": [
+        "linux/amd64",
+        "linux/arm64"
+      ],
+      "provenance": "scripts/budget-image-rebuild/exporter-profile/provenance.json",
+      "provenance_sha256": "6e853eb664a16673c04537f50246fbeef85f3ccb627160a442d7d0bf7336fe58",
+      "source_commit": "6430e49a55babd9b8f4d08e70ecb2b68900770fe",
+      "storage_driver": "overlay2"
+    }
+  ],
   "go_version": "go1.27.5",
   "golang": {
     "index": "sha256:d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e",
