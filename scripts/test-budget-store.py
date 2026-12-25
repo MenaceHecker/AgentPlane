@@ -305,8 +305,8 @@ def validate_pins(pins, repo):
     job = _find_job(ci, "budget-store")
     if job is None:
         p.append("ci.yml has no budget-store job")
-    elif not re.search(r"^    timeout-minutes: 15$", job, re.M):
-        p.append("the ci.yml budget-store job does not have timeout-minutes: 15")
+    elif not re.search(r"^    timeout-minutes: 17$", job, re.M):
+        p.append("the ci.yml budget-store job does not have timeout-minutes: 17")
     return p
 
 
