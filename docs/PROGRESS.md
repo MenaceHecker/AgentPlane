@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 amendment 3 was revised on owner direction to option 1: budget-store job timeout 15→17 minutes and only the `Offline rebuild-tooling controls` step 3→5 minutes. The amendment now explicitly permits exactly five test expectation/bound updates while preserving all tests and other step limits. The task stays BLOCKED pending local implementation/checks and successful hosted CI. Because hosted CI runs the database matrix, Claude must stop at the candidate head; the owner must separately authorize pushing that exact head and triggering ordinary CI, explicitly including the matrix. Request release remains blocked until separately authorized live measurements establish probe size, duration, and disk use on both platforms. See [revised amendment 3](../agents/plans/P2-T3-image-revision-4-amendment-3.md), [r14](../agents/reviews/P2-T3-r14.md), and [run report](../agents/runs/P2-T3.md). `APPROVED_PLAN_COMMIT` stays unset; r1-1, owner release, real rebuild evidence, and SQL/Stage B acceptance remain open.
+Current work: P2-T3 is BLOCKED on a gap in CI timeout amendment 3. The planned job 17m / step 5m change and its five test updates are committed locally (8511373, b226efa; not pushed). The budget-store suite fails at that head because `scripts/test-budget-store.py:308-309` also requires 15 minutes and the amendment does not authorize that file. Codex needs to revise the amendment; hosted CI still needs separate owner authorization. See the run report section "Amendment 3 execution".
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | BLOCKED (r14); revised amendment 3 permits job 17m/step 5m and five exact test-bound updates; implementation and locally passing suites pending; hosted CI requires separate owner authorization for database matrix; live probe measurement remains pre-release gate | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-25 |
+| P2-T3 | `phase-2/budget-accounting` | BLOCKED (amendment 3 omits the harness pin at `scripts/test-budget-store.py:308-309`); 8511373/b226efa local only, rebuild suite 137 pass, budget-store suite fails; hosted CI needs separate owner authorization; live probe measurement remains pre-release gate | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-25 |
 
 ## Task evidence and notes
 
