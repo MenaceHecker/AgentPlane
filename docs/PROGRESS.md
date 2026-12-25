@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 r13 is CHANGES_REQUESTED. The r12-1/r12-2 implementation is structurally supported by offline tests and the Buildx pin evidence, with no hosted runner observed; runtime preflight refuses different bytes before pull. One major test regression remains: byte-for-byte checks for five existing exporter fixtures were removed. The real compiler probe's size, elapsed time and runner disk use are also unmeasured; do not release a request until an owner-authorized live probe establishes those values within the configured limits. See [r13](../agents/reviews/P2-T3-r13.md), [amendment 2](../agents/plans/P2-T3-image-revision-4-amendment-2.md) and [run report](../agents/runs/P2-T3.md). `APPROVED_PLAN_COMMIT` stays unset; r1-1, exact-source owner release, real rebuild evidence and SQL/Stage B acceptance remain open. No request, image selection, merge or next task.
+Current work: P2-T3 r13-1 is fixed at 0d0e891 (byte equality restored for the five UTC exporter fixtures; 137 offline rebuild tests pass) and is ready for re-review. Request release stays blocked: the real compiler probe's size, duration and runner disk use are unmeasured on both platforms and need a separately authorized live measurement; no hosted runner has been observed. See [r13](../agents/reviews/P2-T3-r13.md), [amendment 2](../agents/plans/P2-T3-image-revision-4-amendment-2.md) and [run report](../agents/runs/P2-T3.md). `APPROVED_PLAN_COMMIT` stays unset; r1-1, exact-source owner release, real rebuild evidence and SQL/Stage B acceptance remain open. No request, image selection, merge or next task.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED (r13); restore five exporter byte-equality assertions; live probe size/time/disk measurement remains a pre-release gate; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
+| P2-T3 | `phase-2/budget-accounting` | READY_FOR_REVIEW (r13-1 fixed at 0d0e891); live probe size/time/disk measurement remains a pre-release gate; evaluation not released; owner image decision and SQL pending | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-24 |
 
 ## Task evidence and notes
 
