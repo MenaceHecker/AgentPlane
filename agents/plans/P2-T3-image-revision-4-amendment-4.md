@@ -24,11 +24,17 @@ blocked on image disposition and SQL acceptance.
 
 ## Candidate head
 
-`H` is the full 40-character SHA that a Codex review names as the CI candidate, with no open code finding. `H`
-must contain this amendment as approved. `origin/main` must be an ancestor of `H` when the run starts.
+`H` is the full 40-character SHA that a Codex review names as the CI candidate, with no open code finding.
+The owner must first approve this amendment and that approval must be recorded in the plan (Status: PLANNED);
+the approval-recording commit is not itself a hosted-CI authorization. `H` must contain that approved plan.
+`origin/main` and the current remote `phase-2/budget-accounting` tip must both be ancestors of `H` when it is
+pushed. The PR #43 head branch must be `phase-2/budget-accounting` and its base must be `main`.
 
-Only `H` is pushed (`git push origin <H>:phase-2/budget-accounting`, a fast-forward), so later review or
-progress commits are not part of the run. Neither request file may be added or changed in the pushed range:
+With `H` set to the exact 40-character candidate SHA, push exactly one refspec:
+`git push origin "${H}:refs/heads/phase-2/budget-accounting"`. Verify it is a fast-forward from the current
+remote branch tip. This updates only the PR head branch; the existing open PR
+then triggers `ci` for the pull-request merge ref. Do not push a tag, another branch, or a later commit before
+collecting that run. Neither request file may be added or changed in the pushed range:
 `agents/runs/P2-T3/image-rebuild-r4-request.json` and `agents/runs/P2-T3/image-evaluation-request.json`.
 
 ## Owner authorization
@@ -48,9 +54,9 @@ All of E1 to E7 must hold for one run attempt. Anything missing or different mea
 **E1. Run identity.** The run is the `ci` workflow, event `pull_request` (PR #43), with `head_sha` equal to `H`.
 Record the run ID, attempt, URL, conclusion (`failure`) and the checked-out merge SHA.
 
-**E2. Jobs.** Exactly these eleven jobs exist. Ten conclude `success`: `lint`, `unit-test`, `contracts`,
+**E2. Jobs.** The exact run attempt's jobs API lists exactly these eleven jobs. Ten conclude `success`: `lint`, `unit-test`, `contracts`,
 `generated`, both `envtest` versions (1.35.0 and 1.37.0), `drift harness (offline)`, `controller coverage`,
-`gitleaks`, `image`. Only `budget store` concludes `failure`. No other check on `H` fails, and neither
+`gitleaks`, `image`. Only `budget store` concludes `failure`. No other job in this `ci` run attempt fails, and neither
 `budget-image-evaluation` nor `budget-image-rebuild-r4` has a run for `H`.
 
 **E3. Steps of `budget store`.**
@@ -67,8 +73,12 @@ Record the run ID, attempt, URL, conclusion (`failure`) and the checked-out merg
 `export-manifest.json` has `complete: true`, nothing withheld or missing, and a passed secret check. Every file
 it lists matches the recorded length and SHA-256, and no unlisted file is present apart from the manifest.
 
-**E5. Source identity.** In `source.json`: `head` is the merge SHA from E1, `tree` equals
-`git rev-parse <H>^{tree}`, `clean` is true, and each file hash matches that file at `H`.
+**E5. Source identity and unchanged gate.** In `source.json`: `head` is the merge SHA from E1, `tree` equals
+`git rev-parse <H>^{tree}`, `clean` is true, and each listed file hash matches that file at `H`. Independently
+record `git diff --name-only 20ca22bf2a86308a1442c145d6e4440386336393 <H>`; every changed path must be one of
+`agents/plans/P2-T3-image-revision-4-amendment-4.md`, `agents/reviews/P2-T3-r15.md`,
+`agents/reviews/P2-T3-r16.md`, or `docs/PROGRESS.md`. This pins the tested code, workflow, scanner, image pins
+and gate to the r15-reviewed code snapshot, so a modified gate cannot manufacture the expected failure.
 
 **E6. The gate failed, for findings.**
 - `image-gate.json` has `status: "fail"` and `scanner_exit: 1`, and no `disposition` key. Exit 2 or any other
@@ -82,8 +92,9 @@ it lists matches the recorded length and SHA-256, and no unlisted file is presen
   pass` and containing `no database was created`.
 
 **E7. Nothing was created.** `commands.json` ends with `image-scan` (exit 1), every earlier entry exited 0, and
-there is no `test-build`, `test-run` or `fixture-*` entry. `fixture.json` records no container, and its cleanup
-summary shows nothing retained.
+there is no `test-build`, `test-run` or `fixture-*` entry. In `fixture.json`, `container_id` is absent and
+`cleanup_summary.container` is `none`, proving the harness did not create or retain a fixture; the workdir
+cleanup summary is `removed`.
 
 `--check-evidence` is not a criterion: it verifies passing runs and is expected to reject this one.
 
@@ -95,12 +106,17 @@ disposition. That is not this outcome: record it and return to the planner.
 Read-only, after the authorized run has finished:
 
 ```bash
-gh api repos/MenaceHecker/AgentPlane/actions/runs/<run>                          # E1
-gh api repos/MenaceHecker/AgentPlane/actions/runs/<run>/attempts/<n>/jobs        # E2, E3
-gh api repos/MenaceHecker/AgentPlane/commits/<H>/check-runs                      # E2
-gh run view <run> --attempt <n> --log                                            # E3, merge SHA
-gh run download <run> -n budget-store-<merge SHA>-<run>-<n> -D <new empty dir>   # E4-E7
-git rev-parse <H>^{tree}                                                         # E5
+H=the_exact_40_character_candidate_sha
+RUN=the_run_id
+ATTEMPT=the_attempt_number
+MERGE_SHA=the_checked_out_merge_sha
+gh api "repos/MenaceHecker/AgentPlane/actions/runs/${RUN}"                          # E1
+gh api "repos/MenaceHecker/AgentPlane/actions/runs/${RUN}/attempts/${ATTEMPT}/jobs?per_page=100" # E2, E3
+gh api "repos/MenaceHecker/AgentPlane/commits/${MERGE_SHA}/check-runs?per_page=100" # supplemental check identities
+gh run view "${RUN}" --attempt "${ATTEMPT}" --log                                # E3, merge SHA
+gh run download "${RUN}" -n "budget-store-${MERGE_SHA}-${RUN}-${ATTEMPT}" -D /path/to/new-empty-dir # E4-E7
+git rev-parse "${H}^{tree}"                                                       # E5
+git diff --name-only 20ca22bf2a86308a1442c145d6e4440386336393 "${H}"            # E5
 ```
 
 The executor commits the raw API responses, the complete `budget store` job log and the exported files
