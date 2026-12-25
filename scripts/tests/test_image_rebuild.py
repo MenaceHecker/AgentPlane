@@ -2360,6 +2360,7 @@ class LegacyRecordTests(unittest.TestCase):
         for name in ("built-amd64", "built-arm64", "edge", "minimal", "sparse"):
             with self.subTest(name):
                 config, layers, written = unpack(real_archive(name))
+                self.assertEqual(self.records(config), written)
                 counts[name] = len(written)
                 self.assertEqual(len(written), len(layers))
         self.assertEqual(counts, {"built-amd64": 14, "built-arm64": 14, "edge": 3, "minimal": 2, "sparse": 1})
