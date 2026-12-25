@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 r15 is CHANGES_REQUESTED only on amendment 3's impossible “successful ordinary CI” condition. The code changes at 8511373, b226efa, and b23cfc0 match the plan; executor reports 122 budget-store and 137 rebuild tests plus both check commands passing locally. The unchanged PostgreSQL image gate is expected to fail the ordinary workflow before database creation, based on prior evidence; no hosted run was observed for this head. Revise the acceptance criterion to accept an owner-authorized exact-head CI run where all other checks pass and the matrix reaches that expected pre-database image-gate failure, reported as expected-red. Hosted CI requires separate owner authorization. The live probe size, duration, and disk use remain a pre-release gate. See [r15](../agents/reviews/P2-T3-r15.md), amendment 3, and the run report section "Amendment 3 harness-pin follow-up".
+Current work: P2-T3 amendment 4 (DRAFT, not approved) proposes replacing amendment 3's successful-CI condition with an exact-head **expected-red** ordinary run: ten jobs and every control pass, and the database matrix fails at the unchanged PostgreSQL image gate before database creation. It was drafted by Claude on owner direction, so it needs a Codex check and owner approval; hosted CI needs a further separate authorization because the workflow includes the database matrix. No run has been made. Image disposition and SQL acceptance stay separate and open, and the live probe size, duration and disk use for both platforms remain a pre-release gate. See [amendment 4](../agents/plans/P2-T3-image-revision-4-amendment-4.md) and [r15](../agents/reviews/P2-T3-r15.md).
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED (r15); amend “successful ordinary CI” to expected-red exact-head validation through unchanged pre-database image-gate failure; hosted CI needs separate owner authorization; local suites pass; live probe measurement remains pre-release gate | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-25 |
+| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED (r15); amendment 4 expected-red CI criterion DRAFT, awaiting Codex check and owner approval; hosted CI needs separate owner authorization; image disposition, SQL acceptance and live probe measurement remain open | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-25 |
 
 ## Task evidence and notes
 
