@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T3 amendment 4 remains DRAFT pending owner approval. Review r16 checked and revised its expected-red evidence: exact-run job results, source/gate identity, and the image-gate failure before database creation. No eligible CI candidate H exists while the amendment is unapproved; `8060864` is only the draft head. Hosted CI still needs separate current-session authorization. Image disposition and SQL acceptance remain open, as do the pre-release live probe size, duration, and disk measurements for both platforms. See [amendment 4](../agents/plans/P2-T3-image-revision-4-amendment-4.md) and [r16](../agents/reviews/P2-T3-r16.md).
+Current work: P2-T3 amendment 4 is PLANNED: the owner approved the r16-revised expected-red CI criterion on 2026-12-25. The CI candidate H is the commit containing this update; its full SHA is reported to Codex to name. Nothing is pushed. Hosted CI still needs separate current-session authorization for that exact H. Image disposition and SQL acceptance remain open, as do the pre-release live probe size, duration and disk measurements for both platforms. See [amendment 4](../agents/plans/P2-T3-image-revision-4-amendment-4.md) and [r16](../agents/reviews/P2-T3-r16.md).
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | MERGED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (`d61d20c`) | 2026-12-21 |
-| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED (r15); revised amendment 4 proposal reviewed r16 and awaits owner approval; no eligible H until approval is recorded; hosted CI needs separate owner authorization; image disposition, SQL acceptance and live probe measurement remain open | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-25 |
+| P2-T3 | `phase-2/budget-accounting` | CHANGES_REQUESTED (r15); amendment 4 PLANNED (owner approved); awaiting Codex naming of candidate H and separate owner authorization for hosted CI; image disposition, SQL acceptance and live probe measurement remain open | [PR #43](https://github.com/MenaceHecker/AgentPlane/pull/43) draft | 2026-12-25 |
 
 ## Task evidence and notes
 
