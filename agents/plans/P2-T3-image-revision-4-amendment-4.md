@@ -1,6 +1,6 @@
 # Plan amendment 4: P2-T3 expected-red CI criterion for review closure
 
-Status: DRAFT (proposed; needs owner approval)
+Status: PLANNED (revised proposal at `cb4a9a4`, reviewed in r16; owner approved 2026-12-25. Hosted CI is not authorized by this approval.)
 Branch: `phase-2/budget-accounting`
 Parent: amendment 3 as revised at `ab824a8`; review r15 at `b970343`
 Drafted by: Claude (executor), at the owner's direction. Planning is normally Codex's role, so Codex should
