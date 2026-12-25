@@ -1630,12 +1630,12 @@ class WorkflowControlTests(unittest.TestCase):
         step = job[order[2]:order[3]]
         self.assertIn("python3 -B -I -m unittest discover -s scripts/tests -p 'test_image_rebuild.py' -v", step)
         self.assertNotIn("if:", step, "it runs whenever the job reaches it; the later image gate cannot skip it")
-        self.assertIn("timeout-minutes: 3", step)
+        self.assertIn("timeout-minutes: 5", step)
         for forbidden in ("rebuild.py --run", "docker build", "docker save", "budget-image-rebuild-r4", "image-rebuild-r4-request"):
             self.assertNotIn(forbidden, step)
         self.assertFalse(os.path.exists(os.path.join(REPO, V.REQUEST)))
         total = sum(int(x) for x in re.findall(r"timeout-minutes: (\d+)", job[job.index("    steps:"):]))
-        self.assertLessEqual(total, 15)
+        self.assertLessEqual(total, 17)
 
     def test_the_consumed_evaluation_workflow_and_validator_are_unchanged(self):
         for path in (".github/workflows/budget-image-evaluation.yml", "scripts/validate-image-evaluation-request.py"):

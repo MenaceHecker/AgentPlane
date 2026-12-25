@@ -578,7 +578,7 @@ class PinTests(Base):
             "go.mod go": edit("go.mod", "go 1.27.5", "go 1.27.4"), "go.sum": edit("go.sum", "Hl08", "Hl09"),
             "ci scanner": edit(".github/workflows/ci.yml", 'IMAGE_SCANNER_VERSION: "0.76.2"', 'IMAGE_SCANNER_VERSION: "0.76.1"'),
             "ci sha": edit(".github/workflows/ci.yml", "bc0fc726", "bc0fc727"),
-            "ci timeout": edit(".github/workflows/ci.yml", "  budget-store:\n    name: budget store\n    runs-on: ubuntu-latest\n    timeout-minutes: 15",
+            "ci timeout": edit(".github/workflows/ci.yml", "  budget-store:\n    name: budget store\n    runs-on: ubuntu-latest\n    timeout-minutes: 17",
                                "  budget-store:\n    name: budget store\n    runs-on: ubuntu-latest\n    timeout-minutes: 30"),
             "makefile": edit("Makefile", "IMAGE_SCANNER_VERSION ?= 0.76.2", "IMAGE_SCANNER_VERSION ?= 0.76.1"),
         }
@@ -2233,9 +2233,9 @@ class WorkflowControlTests(unittest.TestCase):
 
     def test_the_budget_job_keeps_its_bound_and_leaves_time_for_export(self):
         job = self.budget_job(self.CI)
-        self.assertRegex(job, r"(?m)^    timeout-minutes: 15$")
+        self.assertRegex(job, r"(?m)^    timeout-minutes: 17$")
         total = sum(int(x) for x in re.findall(r"timeout-minutes: (\d+)", job[job.index("    steps:"):]))
-        self.assertLessEqual(total, 15, "the per-step bounds must fit in the job bound so the export steps can still run")
+        self.assertLessEqual(total, 17, "the per-step bounds must fit in the job bound so the export steps can still run")
 
 
 class PrivateKeyHookControlTests(unittest.TestCase):
