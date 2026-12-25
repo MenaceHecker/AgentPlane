@@ -1,50 +1,46 @@
 # Plan amendment 3: P2-T3 offline CI timeout
 
-Status: PLANNED — owner directed this revision
+Status: PLANNED — owner-directed follow-up
 Branch: `phase-2/budget-accounting`
 Parent: amendment 2 at `f17e4a8`; r14-reviewed code fix at `0d0e891`
-Scope: close r14-1 only. Choose option 1: job bound 15→17 minutes and offline rebuild step 3→5 minutes. Keep the existing 4-minute harness step and 6-minute database step unchanged.
+Prior implementation: `8511373` (workflow), `b226efa` (timeout tests)
+Scope: align the budget-store harness's remaining job-timeout pin with the already implemented 17-minute job bound. This follow-up permits exactly `scripts/test-budget-store.py:308–309`; it adds no runtime, image, request, release, or SQL scope.
 
 ## Goal and rationale
 
-The complete `test_image_rebuild.py` suite remains intact. The two timed-out CI runs spent 182.9 and 191.1 seconds in the rebuild-controls step, exceeding the existing 180-second bound. The job's step limits currently total 15 minutes. Raise the budget-store job ceiling to 17 minutes and the rebuild-controls step ceiling to 5 minutes, preserving the other step limits and leaving two minutes of job headroom for unbounded setup/validation/export work.
+The approved option 1 raises the budget-store job timeout from 15 to 17 minutes and the `Offline rebuild-tooling controls` step from 3 to 5 minutes, while preserving the 4-minute harness and 6-minute database-step bounds. The workflow and five timeout assertions were changed in `8511373` and `b226efa`, but `validate_pins` still rejects any job bound other than 15. That causes the budget-store offline suite to fail and makes both CI `--check` and the database-matrix execution fail at pin validation.
 
-## Exact authorized file changes
+## Exact authorized change
 
-1. `.github/workflows/ci.yml`
-   - In `jobs.budget-store`, change the job-level `timeout-minutes` from `15` to `17`.
-   - In the step named `Offline rebuild-tooling controls`, change `timeout-minutes` from `3` to `5`.
-   - Do not change any other job/step timeout, command, condition, workflow trigger, or matrix.
-2. `scripts/tests/test_image_rebuild.py`
-   - In `test_the_rebuild_suite_runs_in_ordinary_ci_after_gitleaks_and_before_the_image_gate`, update the expected step timeout from `3` to `5`.
-   - In the same test, update the sum-of-step-timeouts ceiling from `15` to `17`.
-3. `scripts/tests/test_budget_store.py`
-   - In `test_repository_disagreement_is_rejected`, update only the expected `budget-store` job timeout substring from `15` to `17`; keep the mutation to `30`, so the control still proves that an incorrect job timeout is rejected.
-   - In `test_the_budget_job_keeps_its_bound_and_leaves_time_for_export`, update the pinned job timeout regex from `15` to `17` and the sum-of-step-timeouts ceiling from `15` to `17`.
+1. `scripts/test-budget-store.py` lines 308–309 only:
+   - Change the `validate_pins` regex from `^    timeout-minutes: 15$` to `^    timeout-minutes: 17$`.
+   - Change its corresponding diagnostic from `timeout-minutes: 15` to `timeout-minutes: 17`.
+   - Do not change any other logic or string in this file.
 
-These are the only test assertions the executor may change. Preserve every test, mutation control, assertion other than those five literal/bound expectations, and both complete test commands. In particular, do not reduce the harness-control or database-matrix limits to fit the old 15-minute job ceiling.
+No other consumer of the **budget-store job**'s 15-minute bound was found. `scripts/tests/test_budget_store.py:2185` asserts `timeout-minutes: 15` in `self.EVAL`, the separate `.github/workflows/budget-image-evaluation.yml` workflow; it is not the budget-store job pin and must remain unchanged. Historical report text and the original P2-T3 plan's earlier 15-minute description remain historical; amendment 3's 17-minute bound supersedes the latter for this CI job.
+
+## Source-hash effect
+
+`scripts/test-budget-store.py` is included in `rebuild.py`'s `REBUILD_SOURCE_FILES`. The rebuild lifecycle records its current SHA-256 in `source.json`, and the downloaded checker compares that recorded digest with the file in the checked-out source. Changing lines 308–309 therefore changes the recorded source-file hash on a future rebuild, as intended. There is no separate fixed expected digest for this file in `REBUILD_SOURCE_FILES`, `inputs.json`, or the plan that needs updating. The eventual request's `source_sha` must refer to the commit containing this change; no request has been released, so there is no existing request to revise. Do not change `REBUILD_SOURCE_FILES` or related source pins for this edit.
 
 ## Commit list
 
-1. `ci(ci): expand budget-store job timeout` — the two workflow values above.
-2. `test(ci): update budget job timeout assertions` — only the exact assertions listed above.
-3. `docs(agents): record P2-T3 CI timeout run` — record the raw local test/check results and the hosted-CI authorization status in `agents/runs/P2-T3.md`.
-4. `docs: update P2-T3 progress` — record the new planned bounds and remaining gates in `docs/PROGRESS.md`.
+1. `fix(ci): align budget-store harness timeout pin` — change only the two lines above.
+2. `docs(agents): record P2-T3 harness pin correction` — append raw local acceptance results and hosted-CI authorization status to `agents/runs/P2-T3.md`.
+3. `docs: update P2-T3 harness pin status` — update `docs/PROGRESS.md`.
 
 ## Acceptance checks
 
-- [ ] Inspect the diff: only the two named workflow values and the five exact test expectations/bounds above change in code/tests.
-- [ ] Run the complete offline rebuild suite and complete offline budget-store suite; record raw results.
+- [ ] Inspect the diff: exactly the two `validate_pins` lines change in `scripts/test-budget-store.py`; no test assertion, workflow, product, or source-file list changes.
+- [ ] Run the complete offline budget-store suite and complete offline rebuild suite; record raw results. The disposable-clone result of 122 budget-store and 137 rebuild tests is prior evidence, not a substitute for this branch's result.
+- [ ] `scripts/test-budget-store.py --check` accepts the 17-minute job timeout when run with its pinned tool prerequisites; if a prerequisite is unavailable, report that separately rather than attributing it to this pin.
 - [ ] `git diff --check` exits 0.
 - [ ] Do not claim local/offline tests as a successful hosted CI run.
-- [ ] A successful ordinary CI run on the exact implementation head remains required before r14 can be reconsidered.
 
 ## Hosted CI authorization
 
-The ordinary CI workflow runs the `Complete database matrix` step, so owner approval of this plan does not authorize dispatching that hosted run. After implementation and local checks, Claude must stop and report the exact candidate head. The owner must then separately authorize pushing that exact head and starting the ordinary hosted CI run, explicitly acknowledging that it executes the budget-store database matrix. Without that separate current-session authorization, do not push, dispatch, or otherwise trigger CI; record hosted CI as blocked. Do not use an alternate workflow or claim a passing CI result from an earlier head.
+Successful ordinary CI remains required before r14 can be reconsidered. The workflow includes the `Complete database matrix` step. After local implementation/checks, Claude must stop and report the exact candidate head. The owner must separately authorize pushing that exact head and triggering ordinary CI, explicitly acknowledging that the hosted run executes the budget-store database matrix. Without that separate current-session authorization, do not push or trigger CI; record it as blocked. Do not use an alternate workflow or claim a pass from an earlier head.
 
-## Executor limits and remaining gate
+## Remaining gate and limits
 
-Do not change product code, test behavior outside the exact assertions above, scanners, evaluators, runtime pins, workflows other than the two values above, or other timeout bounds. Do not release a request, merge, set `APPROVED_PLAN_COMMIT`, or start any Docker, build, scan, database, or cloud operation.
-
-The real compiler-probe archive size, duration, and runner disk use for both platforms remain a separate pre-release gate and require separate owner-authorized live measurement. This CI amendment does not authorize those operations.
+The real compiler-probe archive size, duration, and runner disk use for both platforms remain a separate pre-release gate and require separate owner-authorized live measurements. This follow-up does not authorize a probe, Docker, build, scan, database, cloud, request, release, or merge operation. `APPROVED_PLAN_COMMIT` remains unset.
