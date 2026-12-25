@@ -1,0 +1,102 @@
+{
+  "observed_at": "2026-12-23T17:26:55.305627+00:00",
+  "scope": "read-only metadata/source; no image layers, build or scan",
+  "files": [
+    {
+      "path": "postgres-index.json",
+      "url": "https://registry-1.docker.io/v2/library/postgres/manifests/17.12-bookworm",
+      "bytes": 6496,
+      "sha256": "b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8"
+    },
+    {
+      "path": "postgres-amd64-manifest.json",
+      "url": "https://registry-1.docker.io/v2/library/postgres/manifests/sha256:c971265bf9c7e0a53d124a8d1d08ec8ced4d51476eba8ae119301a925f8b83f5",
+      "bytes": 3453,
+      "sha256": "c971265bf9c7e0a53d124a8d1d08ec8ced4d51476eba8ae119301a925f8b83f5"
+    },
+    {
+      "path": "postgres-amd64-config.json",
+      "url": "https://registry-1.docker.io/v2/library/postgres/blobs/sha256:41bd62b1c39c6fc5d2d7d29f684f5a0039f7ffecd215e31a92a807494c201b09",
+      "bytes": 10157,
+      "sha256": "41bd62b1c39c6fc5d2d7d29f684f5a0039f7ffecd215e31a92a807494c201b09"
+    },
+    {
+      "path": "postgres-arm64-manifest.json",
+      "url": "https://registry-1.docker.io/v2/library/postgres/manifests/sha256:b8c48310284a3933076303c9dec9aaab124e08ffd58d974a6241487a8860f23f",
+      "bytes": 3455,
+      "sha256": "b8c48310284a3933076303c9dec9aaab124e08ffd58d974a6241487a8860f23f"
+    },
+    {
+      "path": "postgres-arm64-config.json",
+      "url": "https://registry-1.docker.io/v2/library/postgres/blobs/sha256:943ee40f960dd5a990c54e1384cfef9a9b82fcc6cdae37667032df1a9174d976",
+      "bytes": 10172,
+      "sha256": "943ee40f960dd5a990c54e1384cfef9a9b82fcc6cdae37667032df1a9174d976"
+    },
+    {
+      "path": "golang-index.json",
+      "url": "https://registry-1.docker.io/v2/library/golang/manifests/1.27.5-bookworm",
+      "bytes": 6526,
+      "sha256": "d545147393d9f53226bb60624f0f53a6173493c9d3eb456ec800e15b9152036e"
+    },
+    {
+      "path": "golang-amd64-manifest.json",
+      "url": "https://registry-1.docker.io/v2/library/golang/manifests/sha256:d0734662b38262ef9459e5e277c06ecc8764b0e0fe423832aad928f1be565a65",
+      "bytes": 2322,
+      "sha256": "d0734662b38262ef9459e5e277c06ecc8764b0e0fe423832aad928f1be565a65"
+    },
+    {
+      "path": "golang-amd64-config.json",
+      "url": "https://registry-1.docker.io/v2/library/golang/blobs/sha256:0a8feea804651ce50932b36253b27566fe2bdca8289455a324aae2da2375dbce",
+      "bytes": 3062,
+      "sha256": "0a8feea804651ce50932b36253b27566fe2bdca8289455a324aae2da2375dbce"
+    },
+    {
+      "path": "golang-arm64-manifest.json",
+      "url": "https://registry-1.docker.io/v2/library/golang/manifests/sha256:ae5b1b9a61c994354fa569b38ad9197e028ef7b56aeaae78135200eceb18bd82",
+      "bytes": 2324,
+      "sha256": "ae5b1b9a61c994354fa569b38ad9197e028ef7b56aeaae78135200eceb18bd82"
+    },
+    {
+      "path": "golang-arm64-config.json",
+      "url": "https://registry-1.docker.io/v2/library/golang/blobs/sha256:d28cb4d0da671bc69a3d7f912c65b4e72a882339196fccda1bbe9ef58ea24343",
+      "bytes": 3075,
+      "sha256": "d28cb4d0da671bc69a3d7f912c65b4e72a882339196fccda1bbe9ef58ea24343"
+    },
+    {
+      "path": "gosu-release.json",
+      "url": "https://api.github.com/repos/tianon/gosu/releases/tags/1.20",
+      "bytes": 33844,
+      "sha256": "d6533288332b99814803574c92f1e242513c338574f6f7d37346c8d8872fe507"
+    },
+    {
+      "path": "gosu-tag.json",
+      "url": "https://api.github.com/repos/tianon/gosu/git/ref/tags/1.20",
+      "bytes": 323,
+      "sha256": "5b582f6df15a73d08c26ae759e58e0cef268d6583c4690730c561573357c5616"
+    },
+    {
+      "path": "official-postgres.txt",
+      "url": "https://raw.githubusercontent.com/docker-library/official-images/master/library/postgres",
+      "bytes": 4237,
+      "sha256": "bfbbbaf88be0d5040ad4109bbf3037c0d0ef84177ec5e7a8a96959436e33e554"
+    },
+    {
+      "path": "postgres-Dockerfile.txt",
+      "url": "https://raw.githubusercontent.com/docker-library/postgres/5f4fd2610c1a678ef1bc7ec2962e39f32d895387/17/bookworm/Dockerfile",
+      "bytes": 10045,
+      "sha256": "9357a8df9558191596a24de3c2d98ef9e2dccc0e02047adc739109f28c53c06a"
+    },
+    {
+      "path": "gosu-source.tar.gz",
+      "url": "https://codeload.github.com/tianon/gosu/tar.gz/refs/tags/1.20",
+      "bytes": 18156,
+      "sha256": "207a2045e890d3ca3326027c5f585733085960b401a49dbc00e3bb628c054cf8"
+    },
+    {
+      "path": "historical-findings.json",
+      "source": "derived from committed six scan/trivy-report.json files at 3d29ed8; severity HIGH/CRITICAL with nonempty FixedVersion",
+      "bytes": 5268,
+      "sha256": "d934269d739cb66053b1d6f0aa2d0471ef1d379cbe94ad92e5900879b774c392"
+    }
+  ]
+}

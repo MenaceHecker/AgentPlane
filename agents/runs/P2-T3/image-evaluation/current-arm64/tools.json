@@ -1,0 +1,16 @@
+{
+  "binaries": {
+    "docker": {
+      "sha256": "94128e4afada0d46de642165e79dd70beb08e6775014648013283ed901b68248"
+    },
+    "trivy": {
+      "sha256": "7844c3851b28470b6d7f0975fa0b3262c5b2272c9a54a91f522801bb8926f51f"
+    }
+  },
+  "docker_client": "28.0.4",
+  "docker_platform": "linux/arm64",
+  "docker_server": "28.0.4",
+  "python": "3.12.16",
+  "trivy": "Version: 0.76.2",
+  "uname": "Linux 7.0.0-1020-azure aarch64"
+}

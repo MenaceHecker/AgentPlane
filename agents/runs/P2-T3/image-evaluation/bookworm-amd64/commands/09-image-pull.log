@@ -1,0 +1,64 @@
+docker.io/library/postgres@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8: Pulling from library/postgres
+4f533ded4139: Pulling fs layer
+874fa737613a: Pulling fs layer
+9874add2db36: Pulling fs layer
+115d93459873: Pulling fs layer
+fd9b637ab687: Pulling fs layer
+8f6e64552619: Pulling fs layer
+4bf4895930ec: Pulling fs layer
+1a22273b9e84: Pulling fs layer
+1dd8efd42225: Pulling fs layer
+f439c8fcacb4: Pulling fs layer
+3e74bd71323f: Pulling fs layer
+e83aa9dfadac: Pulling fs layer
+e0d4d13ac81e: Pulling fs layer
+115d93459873: Waiting
+fd9b637ab687: Waiting
+8f6e64552619: Waiting
+4bf4895930ec: Waiting
+1a22273b9e84: Waiting
+1dd8efd42225: Waiting
+e83aa9dfadac: Waiting
+f439c8fcacb4: Waiting
+3e74bd71323f: Waiting
+e0d4d13ac81e: Waiting
+874fa737613a: Verifying Checksum
+874fa737613a: Download complete
+9874add2db36: Verifying Checksum
+9874add2db36: Download complete
+115d93459873: Verifying Checksum
+115d93459873: Download complete
+fd9b637ab687: Verifying Checksum
+fd9b637ab687: Download complete
+8f6e64552619: Verifying Checksum
+8f6e64552619: Download complete
+4bf4895930ec: Verifying Checksum
+4bf4895930ec: Download complete
+4f533ded4139: Verifying Checksum
+4f533ded4139: Download complete
+1a22273b9e84: Download complete
+f439c8fcacb4: Verifying Checksum
+f439c8fcacb4: Download complete
+e83aa9dfadac: Verifying Checksum
+e83aa9dfadac: Download complete
+3e74bd71323f: Download complete
+e0d4d13ac81e: Verifying Checksum
+e0d4d13ac81e: Download complete
+1dd8efd42225: Verifying Checksum
+1dd8efd42225: Download complete
+4f533ded4139: Pull complete
+874fa737613a: Pull complete
+9874add2db36: Pull complete
+115d93459873: Pull complete
+fd9b637ab687: Pull complete
+8f6e64552619: Pull complete
+4bf4895930ec: Pull complete
+1a22273b9e84: Pull complete
+1dd8efd42225: Pull complete
+f439c8fcacb4: Pull complete
+3e74bd71323f: Pull complete
+e83aa9dfadac: Pull complete
+e0d4d13ac81e: Pull complete
+Digest: sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+Status: Downloaded newer image for postgres@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+docker.io/library/postgres:17.12-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8

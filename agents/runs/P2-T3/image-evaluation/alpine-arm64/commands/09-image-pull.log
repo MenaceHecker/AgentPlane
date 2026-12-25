@@ -1,0 +1,46 @@
+docker.io/library/postgres@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325: Pulling from library/postgres
+a41bd753a09b: Pulling fs layer
+cf2e888b8458: Pulling fs layer
+b239e86e8a15: Pulling fs layer
+ad69d16e9605: Pulling fs layer
+e205c09bcfe5: Pulling fs layer
+cb624abf7506: Pulling fs layer
+31172207f848: Pulling fs layer
+67e06e15bee5: Pulling fs layer
+405e9d0db357: Pulling fs layer
+cb624abf7506: Waiting
+31172207f848: Waiting
+67e06e15bee5: Waiting
+405e9d0db357: Waiting
+ad69d16e9605: Waiting
+e205c09bcfe5: Waiting
+cf2e888b8458: Verifying Checksum
+cf2e888b8458: Download complete
+b239e86e8a15: Verifying Checksum
+b239e86e8a15: Download complete
+a41bd753a09b: Verifying Checksum
+a41bd753a09b: Download complete
+a41bd753a09b: Pull complete
+ad69d16e9605: Verifying Checksum
+ad69d16e9605: Download complete
+cb624abf7506: Verifying Checksum
+cb624abf7506: Download complete
+31172207f848: Verifying Checksum
+31172207f848: Download complete
+67e06e15bee5: Verifying Checksum
+67e06e15bee5: Download complete
+e205c09bcfe5: Verifying Checksum
+e205c09bcfe5: Download complete
+405e9d0db357: Verifying Checksum
+405e9d0db357: Download complete
+cf2e888b8458: Pull complete
+b239e86e8a15: Pull complete
+ad69d16e9605: Pull complete
+e205c09bcfe5: Pull complete
+cb624abf7506: Pull complete
+31172207f848: Pull complete
+67e06e15bee5: Pull complete
+405e9d0db357: Pull complete
+Digest: sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+Status: Downloaded newer image for postgres@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+docker.io/library/postgres:17.12-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325

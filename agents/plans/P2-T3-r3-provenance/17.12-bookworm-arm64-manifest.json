@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "config": {
+    "mediaType": "application/vnd.oci.image.config.v1+json",
+    "digest": "sha256:943ee40f960dd5a990c54e1384cfef9a9b82fcc6cdae37667032df1a9174d976",
+    "size": 10172
+  },
+  "layers": [
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:e8aec582d9747d2837a39db4c7b4a443b1e28562159b1ad600f6237f25b83900",
+      "size": 28154115
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:3321d3a2281560334a9b36a1a1888e612cd13b9112dfd1b045c0b942f9ea1ba5",
+      "size": 1324
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:dcb6acf1b3ee30fa1c13b1f801ede95b9792e59f8c6374b090a86bcd72c4eb29",
+      "size": 4519537
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:802befafc5af75006b675325d735c7ce8c71c358759bda8704f4cbdfa5282f30",
+      "size": 1204640
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:4263c2fa9f688f27afb2e32ee1ee4a234d7a1444a691223328832577821e9196",
+      "size": 8066574
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:1001c1925a24d17b68e078cd379ec6a4ac8bf14cb32e7b45a3b027e419435b3e",
+      "size": 1112909
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:f05972c1e49c9a9ad45ef73cd2605db118b802b306cf32bc923452fb49368c7a",
+      "size": 116
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:77a8e1fe1413372f91b135082dba0cb507c482033d00bb542f6e9b512d309974",
+      "size": 3144
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:6b1cf2d92dc080a4671a83f054a165238194c8dd3565c4f1281da2b2b11546b4",
+      "size": 117358539
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:8a545a12ae2db27b895c24352fa029904fe74420f5f2eee3bdb2de7d50ebb22d",
+      "size": 10351
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:25639b714be606d924777030c24eeab9e51811150722d9b39489a2bba50f9eb1",
+      "size": 166
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:ba4e78462414a8835582b5e2f4773a7d7c195eca54f16284b1b42180501dc008",
+      "size": 6174
+    },
+    {
+      "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip",
+      "digest": "sha256:f9b5e010207f3bc77caff66b62be681dc7d70b7b836289fa2e75331623631f1d",
+      "size": 185
+    }
+  ],
+  "annotations": {
+    "com.docker.official-images.bashbrew.arch": "arm64v8",
+    "org.opencontainers.image.base.digest": "sha256:898b9f95fe67a02cfcc6bf94ad4876c4294e434edc9052e858cb430c2af40ec5",
+    "org.opencontainers.image.base.name": "debian:bookworm-slim",
+    "org.opencontainers.image.created": "2026-12-19T02:35:20Z",
+    "org.opencontainers.image.revision": "5f4fd2610c1a678ef1bc7ec2962e39f32d895387",
+    "org.opencontainers.image.source": "https://github.com/docker-library/postgres.git#5f4fd2610c1a678ef1bc7ec2962e39f32d895387:17/bookworm",
+    "org.opencontainers.image.url": "https://hub.docker.com/_/postgres",
+    "org.opencontainers.image.version": "17.12-bookworm"
+  }
+}

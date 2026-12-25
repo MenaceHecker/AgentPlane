@@ -1,0 +1,17 @@
+2026-12-22T17:03:48Z	INFO	[vulndb] Need to update DB
+2026-12-22T17:03:48Z	INFO	[vulndb] Downloading vulnerability DB...
+2026-12-22T17:03:48Z	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-22T17:03:53Z	INFO	[vulndb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-22T17:03:53Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-22T17:03:54Z	INFO	Detected OS	family="alpine" version="3.25.1"
+2026-12-22T17:03:54Z	WARN	This OS version is not on the EOL list	family="alpine" version="3.25"
+2026-12-22T17:03:54Z	INFO	[alpine] Detecting vulnerabilities...	os_version="3.25" repository="" pkg_num=45
+2026-12-22T17:03:54Z	INFO	Number of language-specific files	num=1
+2026-12-22T17:03:54Z	INFO	[gobinary] Detecting vulnerabilities...
+2026-12-22T17:03:54Z	WARN	Using severities from other vendors for some vulnerabilities. Read https://trivy.dev/docs/v0.76/guide/scanner/vulnerability#severity-selection for details.
+
+📣 [34mNotices:[0m
+  - Version 0.77.0 of Trivy is now available, current version is 0.76.2
+
+To suppress version checks, run Trivy scans with the --skip-version-check flag
+

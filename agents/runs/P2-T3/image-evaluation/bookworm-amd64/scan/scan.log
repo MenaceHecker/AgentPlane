@@ -1,0 +1,16 @@
+2026-12-22T17:03:09Z	INFO	[vulndb] Need to update DB
+2026-12-22T17:03:09Z	INFO	[vulndb] Downloading vulnerability DB...
+2026-12-22T17:03:09Z	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-22T17:03:14Z	INFO	[vulndb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-db:2"
+2026-12-22T17:03:14Z	INFO	[vuln] Vulnerability scanning is enabled
+2026-12-22T17:03:17Z	INFO	Detected OS	family="debian" version="12.15"
+2026-12-22T17:03:17Z	INFO	[debian] Detecting vulnerabilities...	os_version="12" pkg_num=155
+2026-12-22T17:03:17Z	INFO	Number of language-specific files	num=1
+2026-12-22T17:03:17Z	INFO	[gobinary] Detecting vulnerabilities...
+2026-12-22T17:03:17Z	WARN	Using severities from other vendors for some vulnerabilities. Read https://trivy.dev/docs/v0.76/guide/scanner/vulnerability#severity-selection for details.
+
+📣 [34mNotices:[0m
+  - Version 0.77.0 of Trivy is now available, current version is 0.76.2
+
+To suppress version checks, run Trivy scans with the --skip-version-check flag
+

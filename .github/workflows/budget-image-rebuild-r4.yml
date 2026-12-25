@@ -1,0 +1,136 @@
+name: budget-image-rebuild-r4
+
+# P2-T3 Revision 4 (option b): ONE bounded, native build-and-scan of PostgreSQL 17.12-bookworm with only
+# /usr/local/bin/gosu replaced by gosu 1.20 compiled with Go 1.27.5. Two attempts in total (linux/amd64 and linux/arm64),
+# each: scan the compiler image, ONE docker build, ONE docker save, scan the rebuilt image. No retry, no database, no
+# container of the rebuilt image, no registry publication. It is triggered only by a push to the task branch that adds the
+# request record, which exists only after a separate owner release of the reviewed source, and never by a pull request,
+# schedule or manual dispatch. The validator below also refuses everything while the Revision 4 plan commit constant is unset.
+on:
+  push:
+    branches: [phase-2/budget-accounting]
+    paths:
+      - agents/runs/P2-T3/image-rebuild-r4-request.json
+
+# Read-only token, no secrets, no registry credential, no write permission of any kind.
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  IMAGE_SCANNER_VERSION: "0.76.2"
+
+jobs:
+  rebuild:
+    name: rebuild ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - {platform: linux/amd64, runner: ubuntu-24.04, trivy_asset: Linux-64bit, trivy_sha256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf, gitleaks_asset: linux_x64}
+          - {platform: linux/arm64, runner: ubuntu-24.04-arm, trivy_asset: Linux-ARM64, trivy_sha256: ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3, gitleaks_asset: linux_arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the request names a source commit and a plan commit whose ancestry is verified
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      # Refuse before anything is pulled or built: a rerun, another ref or workflow, an unset or different plan commit,
+      # a different input manifest, an altered request or extra changes.
+      - name: Validate the one-time request
+        run: python3 -I scripts/validate-image-rebuild-request.py --platform "${{ matrix.platform }}"
+      - name: Check the pinned inputs offline
+        run: python3 -I scripts/budget-image-rebuild/rebuild.py --check
+      - name: Install Trivy and gitleaks (checksum-verified)
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}"
+          tbase="https://github.com/aquasecurity/trivy/releases/download/v${IMAGE_SCANNER_VERSION}"
+          tfile="trivy_${IMAGE_SCANNER_VERSION}_${{ matrix.trivy_asset }}.tar.gz"
+          curl -fsSLO "${tbase}/${tfile}"
+          curl -fsSLO "${tbase}/trivy_${IMAGE_SCANNER_VERSION}_checksums.txt"
+          grep " ${tfile}\$" "trivy_${IMAGE_SCANNER_VERSION}_checksums.txt" | sha256sum -c -
+          echo "${{ matrix.trivy_sha256 }}  ${tfile}" | sha256sum -c -
+          tar -xzf "${tfile}" -C "${RUNNER_TEMP}" trivy
+          gbase="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          gfile="gitleaks_${GITLEAKS_VERSION}_${{ matrix.gitleaks_asset }}.tar.gz"
+          curl -fsSLO "${gbase}/${gfile}"
+          curl -fsSLO "${gbase}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${gfile}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum -c -
+          tar -xzf "${gfile}" -C "${RUNNER_TEMP}" gitleaks
+          echo "${RUNNER_TEMP}" >> "${GITHUB_PATH}"
+      # Bounded: the harness enforces a 27-minute absolute deadline split into compiler (8), source (3), build/export (8)
+      # and final-scan (8) phases; this step bound only backs it up. No retry, emulation or local Docker fallback.
+      - name: Build and scan on the native platform
+        id: rebuild
+        timeout-minutes: 28
+        run: >-
+          python3 -I scripts/budget-image-rebuild/rebuild.py --run --platform "${{ matrix.platform }}"
+          --evidence "${RUNNER_TEMP}/rebuild-evidence" --archive-dir "${RUNNER_TEMP}/rebuild-archive"
+      - name: Re-derive the evidence and the archive
+        id: rederive
+        if: ${{ always() && steps.rebuild.conclusion != 'skipped' }}
+        run: >-
+          python3 -I scripts/budget-image-rebuild/rebuild.py --check-evidence "${RUNNER_TEMP}/rebuild-evidence"
+          --archive "${RUNNER_TEMP}/rebuild-archive/P2-T3-image-rebuild-r4-${{ matrix.platform == 'linux/amd64' && 'linux-amd64' || 'linux-arm64' }}.tar"
+      # Built in private staging and secret-checked there by the pinned gitleaks BEFORE anything is printed or uploaded;
+      # on a failed check only safe withholding metadata reaches the printed and uploaded directory.
+      - name: Export evidence
+        id: export
+        if: ${{ always() }}
+        run: >-
+          python3 -I scripts/export-budget-evidence.py --kind image-rebuild
+          --label "rebuild-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}"
+          --gitleaks "${RUNNER_TEMP}/gitleaks"
+          --evidence "${RUNNER_TEMP}/rebuild-evidence" --export "${RUNNER_TEMP}/rebuild-export"
+      - name: Show the complete retained output
+        if: ${{ always() }}
+        run: |
+          set +e
+          cd "${RUNNER_TEMP}/rebuild-export" || exit 0
+          find . -type f | LC_ALL=C sort | while read -r f; do echo "=== ${f} ($(wc -c < "${f}") bytes)"; cat "${f}"; echo; done
+      # The downloaded layout is verified strictly BEFORE any upload: export-manifest.json inventory plus INDEX.json, no extra file.
+      - name: Verify the export layout
+        if: ${{ always() }}
+        run: >-
+          python3 -I scripts/budget-image-rebuild/rebuild.py --check-evidence "${RUNNER_TEMP}/rebuild-export"
+          --archive "${RUNNER_TEMP}/rebuild-archive/P2-T3-image-rebuild-r4-${{ matrix.platform == 'linux/amd64' && 'linux-amd64' || 'linux-arm64' }}.tar"
+      # Archive eligibility is decided here, independently of the log export: only a complete passing re-derivation of this
+      # exact file (identity, inventory, both gates) is eligible. The step output carries the exact validated path; nothing
+      # is tested with hashFiles (it only sees GITHUB_WORKSPACE, and the archive lives under RUNNER_TEMP).
+      - name: Decide archive publication
+        id: eligible
+        if: ${{ always() }}
+        run: >-
+          python3 -I scripts/budget-image-rebuild/rebuild.py --archive-eligible "${RUNNER_TEMP}/rebuild-evidence"
+          --archive-dir "${RUNNER_TEMP}/rebuild-archive" --github-output "${GITHUB_OUTPUT}"
+      - name: Upload evidence
+        if: ${{ always() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-rebuild-evidence-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
+          path: ${{ runner.temp }}/rebuild-export
+          retention-days: 7
+          if-no-files-found: error
+      # A separate private artifact of the one exact cleared file, never a registry publication or a Git commit.
+      - name: Upload the native archive
+        if: ${{ always() && steps.export.outcome == 'success' && steps.eligible.outputs.eligible == 'true' }}
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-rebuild-archive-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.platform == 'linux/amd64' && 'amd64' || 'arm64' }}
+          path: ${{ steps.eligible.outputs.path }}
+          retention-days: 7
+          if-no-files-found: error
+      # A passing re-derivation whose archive was not retained is a failure, never a silent skip.
+      - name: Require the archive of a passing run
+        if: ${{ always() && steps.rederive.outcome == 'success' && (steps.export.outcome != 'success' || steps.eligible.outputs.eligible != 'true') }}
+        run: |
+          echo "the evidence passed but the archive was not cleared for retention" >&2
+          exit 1

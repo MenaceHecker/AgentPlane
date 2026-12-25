@@ -1,0 +1,96 @@
+image-scan: scanning sha256:3ad001d39dd71a345308556d144cc818fd2c208cc734de66563d3853069616a2 (docker image ID sha256:3ad001d39dd71a345308556d144cc818fd2c208cc734de66563d3853069616a2) with Trivy 0.76.2
+image-scan: trivy: 2026-12-22T17:03:55Z	INFO	[vulndb] Need to update DB
+image-scan: trivy: 2026-12-22T17:03:55Z	INFO	[vulndb] Downloading vulnerability DB...
+image-scan: trivy: 2026-12-22T17:03:55Z	INFO	[vulndb] Downloading artifact...	repo="mirror.gcr.io/aquasec/trivy-db:2"
+image-scan: trivy: 2026-12-22T17:04:00Z	INFO	[vulndb] Artifact successfully downloaded	repo="mirror.gcr.io/aquasec/trivy-db:2"
+image-scan: trivy: 2026-12-22T17:04:02Z	INFO	Detected OS	family="alpine" version="3.25.1"
+image-scan: trivy: 2026-12-22T17:04:02Z	INFO	Number of language-specific files	num=1
+image-scan: Trivy 0.76.2, vulnerability database v2 updated 2026-12-22T13:16:59.982225113Z, downloaded 2026-12-22T17:04:00.899396627Z
+image-scan: evidence directory: /home/runner/work/_temp/scan-evidence/scan (trivy-report.json, trivy-version.json, scan.log)
+image-scan: scanner Trivy 0.76.2, image config digest sha256:3ad001d39dd71a345308556d144cc818fd2c208cc734de66563d3853069616a2, OS alpine 3.25.1
+image-scan: targets analyzed: /home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1) (os-pkgs/alpine); usr/local/bin/gosu (lang-pkgs/gobinary)
+image-scan: CRITICAL fixable 1, unfixed 0
+image-scan: HIGH     fixable 32, unfixed 0
+image-scan: MEDIUM   fixable 38, unfixed 0
+image-scan: LOW      fixable 7, unfixed 0
+image-scan: UNKNOWN  fixable 1, unfixed 0
+image-scan: finding CRITICAL CVE-2025-68121 stdlib v1.24.6 -> 1.24.13, 1.25.7, 1.26.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2025-61726 stdlib v1.24.6 -> 1.24.12, 1.25.6 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2025-61729 stdlib v1.24.6 -> 1.24.11, 1.25.5 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-111943 stdlib v1.24.6 -> 1.26.10, 1.27.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-124747 busybox 1.38.0-r9 -> 1.38.0-r12 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding HIGH     CVE-2026-124747 busybox-binsh 1.38.0-r9 -> 1.38.0-r12 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding HIGH     CVE-2026-124747 ssl_client 1.38.0-r9 -> 1.38.0-r12 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding HIGH     CVE-2026-25679 stdlib v1.24.6 -> 1.25.8, 1.26.1 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-27145 stdlib v1.24.6 -> 1.25.11, 1.26.4 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-32280 stdlib v1.24.6 -> 1.25.9, 1.26.2 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-32281 stdlib v1.24.6 -> 1.25.9, 1.26.2 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-32283 stdlib v1.24.6 -> 1.25.9, 1.26.2 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-33811 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-33814 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-33818 stdlib v1.24.6 -> 1.25.13, 1.26.6, 1.27.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-39820 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-39821 stdlib v1.24.6 -> 1.25.13, 1.26.6, 1.27.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-39822 stdlib v1.24.6 -> 1.25.12, 1.26.5, 1.27.0-rc.2 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-39836 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-42499 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-42504 stdlib v1.24.6 -> 1.25.11, 1.26.4 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-56853 stdlib v1.24.6 -> 1.25.13, 1.26.6, 1.27.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-56858 stdlib v1.24.6 -> 1.25.13, 1.26.6, 1.27.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-56859 stdlib v1.24.6 -> 1.25.13, 1.26.6, 1.27.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-56860 stdlib v1.24.6 -> 1.25.13, 1.26.6, 1.27.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-56862 stdlib v1.24.6 -> 1.25.13, 1.26.6, 1.27.0-rc.3 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-78667 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-78669 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-97031 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-97044 stdlib v1.24.6 -> 1.26.12, 1.27.5 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-97048 stdlib v1.24.6 -> 1.26.12, 1.27.5 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-97049 stdlib v1.24.6 -> 1.26.12, 1.27.5 [usr/local/bin/gosu]
+image-scan: finding HIGH     CVE-2026-97053 stdlib v1.24.6 -> 1.26.12, 1.27.5 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-47912 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-58183 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-58185 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-58187 stdlib v1.24.6 -> 1.24.9, 1.25.3 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-58188 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-58189 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-61723 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-61724 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-61725 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-61727 stdlib v1.24.6 -> 1.24.11, 1.25.5 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-61728 stdlib v1.24.6 -> 1.24.12, 1.25.6 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2025-61730 stdlib v1.24.6 -> 1.24.12, 1.25.6 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-27142 stdlib v1.24.6 -> 1.25.8, 1.26.1 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-32282 stdlib v1.24.6 -> 1.25.9, 1.26.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-32288 stdlib v1.24.6 -> 1.25.9, 1.26.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-32289 stdlib v1.24.6 -> 1.25.9, 1.26.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-38753 busybox 1.38.0-r9 -> 1.38.0-r10 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding MEDIUM   CVE-2026-38753 busybox-binsh 1.38.0-r9 -> 1.38.0-r10 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding MEDIUM   CVE-2026-38753 ssl_client 1.38.0-r9 -> 1.38.0-r10 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding MEDIUM   CVE-2026-38755 busybox 1.38.0-r9 -> 1.38.0-r13 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding MEDIUM   CVE-2026-38755 busybox-binsh 1.38.0-r9 -> 1.38.0-r13 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding MEDIUM   CVE-2026-38755 ssl_client 1.38.0-r9 -> 1.38.0-r13 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding MEDIUM   CVE-2026-39823 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-39825 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-39826 stdlib v1.24.6 -> 1.25.10, 1.26.3 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-42505 stdlib v1.24.6 -> 1.25.12, 1.26.5, 1.27.0-rc.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-42507 stdlib v1.24.6 -> 1.25.11, 1.26.4 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-56866 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-78659 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-78660 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-78663 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-94439 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-94440 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-94448 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-97030 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-97032 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-97047 stdlib v1.24.6 -> 1.26.12, 1.27.5 [usr/local/bin/gosu]
+image-scan: finding MEDIUM   CVE-2026-97054 stdlib v1.24.6 -> 1.26.11, 1.27.4 [usr/local/bin/gosu]
+image-scan: finding LOW      CVE-2025-58186 stdlib v1.24.6 -> 1.24.8, 1.25.2 [usr/local/bin/gosu]image-scan: GATE FAILED: 33 fixable HIGH/CRITICAL finding(s).
+
+image-scan: finding LOW      CVE-2025-60876 busybox 1.38.0-r9 -> 1.38.0-r11 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding LOW      CVE-2025-60876 busybox-binsh 1.38.0-r9 -> 1.38.0-r11 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding LOW      CVE-2025-60876 ssl_client 1.38.0-r9 -> 1.38.0-r11 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
+image-scan: finding LOW      CVE-2026-27139 stdlib v1.24.6 -> 1.25.8, 1.26.1 [usr/local/bin/gosu]
+image-scan: finding LOW      CVE-2026-39824 golang.org/x/sys v0.1.0 -> 0.44.0 [usr/local/bin/gosu]
+image-scan: finding LOW      CVE-2026-56857 stdlib v1.24.6 -> 1.26.9, 1.27.2 [usr/local/bin/gosu]
+image-scan: finding UNKNOWN  CVE-2026-155441 krb5-libs 1.22.4-r0 -> 1.22.5-r0 [/home/runner/work/_temp/scan-evidence/scan/image.tar (alpine 3.25.1)]
