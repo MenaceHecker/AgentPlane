@@ -1,0 +1,236 @@
+"""Cancellation, deadlines, failed collection, exit codes and the job limit.
+
+The process-backed execution here is a test double using processes this file
+owns. It exercises the controller's bookkeeping only; containing hostile
+descendants is a Stage B sandbox guarantee.
+"""
+
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "lib")]
+import fleet_fake  # noqa: E402
+import fleet_process  # noqa: E402
+import fleet_sandbox  # noqa: E402
+import fleet_state  # noqa: E402
+from fleet_repo import FleetRepo  # noqa: E402
+
+# Leader that starts one child ignoring SIGTERM; argv: pidfile, mode, sentinel fd.
+LEADER = """
+import os, signal, subprocess, sys, time
+pidfile, mode, fd = sys.argv[1], sys.argv[2], int(sys.argv[3])
+code = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print(flush=True); time.sleep(60)"
+child = subprocess.Popen([sys.executable, "-c", code], pass_fds=[fd],
+                         start_new_session=(mode == "setsid"), stdout=subprocess.PIPE)
+child.stdout.readline()
+open(pidfile, "w").write(str(child.pid))
+if mode != "exit":
+    time.sleep(60)
+"""
+
+
+class ProcessExecution:
+    """Collected only if the group is gone and every inherited sentinel closed."""
+
+    def __init__(self, pidfile, mode):
+        self.read, write = os.pipe()
+        self.proc = subprocess.Popen(
+            [sys.executable, "-c", LEADER, str(pidfile), mode, str(write)],
+            pass_fds=[write], start_new_session=True)
+        os.close(write)
+        os.set_blocking(self.read, False)
+
+    def wait(self, timeout):
+        try:
+            return self.proc.wait(timeout)
+        except subprocess.TimeoutExpired:
+            return None
+
+    def _empty(self):
+        self.proc.poll()
+        try:
+            os.killpg(self.proc.pid, 0)
+            return False
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            return False
+        try:
+            return os.read(self.read, 1) == b""
+        except BlockingIOError:
+            return False
+
+    def terminate(self):
+        for number in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(self.proc.pid, number)
+            except (ProcessLookupError, PermissionError):
+                pass
+            end = time.monotonic() + 1
+            while time.monotonic() < end:
+                if self._empty():
+                    os.close(self.read)
+                    return True
+                time.sleep(0.02)
+        os.close(self.read)
+        return False
+
+
+class ProcessBackend:
+    def __init__(self, pidfile, mode):
+        self.pidfile, self.mode = pidfile, mode
+
+    def start(self, spec):
+        return ProcessExecution(self.pidfile, self.mode)
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+
+
+def spec(identifier="e1"):
+    return fleet_sandbox.RunSpec(identifier, "worker", "P2-T1", "", "", {},
+                                 fleet_sandbox.GitState("h", (), ()))
+
+
+class ProcessTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.pidfile = self.tmp / "pid"
+        self.store = fleet_state.Store(self.tmp / "state")
+
+    def child(self):
+        return int(self.pidfile.read_text())
+
+    def test_timeout_collects_a_term_ignoring_child(self):
+        supervisor = fleet_process.Supervisor(self.store, 1, 1)
+        code, export = supervisor.run(ProcessBackend(self.pidfile, "hang"), spec())
+        self.assertEqual((code, export, supervisor.unresolved("P2-T1")), (124, None, []))
+        self.assertFalse(alive(self.child()))
+
+    def test_a_descendant_outside_the_group_is_retained_as_unknown(self):
+        supervisor = fleet_process.Supervisor(self.store, 1, 1)
+        with self.assertRaises(fleet_process.Uncollected):
+            supervisor.run(ProcessBackend(self.pidfile, "setsid"), spec())
+        pid = self.child()
+        self.addCleanup(lambda: alive(pid) and os.kill(pid, signal.SIGKILL))
+        self.assertEqual(supervisor.unresolved("P2-T1"), ["execution-e1"])
+
+    def test_leader_exit_still_collects_the_child(self):
+        supervisor = fleet_process.Supervisor(self.store, 1, 30)
+
+        class Backend(ProcessBackend):
+            def start(inner, spec_):
+                execution = ProcessExecution(inner.pidfile, "exit")
+                execution.export = lambda: fleet_sandbox.Export({}, spec_.git)
+                execution.dispose = lambda: None
+                return execution
+
+        code, _ = supervisor.run(Backend(self.pidfile, "exit"), spec())
+        self.assertEqual(code, 0)
+        self.assertFalse(alive(self.child()))
+
+    def test_signals_cancel_before_waiting_and_leave_a_bystander(self):
+        bystander = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(lambda: (bystander.kill(), bystander.wait()))
+        for number in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(number):
+                self.pidfile.unlink(missing_ok=True)
+
+                def send():
+                    while not (self.pidfile.exists() and self.pidfile.read_text()):
+                        time.sleep(0.02)
+                    os.kill(os.getpid(), number)
+
+                sender = threading.Thread(target=send)
+                sender.start()
+                started = time.monotonic()
+                with fleet_process.Supervisor(self.store, 1, 60) as supervisor:
+                    with self.assertRaises(fleet_process.Cancelled):
+                        supervisor.run(ProcessBackend(self.pidfile, "hang"),
+                                       spec(f"e{number}"))
+                sender.join()
+                self.assertLess(time.monotonic() - started, 10)
+                self.assertFalse(alive(self.child()))
+                self.assertIsNone(bystander.poll())
+
+
+class ControllerTests(FleetRepo):
+    def approved_wave(self):
+        self.seed_plan()
+        self.assertEqual(self.go("approve", "w1", "--yes"), 0)
+
+    def go(self, *argv, **roles):
+        return self.main(*argv, backend=fleet_fake.Backend(**roles))
+
+    def test_worker_failure_is_nonzero_and_publishes_nothing(self):
+        self.approved_wave()
+        before = self.ref("phase-2/t1")
+        for code in (7, 124):
+            self.assertEqual(self.go("work", "w1", worker=lambda ws, c=code: c), 1)
+            self.assertEqual(self.ref("phase-2/t1"), before)
+        self.go("status", "w1")
+        self.assertIn("last worker exit 124", self.output.getvalue())
+
+    def test_missing_output_crashed_reviewer_and_exhausted_rounds_are_nonzero(self):
+        self.approved_wave()
+        self.assertEqual(self.go("work", "w1", worker=lambda ws: 0), 1)
+        self.reset()
+        self.approved_wave()
+        self.assertEqual(self.go("run", "w1", reviewer=lambda ws: 1), 1)
+        self.assertEqual(self.go("run", "w1", "--rounds", "1", reviewer=lambda ws:
+                                 fleet_fake.reviewer(ws, "CHANGES_REQUESTED")), 1)
+
+    def test_failed_collection_blocks_the_task(self):
+        self.approved_wave()
+
+        class Stuck(fleet_fake.Backend):
+            def start(self, spec_):
+                execution = super().start(spec_)
+                execution.terminate = lambda: False
+                return execution
+
+        self.assertEqual(self.main("work", "w1", "--task", "P2-T1", backend=Stuck()), 1)
+        backend = fleet_fake.Backend()
+        self.assertEqual(self.main("work", "w1", "--task", "P2-T1", backend=backend), 1)
+        self.assertEqual(backend.specs, [])
+        self.go("status", "w1")
+        self.assertRegex(self.output.getvalue(), r"P2-T1 +UNKNOWN")
+
+    def test_jobs_counts_every_execution_including_both_lenses(self):
+        self.approved_wave()
+        lock, active, peak = threading.Lock(), [0], [0]
+
+        def counted(role):
+            def run(ws):
+                with lock:
+                    active[0] += 1
+                    peak[0] = max(peak[0], active[0])
+                time.sleep(0.05)
+                with lock:
+                    active[0] -= 1
+                return role(ws)
+            return run
+
+        self.assertEqual(self.go("run", "w1", "--jobs", "1",
+                                 worker=counted(fleet_fake.worker),
+                                 reviewer=counted(fleet_fake.reviewer)), 0)
+        self.assertEqual(peak[0], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

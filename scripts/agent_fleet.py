@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import fleet_paths  # noqa: E402
+import fleet_process  # noqa: E402
 import fleet_review  # noqa: E402
 import fleet_sandbox  # noqa: E402
 import fleet_state  # noqa: E402
@@ -125,6 +126,7 @@ class Wave:
         self.plan_branch = f"agents/{name}-plan"
         self.synthesis_branch = f"agents/{name}-synthesis"
         self.manifest_path = f"agents/waves/{name}.json"
+        self.supervisor = None  # set for commands that execute
 
     @property
     def store(self):
@@ -171,20 +173,12 @@ def validate(manifest, name):
 
 # --- isolated execution -----------------------------------------------------
 
-def execute(wave, args, role, task, prompt, files, git_state, lens="", inputs=(), command=""):
-    """Run one role in the backend; return (exit code, frozen export)."""
+def execute(wave, role, task, prompt, files, git_state, lens="", inputs=(), command=""):
+    """Run one role in the backend; return (exit code, frozen export or None)."""
     fleet_sandbox.preflight(wave.backend, role)
     spec = fleet_sandbox.RunSpec(secrets.token_hex(16), role, task, lens, prompt,
                                  dict(files), git_state, inputs, command)
-    execution = wave.backend.start(spec)
-    code = execution.wait(args.timeout)
-    if not execution.terminate():
-        raise FleetError(f"{task or role}: termination was not proved")
-    export = execution.export()
-    if not export.frozen:
-        raise FleetError(f"{task or role}: export was not frozen")
-    execution.dispose()
-    return 124 if code is None else code, export
+    return wave.supervisor.run(wave.backend, spec)
 
 
 def staged(branch, head, files):
@@ -231,7 +225,7 @@ def cmd_plan(wave, args):
     state = staged(wave.plan_branch, base, files)
     prompt = PLAN_PROMPT.format(goal=args.goal, wave=wave.name, width=args.width,
                                 base=base, manifest=wave.manifest_path)
-    code, export = execute(wave, args, "planner", "", prompt, files, state)
+    code, export = execute(wave, "planner", "", prompt, files, state)
     if code != 0:
         raise FleetError(f"planner exited {code}")
     changed = fleet_paths.check_role_export(
@@ -319,11 +313,16 @@ def load_task(wave, task):
     if not approval or approval["status"] != "approved":
         return "NOT_APPROVED", None, None
     record = wave.store.read(f"task-{tid}")
+    if wave.supervisor and wave.supervisor.unresolved(tid):
+        return "UNKNOWN", approval, record
     if approval_tuple(wave, task, approval["tuple"]["base"]) != approval["tuple"]:
         return "STALE_APPROVAL", approval, record
     if ref_value(wave.root, task["branch"]) != record["tip"]:
         return "MOVED", approval, record
     return record["state"], approval, record
+
+
+DONE = ("APPROVED",)
 
 
 def state_of(wave, task):
@@ -366,30 +365,32 @@ def work_one(wave, task, args):
     tid = task["id"]
     current, _, record = load_task(wave, task)
     if current not in ("PLANNED", "CHANGES_REQUESTED"):
-        return f"{tid}: {current}, no worker started"
+        return f"{tid}: {current}, no worker started", current in ("READY_FOR_REVIEW",) + DONE
     template = WORK_PROMPT if current == "PLANNED" else FIX_PROMPT
     prompt = template.format(tid=tid, branch=task["branch"], owns=", ".join(task["owns"]),
                              review=f"agents/reviews/{tid}-r{record['reviews']}.md")
     files = read_tree(wave.root, record["tip"])
     git_state = staged(task["branch"], record["tip"], files)
-    code, export = execute(wave, args, "worker", tid, prompt, files, git_state)
+    code, export = execute(wave, "worker", tid, prompt, files, git_state)
     if code != 0:
-        return f"{tid}: worker exit {code}, nothing imported"
+        note(wave, tid, record, note=f"last worker exit {code}")
+        return f"{tid}: worker exit {code}, nothing imported", False
     try:
         result = fleet_paths.check_worker_export(
             files, git_state, export,
             lambda p: fleet_paths.allowed(p, task["owns"], tid))
     except fleet_paths.PathError as error:
         note(wave, tid, record, state="OUT_OF_SCOPE", note=str(error))
-        return f"{tid}: OUT_OF_SCOPE: {error}"
+        return f"{tid}: OUT_OF_SCOPE: {error}", False
+    wave.supervisor.check()  # never import after cancellation
     tip = record["tip"]
     for commit in export.commits:
         message = commit.message.replace("\0", "")[:MAX_MESSAGE]
         tip = write_commit(wave.root, tip, commit.tree, message, replace=True)
     complete = export.commits and f"agents/runs/{tid}.md" in result
     state = "READY_FOR_REVIEW" if complete else "INCOMPLETE"
-    publish(wave, task, record, tip, state=state)
-    return f"{tid}: worker exit 0, now {state}"
+    publish(wave, task, record, tip, state=state, note="")
+    return f"{tid}: worker exit 0, now {state}", bool(complete)
 
 
 # --- reviewers --------------------------------------------------------------
@@ -417,7 +418,7 @@ def review_one(wave, task, args):
     tid = task["id"]
     current, approval, record = load_task(wave, task)
     if current != "READY_FOR_REVIEW":
-        return f"{tid}: {current}, not reviewed"
+        return f"{tid}: {current}, not reviewed", current in ("CHANGES_REQUESTED",) + DONE
     head = record["tip"]
     files = read_tree(wave.root, head)
     lenses = approval["tuple"]["lenses"]
@@ -426,7 +427,7 @@ def review_one(wave, task, args):
         git_state = staged(task["branch"], head, files)
         prompt = REVIEW_PROMPT.format(tid=tid, lens=REVIEW_LENSES[lens], name=lens,
                                       head=head, base=approval["tuple"]["base"])
-        code, export = execute(wave, args, "reviewer", tid, prompt, files, git_state,
+        code, export = execute(wave, "reviewer", tid, prompt, files, git_state,
                                lens=lens)
         if code != 0:
             raise FleetError(f"{tid} {lens} reviewer failed (exit {code})")
@@ -438,6 +439,7 @@ def review_one(wave, task, args):
 
     with concurrent.futures.ThreadPoolExecutor(len(lenses)) as pool:
         results = list(pool.map(one, lenses))
+    wave.supervisor.check()
     number = record["reviews"] + 1
     verdict = fleet_review.combined_verdict(results, lenses)
     body = fleet_review.render(tid, number, head, fleet_state.digest(approval["tuple"]),
@@ -447,21 +449,32 @@ def review_one(wave, task, args):
                           f"docs(agents): review {tid} r{number}\n")
     state = "APPROVED" if verdict == "APPROVE" else "CHANGES_REQUESTED"
     publish(wave, task, record, commit, state=state, reviews=number, reviewed=head)
-    return f"{tid}: {verdict} (r{number})"
+    return f"{tid}: {verdict} (r{number})", True
 
 
 def fan_out(wave, tasks, function, args):
-    failed = False
+    """Run one function per task; return False if any of them did not succeed."""
+    succeeded = True
     with concurrent.futures.ThreadPoolExecutor(max(1, len(tasks))) as pool:
-        futures = {pool.submit(function, wave, task, args): task["id"] for task in tasks}
-        for future in concurrent.futures.as_completed(futures):
-            try:
-                print(future.result(), flush=True)
-            except (FleetError, fleet_sandbox.Unavailable) as error:
-                failed = True
-                print(f"{futures[future]}: FAILED: {error}", flush=True)
-    if failed:
-        raise FleetError("one or more agents failed")
+        pending = {pool.submit(function, wave, task, args): task["id"] for task in tasks}
+        while pending:
+            # A bounded wait keeps the main thread able to handle signals.
+            done, _ = concurrent.futures.wait(pending, timeout=0.1)
+            for future in done:
+                tid = pending.pop(future)
+                try:
+                    message, ok = future.result()
+                    print(message, flush=True)
+                    succeeded = succeeded and ok
+                except fleet_process.Cancelled:
+                    succeeded = False
+                    print(f"{tid}: cancelled", flush=True)
+                except (FleetError, fleet_sandbox.Unavailable,
+                        fleet_process.Uncollected) as error:
+                    succeeded = False
+                    print(f"{tid}: FAILED: {error}", flush=True)
+    wave.supervisor.check()
+    return succeeded
 
 
 def selected(wave, args):
@@ -475,11 +488,13 @@ def selected(wave, args):
 
 
 def cmd_work(wave, args):
-    fan_out(wave, selected(wave, args), work_one, args)
+    if not fan_out(wave, selected(wave, args), work_one, args):
+        raise FleetError("one or more workers did not succeed")
 
 
 def cmd_review(wave, args):
-    fan_out(wave, selected(wave, args), review_one, args)
+    if not fan_out(wave, selected(wave, args), review_one, args):
+        raise FleetError("one or more reviews did not succeed")
 
 
 def cmd_run(wave, args):
@@ -493,11 +508,16 @@ def cmd_run(wave, args):
         if all(state_of(wave, t) == "APPROVED" for t in tasks):
             break
     cmd_status(wave, args)
+    unresolved = [t["id"] for t in tasks if state_of(wave, t) not in DONE]
+    if unresolved:
+        raise FleetError(f"unresolved after {args.rounds} rounds: {', '.join(unresolved)}")
 
 
 def cmd_status(wave, args):
     for task in wave.manifest()["tasks"]:
-        print(f"{task['id']:<10} {state_of(wave, task):<18} {task['branch']}")
+        state, _, record = load_task(wave, task)
+        note_text = f"  ({record['note']})" if record and record["note"] else ""
+        print(f"{task['id']:<10} {state:<18} {task['branch']}{note_text}")
 
 
 # --- synthesizer ------------------------------------------------------------
@@ -531,10 +551,10 @@ def trial_merge(wave, args, base, approved):
         return "no approved branches to merge"
     inputs = tuple((tid, commit, read_tree(wave.root, commit)) for tid, commit in approved)
     files = read_tree(wave.root, base)
-    code, export = execute(wave, args, "check", "", "", files,
+    code, export = execute(wave, "check", "", "", files,
                            staged("integration", base, files), inputs=inputs,
                            command=args.check)
-    output = export.response.decode("utf-8", "replace")[-20000:]
+    output = export.response.decode("utf-8", "replace")[-20000:] if export else "timed out"
     if code != 0:
         raise FleetError(f"trial merge or check failed (exit {code}):\n{output}")
     return f"{output}\n`{args.check}` exit {code}"
@@ -558,7 +578,7 @@ def cmd_synthesize(wave, args):
     report = f"agents/reviews/{wave.name}-synthesis.md"
     listing = "\n".join(f"- {t['id']} ({t['branch']}): {loaded[t['id']][0]}" for t in tasks)
     prompt = SYNTH_PROMPT.format(wave=wave.name, report=report, states=listing, merge=merge)
-    code, export = execute(wave, args, "synthesizer", "", prompt, files, git_state)
+    code, export = execute(wave, "synthesizer", "", prompt, files, git_state)
     if code != 0:
         raise FleetError(f"synthesizer exited {code}")
     fleet_paths.check_role_export(
@@ -571,6 +591,18 @@ def cmd_synthesize(wave, args):
     git(wave.root, "update-ref", f"refs/heads/{wave.synthesis_branch}", commit,
         previous or ZERO)
     print(f"report: git show {wave.synthesis_branch}:{report}")
+
+
+def run_supervised(wave, command, args):
+    """Hold the wave's run lock and handle signals while anything executes."""
+    with wave.store.lock("run"):
+        wave.supervisor = fleet_process.Supervisor(wave.store, args.jobs, args.timeout)
+        with wave.supervisor:
+            if args.command in ("plan", "synthesize") and wave.supervisor.unresolved(""):
+                raise FleetError("an earlier execution was not proved over; inspect "
+                                 f"{wave.store.directory} before continuing")
+            command(wave, args)
+            wave.supervisor.check()
 
 
 def main(argv=None, backend=None):
@@ -600,8 +632,18 @@ def main(argv=None, backend=None):
                              else "no isolated execution backend is implemented")
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel")).resolve()
         wave = Wave(root, args.wave, backend)
-        globals()[f"cmd_{args.command}"](wave, args)
-    except (FleetError, fleet_sandbox.Unavailable, fleet_state.StateError,
+        command = globals()[f"cmd_{args.command}"]
+        if args.command == "status":
+            wave.supervisor = fleet_process.Supervisor(wave.store, 1, args.timeout)
+        if args.command not in EXECUTING:
+            command(wave, args)
+        else:
+            run_supervised(wave, command, args)
+    except fleet_process.Cancelled:
+        print("fleet: cancelled", file=sys.stderr)
+        return 128 + wave.supervisor.signal_number
+    except (FleetError, fleet_sandbox.Unavailable, fleet_process.Uncollected,
+            fleet_state.StateError,
             fleet_paths.PathError, json.JSONDecodeError) as error:
         print(f"fleet: {error}", file=sys.stderr)
         return 1

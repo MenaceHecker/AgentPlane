@@ -93,8 +93,9 @@ class WaveTests(FleetRepo):
 
         self.fleet("plan", "w1", "--goal", "two tasks")
         self.fleet("approve", "w1", "--yes")
-        self.fleet("work", "w1", "--task", "P2-T2",
-                   backend=fleet_fake.Backend(worker=forger))
+        # A rejected export is now a failed command as well as a failed state.
+        self.assertEqual(self.main("work", "w1", "--task", "P2-T2",
+                                   backend=fleet_fake.Backend(worker=forger)), 1)
         self.assertIn("P2-T2      OUT_OF_SCOPE", self.fleet("status", "w1"))
 
     def test_full_wave(self):
