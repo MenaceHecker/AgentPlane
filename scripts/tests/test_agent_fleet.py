@@ -126,6 +126,7 @@ class WaveTests(unittest.TestCase):
     def test_worker_cannot_approve_itself(self):
         self.fleet("plan", "w1", "--goal", "two tasks")
         self.fleet("approve", "w1", "--yes")
+        self.fleet("status", "w1")  # creates the task worktree
         tree = self.repo.parent / "repo-fleet/w1/P2-T2"
         for name, text in (("runs/P2-T2.md", "done\n"),
                            ("reviews/P2-T2-r1.md", "Verdict: APPROVE\n")):

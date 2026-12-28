@@ -15,8 +15,12 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import fleet_state  # noqa: E402
 
 CLAUDE_BIN = os.environ.get("FLEET_CLAUDE", "claude")
 CODEX_BIN = os.environ.get("FLEET_CODEX", "codex")
@@ -55,7 +59,8 @@ _injected_runner = None  # set only by an in-process caller of main(): the test 
 
 _children = set()
 _children_lock = threading.Lock()
-_commit_lock = threading.Lock()
+POLICY_REVISION = "p2-t11-1"
+ZERO = "0" * 40
 
 
 class FleetError(Exception):
@@ -63,10 +68,45 @@ class FleetError(Exception):
 
 
 def git(cwd, *args, check=True):
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    return git_bytes(cwd, *args, check=check).decode().strip()
+
+
+def git_bytes(cwd, *args, check=True, stdin=None, env=None):
+    """Run git with hooks, fsmonitor and replace refs off, and no redirection."""
+    clean = {k: v for k, v in os.environ.items()
+             if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE",
+                          "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+                          "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT")}
+    clean.update({"GIT_NO_REPLACE_OBJECTS": "1", **(env or {})})
+    proc = subprocess.run(["git", "-c", "core.hooksPath=/dev/null",
+                           "-c", "core.fsmonitor=false", *args],
+                          cwd=cwd, input=stdin, capture_output=True, env=clean)
     if check and proc.returncode != 0:
-        raise FleetError(f"git {' '.join(args)}: {proc.stderr.strip()}")
-    return proc.stdout.strip()
+        raise FleetError(f"git {' '.join(args)}: {proc.stderr.decode().strip()}")
+    return proc.stdout
+
+
+def ref_value(root, branch):
+    return git(root, "rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False)
+
+
+def write_commit(root, parent, files, message, replace=False):
+    """Commit `files` (path -> (mode, bytes)) on `parent` without any worktree.
+
+    With replace=True `files` is the whole tree; otherwise it is added to it.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        env = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        git_bytes(root, "read-tree", "--empty" if replace else parent, env=env)
+        lines = b""
+        for path, (mode, data) in sorted(files.items()):
+            oid = git_bytes(root, "hash-object", "-w", "--no-filters", "--stdin",
+                            stdin=data).strip()
+            lines += mode.encode() + b" " + oid + b"\t" + path.encode() + b"\0"
+        git_bytes(root, "update-index", "-z", "--index-info", stdin=lines, env=env)
+        tree = git_bytes(root, "write-tree", env=env).decode().strip()
+    return git_bytes(root, "commit-tree", tree, "-p", parent,
+                     stdin=message.encode()).decode().strip()
 
 
 class Wave:
@@ -96,16 +136,9 @@ class Wave:
             raise FleetError(f"{path} is on {current!r}, expected {branch!r}")
         return path
 
-    def trusted(self):
-        """Commits this script made. Kept outside the worktrees workers edit."""
-        path = self.home / "trusted-commits"
-        return set(path.read_text().split()) if path.exists() else set()
-
-    def commit(self, tree, message):
-        git(tree, "commit", "-m", message)
-        self.home.mkdir(parents=True, exist_ok=True)
-        with _commit_lock, open(self.home / "trusted-commits", "a") as out:
-            out.write(git(tree, "rev-parse", "HEAD") + "\n")
+    @property
+    def store(self):
+        return fleet_state.Store(self.home / "state")
 
     def manifest(self):
         text = git(self.root, "show", f"{self.plan_branch}:{self.manifest_path}")
@@ -294,26 +327,60 @@ def cmd_plan(wave, args):
     print(f"\nReview the plans in {tree}/agents/plans, then: agent_fleet.py approve {wave.name}")
 
 
-def cmd_approve(wave, args):
-    """Owner gate: create each task branch and commit its approved plan to it."""
-    for task in wave.manifest()["tasks"]:
-        tid, branch = task["id"], task["branch"]
-        plan_path = f"agents/plans/{tid}.md"
-        if git(wave.root, "rev-parse", "--verify", "-q", f"refs/heads/{branch}", check=False):
-            raise FleetError(f"{branch} already exists; a wave starts new branches only")
-        if not args.yes and input(f"Approve {plan_path} on {branch}? [y/N] ").strip() != "y":
-            print(f"skipped {tid}")
-            continue
-        git(wave.root, "branch", branch, args.base)
-        tree = wave.worktree(branch, tid)
-        target = tree / plan_path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        plan = git(wave.root, "show", f"{wave.plan_branch}:{plan_path}")
+def approval_tuple(wave, task, base):
+    """Everything the owner approves for one task, read once from Git objects."""
+    plan = git_bytes(wave.root, "show", f"{wave.plan_branch}:agents/plans/{task['id']}.md")
+    return {
+        "wave": wave.name,
+        "task": task["id"],
+        "branch": task["branch"],
+        "base": git(wave.root, "rev-parse", "--verify", f"{base}^{{commit}}"),
+        "manifest": fleet_state.digest(task),
+        "plan": fleet_state.digest(plan),
+        "owns": sorted(task["owns"]),
+        "lenses": ["general", "security"] if task.get("security") else ["general"],
+        "policy": POLICY_REVISION,
+    }
+
+
+def approve_task(wave, task, args):
+    """Journal the intent, create the branch by compare-and-swap, mark approved."""
+    store, tid = wave.store, task["id"]
+    wanted = approval_tuple(wave, task, args.base)
+    record = store.read(f"approval-{tid}")
+    if record is None:
+        if ref_value(wave.root, wanted["branch"]):
+            raise FleetError(f"{wanted['branch']} already exists; it is not adopted")
+        print(json.dumps(wanted, indent=2))
+        if not args.yes and input(f"Approve {tid} exactly as above? [y/N] ").strip() != "y":
+            return f"skipped {tid}"
+        plan = git_bytes(wave.root, "show",
+                         f"{wave.plan_branch}:agents/plans/{tid}.md").decode()
         plan = re.sub(r"(?m)^Status:.*$", "Status: PLANNED", plan, count=1)
-        target.write_text(plan + "\n")
-        git(tree, "add", "--", plan_path)
-        wave.commit(tree, f"docs(agents): plan {tid}")
-        print(f"approved {tid}")
+        commit = write_commit(wave.root, wanted["base"],
+                              {f"agents/plans/{tid}.md": ("100644", plan.encode())},
+                              f"docs(agents): plan {tid}\n")
+        record = store.write(f"approval-{tid}",
+                             {"tuple": wanted, "commit": commit, "status": "intent"})
+    elif record["tuple"] != wanted:
+        changed = sorted(k for k in wanted if record["tuple"].get(k) != wanted[k])
+        raise FleetError(f"{tid}: approval mismatch in {changed}; nothing was changed")
+    if record["status"] == "approved":
+        return f"{tid} already approved"
+    current = ref_value(wave.root, wanted["branch"])
+    if not current:
+        git(wave.root, "update-ref", f"refs/heads/{wanted['branch']}", record["commit"], ZERO)
+    elif current != record["commit"]:
+        raise FleetError(f"{wanted['branch']} moved during approval; it is not adopted")
+    store.write(f"approval-{tid}", {**record, "status": "approved"})
+    return f"approved {tid}"
+
+
+def cmd_approve(wave, args):
+    """Owner gate: record each approval and create its task branch."""
+    with wave.store.lock():
+        for task in wave.manifest()["tasks"]:
+            print(approve_task(wave, task, args))
 
 
 # --- workers ----------------------------------------------------------------
@@ -349,9 +416,13 @@ def reviews(tree, tid):
 def state(wave, task, base):
     """Derive a task's state from its branch, so reruns need no state file."""
     tid = task["id"]
-    if not git(wave.root, "rev-parse", "--verify", "-q",
-               f"refs/heads/{task['branch']}", check=False):
+    approval = wave.store.read(f"approval-{tid}")
+    if not approval or approval["status"] != "approved" or not ref_value(wave.root, task["branch"]):
         return "NOT_APPROVED"
+    live = approval_tuple(wave, task, approval["tuple"]["base"])
+    if live != approval["tuple"]:
+        return "STALE_APPROVAL"
+    base = approval["tuple"]["base"]
     tree = wave.worktree(task["branch"], tid)
     if dirty(tree):
         return "DIRTY"
@@ -360,7 +431,8 @@ def state(wave, task, base):
     # Plans and reviews count only when this script committed them.
     protected = git(tree, "log", "--format=%H", f"{base}..HEAD", "--",
                     "agents/plans", "agents/reviews").split()
-    if stray or set(protected) - wave.trusted():
+    trusted = {approval["commit"], *(wave.store.read(f"reviews-{tid}") or [])}
+    if stray or set(protected) - trusted:
         return "OUT_OF_SCOPE"
     if not (tree / f"agents/runs/{tid}.md").is_file():
         started = git(tree, "rev-list", "--count", f"{base}..HEAD") != "1"
@@ -450,7 +522,10 @@ def review_one(wave, task, args):
     (tree / relative).parent.mkdir(parents=True, exist_ok=True)
     (tree / relative).write_text("\n".join(body) + "\n")
     git(tree, "add", "--", relative)
-    wave.commit(tree, f"docs(agents): review {tid} r{number}")
+    git(tree, "commit", "-m", f"docs(agents): review {tid} r{number}")
+    with wave.store.lock(f"reviews-{tid}"):
+        done = wave.store.read(f"reviews-{tid}") or []
+        wave.store.write(f"reviews-{tid}", done + [git(tree, "rev-parse", "HEAD")])
     return f"{tid}: {verdict} (r{number})"
 
 
