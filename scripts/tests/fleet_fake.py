@@ -5,10 +5,13 @@ import dataclasses
 import hashlib
 import json
 import re
+import sys
 import threading
+from pathlib import Path
 
-import fleet_paths
-import fleet_sandbox as sandbox
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
+import fleet_paths  # noqa: E402
+import fleet_sandbox as sandbox  # noqa: E402
 
 
 class Workspace:
