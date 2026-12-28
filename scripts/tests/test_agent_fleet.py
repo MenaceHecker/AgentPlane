@@ -84,10 +84,10 @@ class ManifestTests(unittest.TestCase):
                 agent_fleet.validate(bad, "w1")
 
     def test_outside_owns(self):
-        task = {"id": "P2-T1", "owns": ["a/"]}
         changed = ["a/x.go", "agents/runs/P2-T1.md", "agents/runs/P2-T10.md", "ab/y.go"]
-        self.assertEqual(agent_fleet.outside_owns(changed, task),
-                         ["agents/runs/P2-T10.md", "ab/y.go"])
+        outside = [p for p in changed
+                   if not agent_fleet.fleet_paths.allowed(p, ["a/"], "P2-T1")]
+        self.assertEqual(outside, ["agents/runs/P2-T10.md", "ab/y.go"])
 
 
 class WaveTests(unittest.TestCase):

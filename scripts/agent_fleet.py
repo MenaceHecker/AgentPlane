@@ -20,6 +20,7 @@ import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
+import fleet_paths  # noqa: E402
 import fleet_state  # noqa: E402
 
 CLAUDE_BIN = os.environ.get("FLEET_CLAUDE", "claude")
@@ -168,27 +169,54 @@ def validate(manifest, name):
         if not task.get("owns"):
             raise FleetError(f"{tid}: 'owns' must list the paths the task may change")
         for path in task["owns"]:
-            if path.startswith(("agents/", "/")) or ".." in path or path == "docs/PROGRESS.md":
-                raise FleetError(f"{tid}: {path!r} cannot be owned by a worker")
+            try:
+                fleet_paths.check_ownership(path)
+            except fleet_paths.PathError as error:
+                raise FleetError(f"{tid}: {path!r} cannot be owned by a worker: {error}")
             for other_id, other in owned:
-                if overlaps(path, other):
+                if fleet_paths.overlaps(path, other):
                     raise FleetError(f"{tid} and {other_id} both own {path!r}/{other!r}")
         owned.extend((tid, path) for path in task["owns"])
     return manifest
 
 
-def overlaps(a, b):
-    """True when two owned paths (files, or directories ending in '/') collide."""
-    return a == b or (a.endswith("/") and b.startswith(a)) or (b.endswith("/") and a.startswith(b))
+def read_tree(root, commit):
+    """The tree of a commit as path -> (mode, bytes), read with NUL delimiters."""
+    entries = []
+    for record in git_bytes(root, "ls-tree", "-r", "-z", "--full-tree", commit).split(b"\0"):
+        if record:
+            meta, name = record.split(b"\t", 1)
+            mode, kind, oid = meta.decode().split()
+            try:
+                entries.append((name.decode("utf-8"), mode, kind, oid))
+            except UnicodeDecodeError:
+                raise FleetError(f"non-UTF-8 path in {commit}")
+    wanted = "".join(f"{oid}\n" for _, _, kind, oid in entries if kind == "blob")
+    output = git_bytes(root, "cat-file", "--batch", stdin=wanted.encode())
+    blobs, offset = {}, 0
+    while offset < len(output):
+        end = output.index(b"\n", offset)
+        oid, _, size = output[offset:end].decode().split()
+        blobs[oid] = output[end + 1:end + 1 + int(size)]
+        offset = end + 2 + int(size)
+    return {name: (mode, blobs[oid] if kind == "blob" else oid.encode())
+            for name, mode, kind, oid in entries}
 
 
-def outside_owns(changed, task):
-    run_prefix = f"agents/runs/{task['id']}"
-    return [
-        path for path in changed
-        if not (path.startswith((run_prefix + ".", run_prefix + "/"))
-                or any(overlaps(owned, path) for owned in task["owns"]))
-    ]
+def check_history(root, start, task, trusted):
+    """Every commit since `start` must stay in the task's lane, not only the total."""
+    commits = git(root, "rev-list", "--reverse", "--parents",
+                  f"{start}..refs/heads/{task['branch']}").splitlines()
+    previous = start
+    for line in commits:
+        commit, *parents = line.split()
+        if parents != [previous]:
+            raise fleet_paths.PathError("history is not a straight line from approval")
+        if commit not in trusted:
+            fleet_paths.check_change(
+                read_tree(root, previous), read_tree(root, commit),
+                lambda path: fleet_paths.allowed(path, task["owns"], task["id"]))
+        previous = commit
 
 
 def run_agent(command, cwd, log, timeout, stdin=None):
@@ -254,10 +282,6 @@ def claude(cwd, prompt, log, args, model=None):
     if args.max_budget_usd:
         command += ["--max-budget-usd", str(args.max_budget_usd)]
     return run_agent(command, cwd, log, args.timeout, stdin=prompt)
-
-
-def changed_files(cwd, base):
-    return git(cwd, "diff", "--name-only", f"{base}...HEAD").splitlines()
 
 
 def dirty(cwd):
@@ -426,13 +450,11 @@ def state(wave, task, base):
     tree = wave.worktree(task["branch"], tid)
     if dirty(tree):
         return "DIRTY"
-    stray = outside_owns([p for p in changed_files(tree, base)
-                          if not p.startswith(("agents/plans/", "agents/reviews/"))], task)
-    # Plans and reviews count only when this script committed them.
-    protected = git(tree, "log", "--format=%H", f"{base}..HEAD", "--",
-                    "agents/plans", "agents/reviews").split()
-    trusted = {approval["commit"], *(wave.store.read(f"reviews-{tid}") or [])}
-    if stray or set(protected) - trusted:
+    # Plans and reviews pass only as commits the controller recorded.
+    try:
+        check_history(wave.root, approval["commit"], task,
+                      set(wave.store.read(f"reviews-{tid}") or []))
+    except fleet_paths.PathError:
         return "OUT_OF_SCOPE"
     if not (tree / f"agents/runs/{tid}.md").is_file():
         started = git(tree, "rev-list", "--count", f"{base}..HEAD") != "1"
