@@ -4,6 +4,7 @@ Trees map a repository path to (mode, bytes). Comparing two trees never detects
 renames, so a rename is checked as a deletion plus an addition.
 """
 
+import hashlib
 import unicodedata
 
 MAX_FILES = 20000
@@ -103,3 +104,47 @@ def check_change(old, new, permitted):
         for depth in range(1, len(pieces)):
             if "/".join(pieces[:depth]) in links:
                 raise PathError(f"{path!r} passes through a symlink")
+
+
+def index_of(tree):
+    """What an index that exactly matches `tree` looks like."""
+    return tuple(sorted((p, mode, hashlib.sha256(data).hexdigest())
+                        for p, (mode, data) in tree.items()))
+
+
+def _check_metadata(staged, final):
+    if final.index_flags:
+        raise PathError(f"index flags or extensions are set: {list(final.index_flags)}")
+    for name in ("config", "hooks", "info"):
+        if getattr(staged, name) != getattr(final, name):
+            raise PathError(f"private Git {name} changed")
+
+
+def check_role_export(staged_files, staged_git, export, permitted):
+    """A planner, reviewer or synthesizer may only leave permitted files."""
+    final = export.git
+    _check_metadata(staged_git, final)
+    if export.commits or final.head != staged_git.head or final.refs != staged_git.refs:
+        raise PathError("the role committed or moved a ref")
+    if final.index != staged_git.index:
+        raise PathError("the role changed the index")
+    check_change(staged_files, export.files, permitted)
+    return changes(staged_files, export.files)
+
+
+def check_worker_export(staged_files, staged_git, export, permitted):
+    """Every private commit stays in the lane and nothing is left uncommitted."""
+    final = export.git
+    _check_metadata(staged_git, final)
+    previous, head = staged_files, staged_git.head
+    for commit in export.commits:
+        if commit.parent != head:
+            raise PathError("history is not a straight line from the staged commit")
+        check_change(previous, commit.tree, permitted)
+        previous, head = commit.tree, commit.oid
+    expected_refs = tuple((name, head) for name, _ in staged_git.refs)
+    if final.head != head or final.refs != expected_refs:
+        raise PathError("head or refs do not match the reported commits")
+    if export.files != previous or final.index != index_of(previous):
+        raise PathError("uncommitted, untracked or ignored files were left behind")
+    return previous

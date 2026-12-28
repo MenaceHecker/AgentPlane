@@ -1,6 +1,7 @@
 """The CLI must not be able to start an agent or a trial check."""
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -36,11 +37,13 @@ class GateTests(unittest.TestCase):
                 self.assertIn("real execution is disabled", proc.stderr)
             self.assertFalse(ran.exists())
 
-    def test_the_launcher_itself_refuses_without_an_injected_runner(self):
+    def test_the_controller_has_no_host_launcher(self):
         self.assertFalse(agent_fleet.REAL_RUNS_ENABLED)
-        with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(agent_fleet.FleetError, "disabled"):
-                agent_fleet.run_agent(["true"], tmp, Path(tmp) / "log", 5)
+        source = (SCRIPTS / "agent_fleet.py").read_text()
+        # The only process the controller starts is git.
+        self.assertEqual(re.findall(r"subprocess\.\w+\(|os\.(?:system|exec\w*|spawn\w*)\(", source),
+                         ["subprocess.run("])
+        self.assertNotRegex(source, r"Popen|FLEET_CLAUDE|FLEET_CODEX")
 
 
 if __name__ == "__main__":

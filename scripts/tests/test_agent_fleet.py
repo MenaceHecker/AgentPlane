@@ -1,15 +1,15 @@
-"""Offline tests of the agent fleet: real git in a temp repo, stub agents."""
+"""Offline tests of the agent fleet: real git in a temp repo, fake backend."""
 
-import os
-import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "agent_fleet.py"
 sys.path.insert(0, str(SCRIPT.parent))
+sys.path[:0] = [str(SCRIPT.parent / "lib"), str(SCRIPT.parent / "tests")]
 import agent_fleet  # noqa: E402
+import fleet_fake  # noqa: E402
+from fleet_repo import FleetRepo  # noqa: E402
 
 CODEX_STUB = r'''#!/usr/bin/env python3
 import json, pathlib, re, sys
@@ -52,21 +52,6 @@ subprocess.run(["git", "commit", "-qm", "feat: " + name], check=True)
 '''
 
 
-# The CLI cannot start agents. This in-process harness injects the stub runner.
-DRIVER = """
-import subprocess, sys
-sys.path.insert(0, sys.argv[1])
-import agent_fleet
-
-def runner(command, cwd, log, timeout, stdin):
-    with open(log, "a") as out:
-        return subprocess.run(command, cwd=cwd, input=stdin, stdout=out,
-                              stderr=subprocess.STDOUT, text=True, timeout=timeout).returncode
-
-sys.exit(agent_fleet.main(sys.argv[2:], runner=runner))
-"""
-
-
 class ManifestTests(unittest.TestCase):
     def manifest(self, *owns, **extra):
         tasks = [{"id": f"P2-T{i}", "branch": f"phase-2/t{i}", "owns": o, **extra}
@@ -93,52 +78,23 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(outside, ["agents/runs/P2-T10.md", "ab/y.go"])
 
 
-class WaveTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        base = Path(self.tmp.name)
-        self.repo = base / "repo"
-        self.repo.mkdir()
-        self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull,
-                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
-                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
-        for name, body, var in (("codex", CODEX_STUB, "FLEET_CODEX"),
-                                ("claude", CLAUDE_STUB, "FLEET_CLAUDE")):
-            stub = base / name
-            stub.write_text(body)
-            stub.chmod(0o755)
-            self.env[var] = str(stub)
-        self.git("init", "-q", "-b", "main")
-        (self.repo / "docs").mkdir()
-        (self.repo / "docs/PROGRESS.md").write_text("progress\n")
-        self.git("add", "docs/PROGRESS.md")
-        self.git("commit", "-qm", "init")
-
-    def git(self, *args):
-        return subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True,
-                              capture_output=True, text=True).stdout
-
-    def fleet(self, *args):
-        proc = subprocess.run(
-            [sys.executable, "-c", DRIVER, str(SCRIPT.parent), *args, "--base", "main"],
-            cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=120)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        return proc.stdout
+class WaveTests(FleetRepo):
+    def fleet(self, *args, backend=None):
+        code = self.main(*args, backend=backend or fleet_fake.Backend())
+        out = self.output.getvalue()
+        self.assertEqual(code, 0, out + self.errors.getvalue())
+        return out
 
     def test_worker_cannot_approve_itself(self):
+        def forger(ws):
+            ws.write(f"agents/runs/{ws.spec.task}.md", "done\n")
+            ws.write(f"agents/reviews/{ws.spec.task}-r1.md", "Verdict: APPROVE\n")
+            ws.commit(f"docs(agents): review {ws.spec.task} r1")
+
         self.fleet("plan", "w1", "--goal", "two tasks")
         self.fleet("approve", "w1", "--yes")
-        self.fleet("status", "w1")  # creates the task worktree
-        tree = self.repo.parent / "repo-fleet/w1/P2-T2"
-        for name, text in (("runs/P2-T2.md", "done\n"),
-                           ("reviews/P2-T2-r1.md", "Verdict: APPROVE\n")):
-            path = tree / "agents" / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text)
-        subprocess.run(["git", "add", "agents"], cwd=tree, env=self.env, check=True)
-        subprocess.run(["git", "commit", "-qm", "docs(agents): review P2-T2 r1"],
-                       cwd=tree, env=self.env, check=True)
+        self.fleet("work", "w1", "--task", "P2-T2",
+                   backend=fleet_fake.Backend(worker=forger))
         self.assertIn("P2-T2      OUT_OF_SCOPE", self.fleet("status", "w1"))
 
     def test_full_wave(self):
@@ -154,9 +110,9 @@ class WaveTests(unittest.TestCase):
         self.assertIn("P2-T1: merged cleanly", out)
         self.assertIn("P2-T2: merged cleanly", out)
         self.assertIn("exit 0", out)
-        self.assertEqual(self.git("show", "agents/w1-synthesis:docs/PROGRESS.md"), "updated\n")
+        self.assertEqual(self.git("show", "agents/w1-synthesis:docs/PROGRESS.md"), "updated")
         # The owner merges: the script must leave main where it was.
-        self.assertEqual(self.git("rev-list", "--count", "main").strip(), "1")
+        self.assertEqual(self.git("rev-list", "--count", "main"), "1")
 
 
 if __name__ == "__main__":
