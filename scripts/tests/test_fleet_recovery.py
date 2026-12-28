@@ -213,6 +213,60 @@ class ControllerTests(FleetRepo):
         self.go("status", "w1")
         self.assertRegex(self.output.getvalue(), r"P2-T1 +UNKNOWN")
 
+    def test_a_signal_at_any_step_publishes_nothing(self):
+        for step in ("preflight", "start", "export"):
+            for command in ("work", "plan"):
+                with self.subTest(step=step, command=command):
+                    self.reset()
+                    if command == "work":
+                        self.approved_wave()
+                    self.signal_during(step, ["work", "w1", "--task", "P2-T2"]
+                                       if command == "work" else ["plan", "w1", "--goal", "g"])
+
+    def signal_during(self, step, argv):
+        class Signalling(fleet_fake.Backend):
+            def preflight(inner, role):
+                if step == "preflight":
+                    os.kill(os.getpid(), signal.SIGTERM)
+                return super().preflight(role)
+
+            def start(inner, spec_):
+                if step == "start":
+                    os.kill(os.getpid(), signal.SIGTERM)
+                execution = super().start(spec_)
+                if step == "export":
+                    real = execution.export
+
+                    def export():
+                        os.kill(os.getpid(), signal.SIGTERM)
+                        return real()
+
+                    execution.export = export
+                return execution
+
+        refs = self.git("for-each-ref", "--format=%(refname) %(objectname)")
+        self.assertEqual(self.main(*argv, backend=Signalling()), 128 + signal.SIGTERM)
+        self.assertEqual(self.git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+
+    def test_a_killed_controller_leaves_the_task_unknown(self):
+        self.approved_wave()
+        wave = agent_fleet.Wave(self.repo, "w1")
+        wave.store.write("execution-dead", {"task": "P2-T2", "role": "worker",
+                                            "status": "starting"})
+        backend = fleet_fake.Backend()
+        self.assertEqual(self.main("work", "w1", "--task", "P2-T2", backend=backend), 1)
+        self.assertEqual(backend.specs, [])
+
+    def test_failure_outcomes_are_kept(self):
+        self.approved_wave()
+        self.assertEqual(self.go("work", "w1"), 0)
+        self.assertEqual(self.go("review", "w1", "--task", "P2-T2", reviewer=lambda ws: 1), 1)
+        self.go("status", "w1")
+        self.assertIn("reviewer failed (exit 1)", self.output.getvalue())
+        store = agent_fleet.Wave(self.repo, "w1").store
+        outcomes = {store.read(n)["outcome"] for n in store.names("execution-")}
+        self.assertEqual(outcomes, {"exit 0", "exit 1"})
+
     def test_jobs_counts_every_execution_including_both_lenses(self):
         self.approved_wave()
         lock, active, peak = threading.Lock(), [0], [0]

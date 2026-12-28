@@ -3,6 +3,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import fleet_paths as paths  # noqa: E402
@@ -43,6 +44,14 @@ class PathTests(unittest.TestCase):
         self.refused({}, {"pkg/A": FILE, "pkg/a": FILE})
         self.refused({}, {"pkg/D/x": FILE, "pkg/d/y": FILE})
         self.refused({}, {"pkg/a": FILE, "pkg/a/b": FILE})
+
+    def test_export_bounds(self):
+        with mock.patch.object(paths, "MAX_FILES", 1):
+            self.refused({}, {"pkg/a": FILE, "pkg/b": FILE})
+        with mock.patch.object(paths, "MAX_FILE_BYTES", 1):
+            self.refused({}, {"pkg/a": ("100644", b"xx")})
+        with mock.patch.object(paths, "MAX_TOTAL_BYTES", 1):
+            self.refused({}, {"pkg/a": FILE, "pkg/b": FILE})
 
     def test_protected_paths_cannot_be_owned_through_ancestors_or_aliases(self):
         for owned in ("docs/", "docs/progress.md", "Agents/", "agents/plans/", "CLAUDE.md",

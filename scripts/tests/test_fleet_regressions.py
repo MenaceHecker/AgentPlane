@@ -158,12 +158,19 @@ class Regressions(FleetRepo):
 
         self.assertEqual(self.go("review", "w1", "--task", "P2-T2", reviewer=fenced), 0)
         self.assertEqual(self.state(), "CHANGES_REQUESTED")
-        for bad in (b"Verdict: APPROVE", b'{"verdict":"APPROVE","verdict":"APPROVE"}'):
+        def duplicate(ws):
+            fleet_fake.reviewer(ws, "APPROVE")  # otherwise valid, with a second verdict
+            ws.response = ws.response.replace(
+                b'"verdict"', b'"verdict": "CHANGES_REQUESTED", "verdict"')
+
+        def markdown(ws):
+            ws.response = b"Verdict: APPROVE"
+
+        for bad in (duplicate, markdown):
             self.reset()
             self.approved_wave()
             self.assertEqual(self.go("work", "w1"), 0)
-            code = self.go("review", "w1", "--task", "P2-T2",
-                           reviewer=lambda ws, b=bad: setattr(ws, "response", b))
+            code = self.go("review", "w1", "--task", "P2-T2", reviewer=bad)
             self.assertEqual((code, self.state()), (1, "READY_FOR_REVIEW"))
 
     def test_f07_reviewer_residue_and_index_flags(self):
@@ -192,16 +199,24 @@ class Regressions(FleetRepo):
                 role(ws)
             return run
 
+        def extra_ref(role):
+            def run(ws):
+                role(ws)  # nothing committed, HEAD and index untouched
+                ws.git_changes.update(refs=ws.spec.git.refs + (("refs/heads/x", "f" * 40),))
+            return run
+
         before = self.refs()
-        self.assertEqual(self.go("plan", "w1", "--goal", "g",
-                                 planner=hidden(fleet_fake.planner)), 1)
-        self.assertEqual(self.refs(), before)
+        for tamper in (hidden, extra_ref):
+            self.assertEqual(self.go("plan", "w1", "--goal", "g",
+                                     planner=tamper(fleet_fake.planner)), 1)
+            self.assertEqual(self.refs(), before)
         self.approved_wave()
         self.assertEqual(self.go("run", "w1"), 0)
         before = self.refs()
-        self.assertEqual(self.go("synthesize", "w1", "--check", "true",
-                                 synthesizer=hidden(fleet_fake.synthesizer)), 1)
-        self.assertEqual(self.refs(), before)
+        for tamper in (hidden, extra_ref):
+            self.assertEqual(self.go("synthesize", "w1", "--check", "true",
+                                     synthesizer=tamper(fleet_fake.synthesizer)), 1)
+            self.assertEqual(self.refs(), before)
 
     def test_f09_unproved_termination_keeps_the_execution(self):
         self.approved_wave()

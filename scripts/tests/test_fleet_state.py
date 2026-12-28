@@ -1,8 +1,11 @@
 """Immutable approval records: tamper evidence, resume and refusal."""
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -48,6 +51,26 @@ class ApprovalTests(FleetRepo):
             self.assertEqual(self.ref("phase-2/t2"), "")
             self.assertEqual(self.main("approve", "w1"), 0)
         self.assertNotEqual(self.ref("phase-2/t2"), "")
+
+    def test_concurrent_approvals_serialize(self):
+        self.seed_plan()
+        args = type("Args", (), {"base": "main", "yes": True})
+        errors = []
+
+        def approve():
+            try:
+                agent_fleet.cmd_approve(agent_fleet.Wave(self.repo, "w1"), args)
+            except Exception as error:
+                errors.append(error)
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            threads = [threading.Thread(target=approve) for _ in range(4)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(self.git("rev-list", "--count", "main..phase-2/t1"), "1")
 
     def test_interruption_at_each_durable_step_resumes(self):
         for failing in ("update-ref", "approved"):

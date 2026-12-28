@@ -237,6 +237,7 @@ def cmd_plan(wave, args):
     plans = {f"agents/plans/{t['id']}.md" for t in manifest["tasks"]}
     if set(changed) != plans | {wave.manifest_path}:
         raise FleetError("planner output must be the manifest and exactly its task plans")
+    wave.supervisor.check()  # never publish after cancellation
     commit = write_commit(wave.root, base, {p: export.files[p] for p in changed},
                           f"docs(agents): plan wave {wave.name}\n")
     git(wave.root, "update-ref", f"refs/heads/{wave.plan_branch}", commit, ZERO)
@@ -456,6 +457,13 @@ def review_one(wave, task, args):
     return f"{tid}: {verdict} (r{number})", True
 
 
+def record_failure(wave, tid, text):
+    """Keep why a task failed; it changes no state and grants nothing."""
+    record = wave.store.read(f"task-{tid}")
+    if record:
+        note(wave, tid, record, note=text[:500])
+
+
 def fan_out(wave, tasks, function, args):
     """Run one function per task; return False if any of them did not succeed."""
     succeeded = True
@@ -472,10 +480,12 @@ def fan_out(wave, tasks, function, args):
                     succeeded = succeeded and ok
                 except fleet_process.Cancelled:
                     succeeded = False
+                    record_failure(wave, tid, "cancelled")
                     print(f"{tid}: cancelled", flush=True)
                 except (FleetError, fleet_sandbox.Unavailable,
                         fleet_process.Uncollected) as error:
                     succeeded = False
+                    record_failure(wave, tid, str(error))
                     print(f"{tid}: FAILED: {error}", flush=True)
     wave.supervisor.check()
     return succeeded
