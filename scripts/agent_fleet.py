@@ -46,6 +46,13 @@ REVIEW_LENSES = {
                 "fail-closed behavior, secrets, RBAC and network policy",
 }
 
+# Real execution stays off until both P2-T11 stages pass review and the owner
+# authorizes a reviewed change. No argument, manifest or environment sets this.
+REAL_RUNS_ENABLED = False
+DISABLED = ("real execution is disabled (REAL_RUNS_ENABLED = False) until both "
+            "P2-T11 stages pass review")
+_injected_runner = None  # set only by an in-process caller of main(): the test harness
+
 _children = set()
 _children_lock = threading.Lock()
 _commit_lock = threading.Lock()
@@ -153,6 +160,10 @@ def outside_owns(changed, task):
 
 def run_agent(command, cwd, log, timeout, stdin=None):
     """Run one agent in its own process group; return its exit code."""
+    if _injected_runner is not None:
+        return _injected_runner(command, cwd, log, timeout, stdin)
+    if not REAL_RUNS_ENABLED:
+        raise FleetError(DISABLED)
     with open(log, "a") as out:
         out.write(f"\n$ {command[0]} (cwd={cwd})\n")
         out.flush()
@@ -569,7 +580,9 @@ def cmd_synthesize(wave, args):
     print(f"report: {tree / report}")
 
 
-def main(argv=None):
+def main(argv=None, runner=None):
+    global _injected_runner
+    _injected_runner = runner
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["plan", "approve", "work", "review",
                                             "run", "status", "synthesize"])
@@ -592,6 +605,8 @@ def main(argv=None):
         parser.error("plan needs --goal")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     try:
+        if args.command not in ("approve", "status") and runner is None and not REAL_RUNS_ENABLED:
+            raise FleetError(DISABLED)
         root = Path(git(Path.cwd(), "rev-parse", "--show-toplevel")).resolve()
         wave = Wave(root, args.wave)
         globals()[f"cmd_{args.command}"](wave, args)

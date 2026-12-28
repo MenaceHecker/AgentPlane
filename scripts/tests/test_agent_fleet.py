@@ -49,6 +49,21 @@ subprocess.run(["git", "commit", "-qm", "feat: " + name], check=True)
 '''
 
 
+# The CLI cannot start agents. This in-process harness injects the stub runner.
+DRIVER = """
+import subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import agent_fleet
+
+def runner(command, cwd, log, timeout, stdin):
+    with open(log, "a") as out:
+        return subprocess.run(command, cwd=cwd, input=stdin, stdout=out,
+                              stderr=subprocess.STDOUT, text=True, timeout=timeout).returncode
+
+sys.exit(agent_fleet.main(sys.argv[2:], runner=runner))
+"""
+
+
 class ManifestTests(unittest.TestCase):
     def manifest(self, *owns, **extra):
         tasks = [{"id": f"P2-T{i}", "branch": f"phase-2/t{i}", "owns": o, **extra}
@@ -103,7 +118,7 @@ class WaveTests(unittest.TestCase):
 
     def fleet(self, *args):
         proc = subprocess.run(
-            [sys.executable, str(SCRIPT), *args, "--base", "main"],
+            [sys.executable, "-c", DRIVER, str(SCRIPT.parent), *args, "--base", "main"],
             cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=120)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         return proc.stdout

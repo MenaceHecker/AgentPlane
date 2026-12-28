@@ -164,6 +164,7 @@ test-envtest: ## Run the CRD admission suites on a disposable local API server (
 .PHONY: fleet-test
 fleet-test: ## Offline agent fleet tests (temporary git repo, stub agents)
 	@python3 -I -m unittest discover -s scripts/tests -p 'test_agent_fleet.py' -v
+	@python3 -I -m unittest discover -s scripts/tests -p 'test_fleet_*.py' -v
 
 .PHONY: drift-harness-test
 drift-harness-test: ## Offline tests of the drift harness: stub tools only, no Docker, kind, cluster, network, cloud or provider
