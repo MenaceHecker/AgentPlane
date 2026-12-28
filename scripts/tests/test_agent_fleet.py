@@ -28,7 +28,10 @@ elif "REVIEWER" in prompt:
     tid = re.search(r"task (P\d-T\d)", prompt).group(1)
     fixed = pathlib.Path("pkg%s/fixed" % tid[-1]).exists()
     verdict = "APPROVE" if fixed or tid == "P2-T2" else "CHANGES_REQUESTED"
-    write(sys.argv[sys.argv.index("-o") + 1], "# Review\nVerdict: %s\n" % verdict)
+    write(sys.argv[sys.argv.index("-o") + 1], json.dumps({
+        "schema": 1, "task": tid, "lens": re.search(r'"lens": "(\w+)"', prompt).group(1),
+        "reviewed_commit": re.search(r'"reviewed_commit": "(\w+)"', prompt).group(1),
+        "verdict": verdict, "body": "# Review"}))
 else:
     write("agents/reviews/w1-synthesis.md", prompt)
     write("docs/PROGRESS.md", "updated\n")

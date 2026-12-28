@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import fleet_paths  # noqa: E402
+import fleet_review  # noqa: E402
 import fleet_state  # noqa: E402
 
 CLAUDE_BIN = os.environ.get("FLEET_CLAUDE", "claude")
@@ -504,9 +505,10 @@ TASK
 Verify the claims against the code and run offline checks where useful. Do not
 edit or create any file in the repository.
 
-Your final message IS the review, in the shape of agents/templates/review.md.
-The second line must be exactly "Verdict: APPROVE" or
-"Verdict: CHANGES_REQUESTED". Request changes for any blocker or major."""
+Your final message is one JSON object and nothing else, with exactly these keys:
+"schema": 1, "task": "{tid}", "lens": "{name}", "reviewed_commit": "{head}",
+"verdict": "APPROVE" or "CHANGES_REQUESTED", "body": your review in the shape of
+agents/templates/review.md. Request changes for any blocker or major."""
 
 
 def review_one(wave, task, args):
@@ -522,27 +524,28 @@ def review_one(wave, task, args):
     def one(lens):
         output = wave.home / "logs" / f"{tid}-r{number}-{lens}.md"
         output.unlink(missing_ok=True)
-        prompt = REVIEW_PROMPT.format(tid=tid, lens=REVIEW_LENSES[lens], base=args.base)
+        prompt = REVIEW_PROMPT.format(tid=tid, lens=REVIEW_LENSES[lens], base=args.base,
+                                      name=lens, head=head)
         code = codex(tree, prompt, wave.log(f"{tid}-review-{lens}"), args, output=output)
         if code != 0 or not output.is_file():
             raise FleetError(f"{tid} {lens} reviewer failed (exit {code})")
-        return lens, output.read_text()
+        try:
+            return fleet_review.parse_review(output.read_bytes(), tid, lens, head)
+        except fleet_review.ReviewError as error:
+            raise FleetError(f"{tid} {lens} review rejected: {error}")
 
     with concurrent.futures.ThreadPoolExecutor(len(lenses)) as pool:
         results = list(pool.map(one, lenses))
     if dirty(tree) or git(tree, "rev-parse", "HEAD") != head:
         raise FleetError(f"{tid}: a reviewer changed {tree}; inspect it before continuing")
 
-    approved = all(re.search(r"(?m)^Verdict: APPROVE\s*$", text) for _, text in results)
-    verdict = "APPROVE" if approved else "CHANGES_REQUESTED"
-    body = [f"# Review {tid}-r{number}", f"Verdict: {verdict}", "", f"Reviewed head: `{head}`"]
-    for lens, text in results:
-        # Demote reviewer verdict lines so only the combined one is authoritative.
-        text = re.sub(r"(?m)^Verdict:", "Lens verdict:", text)
-        body += ["", f"---\n\n## Lens: {lens}", "", text.strip()]
+    approval = wave.store.read(f"approval-{tid}")
+    digest = fleet_state.digest(approval["tuple"])
+    verdict = fleet_review.combined_verdict(results, lenses)
+    body = fleet_review.render(tid, number, head, digest, results, lenses)
     relative = f"agents/reviews/{tid}-r{number}.md"
     (tree / relative).parent.mkdir(parents=True, exist_ok=True)
-    (tree / relative).write_text("\n".join(body) + "\n")
+    (tree / relative).write_text(body)
     git(tree, "add", "--", relative)
     git(tree, "commit", "-m", f"docs(agents): review {tid} r{number}")
     with wave.store.lock(f"reviews-{tid}"):
