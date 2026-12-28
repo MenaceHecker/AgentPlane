@@ -161,6 +161,10 @@ check-generated: ## Regenerate and fail if api/ or config/crd/ drift from the co
 test-envtest: ## Run the CRD admission suites on a disposable local API server (ENVTEST_K8S_VERSION=1.35.0 or 1.37.0)
 	@scripts/api-tools.sh test-envtest
 
+.PHONY: fleet-test
+fleet-test: ## Offline agent fleet tests (temporary git repo, stub agents)
+	@python3 -I -m unittest discover -s scripts/tests -p 'test_agent_fleet.py' -v
+
 .PHONY: drift-harness-test
 drift-harness-test: ## Offline tests of the drift harness: stub tools only, no Docker, kind, cluster, network, cloud or provider
 	@python3 -I -m unittest discover -s scripts/tests -p 'test_drift.py' -v
