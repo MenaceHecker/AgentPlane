@@ -85,3 +85,23 @@ class Store:
 
     def names(self, prefix):
         return sorted(p.stem for p in self.directory.glob(f"{prefix}*.json"))
+
+
+def advance(store, name, record, updated, move_ref):
+    """Journal a ref transition so that a crash on either side of it resumes."""
+    store.write(name, {**record, "pending": updated})
+    move_ref()
+    store.write(name, updated)
+
+
+def reconcile(store, name, current_tip):
+    """Finish or drop an interrupted transition, judging only by where the ref is."""
+    record = store.read(name)
+    if not record or "pending" not in record:
+        return record
+    pending = record.pop("pending")
+    if current_tip == pending["tip"]:
+        return store.write(name, pending)
+    if current_tip == record["tip"]:
+        return store.write(name, record)
+    return record  # the ref is somewhere else: leave it for the owner

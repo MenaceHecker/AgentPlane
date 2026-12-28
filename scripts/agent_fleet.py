@@ -312,7 +312,8 @@ def load_task(wave, task):
     approval = wave.store.read(f"approval-{tid}")
     if not approval or approval["status"] != "approved":
         return "NOT_APPROVED", None, None
-    record = wave.store.read(f"task-{tid}")
+    record = fleet_state.reconcile(wave.store, f"task-{tid}",
+                                   ref_value(wave.root, task["branch"]))
     if wave.supervisor and wave.supervisor.unresolved(tid):
         return "UNKNOWN", approval, record
     if approval_tuple(wave, task, approval["tuple"]["base"]) != approval["tuple"]:
@@ -331,9 +332,12 @@ def state_of(wave, task):
 
 def publish(wave, task, record, commit, **changes):
     """Advance the task branch from the recorded tip and record the result."""
-    if commit != record["tip"]:
-        git(wave.root, "update-ref", f"refs/heads/{task['branch']}", commit, record["tip"])
-    wave.store.write(f"task-{task['id']}", {**record, "tip": commit, **changes})
+    def move():
+        if commit != record["tip"]:
+            git(wave.root, "update-ref", f"refs/heads/{task['branch']}", commit, record["tip"])
+
+    fleet_state.advance(wave.store, f"task-{task['id']}", record,
+                        {**record, "tip": commit, **changes}, move)
 
 
 def note(wave, tid, record, **changes):
@@ -566,16 +570,26 @@ def cmd_synthesize(wave, args):
     loaded = {t["id"]: load_task(wave, t) for t in tasks}
     approved = [(tid, record["tip"]) for tid, (state, _, record) in loaded.items()
                 if state == "APPROVED"]
+    previous = ref_value(wave.root, wave.synthesis_branch)
+    record = fleet_state.reconcile(wave.store, "synthesis", previous)
+    if previous != (record["tip"] if record else ""):
+        raise FleetError(f"{wave.synthesis_branch} is not where this controller left it")
+    states = {tid: entry[0] for tid, entry in loaded.items()}
+    key = fleet_state.digest({
+        "base": base, "approved": approved, "states": states, "check": args.check,
+        "approvals": [fleet_state.digest(e[1]["tuple"]) for e in loaded.values() if e[1]]})
+    report = f"agents/reviews/{wave.name}-synthesis.md"
+    if record and record["key"] == key:
+        print(f"unchanged: git show {wave.synthesis_branch}:{report}")
+        return
     merge = trial_merge(wave, args, base, approved)
     print(merge)
-    previous = ref_value(wave.root, wave.synthesis_branch)
     head = previous or base
     files = read_tree(wave.root, head)
     for tid, commit in approved:
         own = re.compile(rf"agents/(plans|runs|reviews)/{re.escape(tid)}(\.md$|/|-r\d+\.md$)")
         files.update({p: e for p, e in read_tree(wave.root, commit).items() if own.match(p)})
     git_state = staged(wave.synthesis_branch, head, files)
-    report = f"agents/reviews/{wave.name}-synthesis.md"
     listing = "\n".join(f"- {t['id']} ({t['branch']}): {loaded[t['id']][0]}" for t in tasks)
     prompt = SYNTH_PROMPT.format(wave=wave.name, report=report, states=listing, merge=merge)
     code, export = execute(wave, "synthesizer", "", prompt, files, git_state)
@@ -586,10 +600,23 @@ def cmd_synthesize(wave, args):
     if report not in export.files:
         raise FleetError("synthesizer wrote no report")
     outputs = {p: export.files[p] for p in (report, "docs/PROGRESS.md") if p in export.files}
-    commit = write_commit(wave.root, head, outputs,
-                          f"docs(agents): synthesize wave {wave.name}\n")
-    git(wave.root, "update-ref", f"refs/heads/{wave.synthesis_branch}", commit,
-        previous or ZERO)
+    commit = head
+    if any(files.get(p) != entry for p, entry in outputs.items()) or not previous:
+        commit = write_commit(wave.root, head, outputs,
+                              f"docs(agents): synthesize wave {wave.name}\n")
+    wave.supervisor.check()
+    if any(state_of(wave, t) != states[t["id"]] for t in tasks) or any(
+            ref_value(wave.root, t["branch"]) != tip
+            for t in tasks for tid, tip in approved if tid == t["id"]):
+        raise FleetError("task inputs changed during synthesis; nothing was published")
+
+    def move():
+        if commit != previous:
+            git(wave.root, "update-ref", f"refs/heads/{wave.synthesis_branch}", commit,
+                previous or ZERO)
+
+    fleet_state.advance(wave.store, "synthesis", record or {"tip": "", "key": ""},
+                        {"tip": commit, "key": key}, move)
     print(f"report: git show {wave.synthesis_branch}:{report}")
 
 

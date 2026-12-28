@@ -14,9 +14,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "lib")]
+import agent_fleet  # noqa: E402
 import fleet_fake  # noqa: E402
 import fleet_process  # noqa: E402
 import fleet_sandbox  # noqa: E402
@@ -230,6 +232,69 @@ class ControllerTests(FleetRepo):
                                  worker=counted(fleet_fake.worker),
                                  reviewer=counted(fleet_fake.reviewer)), 0)
         self.assertEqual(peak[0], 1)
+
+    def finished_wave(self):
+        self.approved_wave()
+        self.assertEqual(self.go("run", "w1"), 0)
+
+    def synthesize(self, **roles):
+        backend = fleet_fake.Backend(**roles)
+        code = self.main("synthesize", "w1", "--check", "true", backend=backend)
+        return code, backend.specs
+
+    def test_identical_synthesis_is_a_noop_and_changed_inputs_run_again(self):
+        self.finished_wave()
+        self.assertEqual(self.synthesize()[0], 0)
+        first = self.ref("agents/w1-synthesis")
+        self.assertEqual(self.synthesize(), (0, []))
+        self.assertEqual(self.ref("agents/w1-synthesis"), first)
+        code = self.main("synthesize", "w1", "--check", "test -f pkg1/fixed",
+                         backend=fleet_fake.Backend())
+        self.assertEqual(code, 0)
+        self.assertEqual(self.git("rev-list", "--count", "main..agents/w1-synthesis"), "2")
+
+    def test_unrelated_synthesis_branch_is_not_adopted(self):
+        self.finished_wave()
+        self.git("branch", "agents/w1-synthesis", "main")
+        self.assertEqual(self.synthesize(), (1, []))
+
+    def test_a_task_branch_moving_during_synthesis_publishes_nothing(self):
+        self.finished_wave()
+
+        def moves(ws):
+            fleet_fake.synthesizer(ws)
+            self.commit_on("phase-2/t1", {"late.txt": "x"})
+
+        self.assertEqual(self.synthesize(synthesizer=moves)[0], 1)
+        self.assertEqual(self.ref("agents/w1-synthesis"), "")
+
+    def test_crash_on_either_side_of_each_ref_update_resumes(self):
+        for command in ("work", "review", "synthesize"):
+            for moment in ("before", "after"):
+                with self.subTest(command=command, moment=moment):
+                    self.reset()
+                    self.approved_wave()
+                    if command != "work":
+                        self.assertEqual(self.go("work", "w1"), 0)
+                    if command == "synthesize":
+                        self.assertEqual(self.go("run", "w1"), 0)
+                    argv = [command, "w1"] + (["--check", "true"]
+                                              if command == "synthesize" else ["--task", "P2-T2"])
+                    self.crash_during(argv, moment)
+                    self.assertEqual(self.go(*argv), 0, self.output.getvalue())
+
+    def crash_during(self, argv, moment):
+        real = agent_fleet.git
+
+        def git(cwd, *args, **kwargs):
+            if args[0] != "update-ref":
+                return real(cwd, *args, **kwargs)
+            if moment == "after":
+                real(cwd, *args, **kwargs)
+            raise agent_fleet.FleetError("simulated crash")
+
+        with mock.patch.object(agent_fleet, "git", git):
+            self.assertEqual(self.go(*argv), 1)
 
 
 if __name__ == "__main__":
