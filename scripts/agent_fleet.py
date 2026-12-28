@@ -28,6 +28,10 @@ ALLOWED_TOOLS = [
     "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)",
     "Bash(git add:*)", "Bash(git commit:*)",
     "Bash(go:*)", "Bash(gofmt:*)", "Bash(make:*)", "Bash(python3:*)",
+    "Bash(gitleaks:*)",
+    # The offline prefix that plans use. Keep it this exact: a bare
+    # "GOTOOLCHAIN=local:*" rule would allow any command after the assignment.
+    "Bash(GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go:*)",
 ]
 DENIED_TOOLS = [
     "Bash(git push:*)", "Bash(git merge:*)", "Bash(git rebase:*)", "Bash(git reset:*)",
@@ -216,6 +220,12 @@ def dirty(cwd):
     return git(cwd, "status", "--porcelain", "--untracked-files=all")
 
 
+def changed_paths(cwd):
+    """Uncommitted paths. Not parsed from porcelain: git() strips its columns."""
+    return (git(cwd, "diff", "--name-only", "HEAD").splitlines()
+            + git(cwd, "ls-files", "--others", "--exclude-standard").splitlines())
+
+
 # --- orchestrator -----------------------------------------------------------
 
 PLAN_PROMPT = """You are the ORCHESTRATOR (planner) for AgentPlane. Read AGENTS.md,
@@ -252,7 +262,7 @@ def cmd_plan(wave, args):
     code = codex(tree, prompt, wave.log("orchestrator"), args)
     if code != 0:
         raise FleetError(f"orchestrator exited {code}; see {wave.log('orchestrator')}")
-    changed = [line[3:] for line in dirty(tree).splitlines()]
+    changed = changed_paths(tree)
     stray = [p for p in changed
              if p != wave.manifest_path and not p.startswith("agents/plans/")]
     if stray:
@@ -532,7 +542,7 @@ def cmd_synthesize(wave, args):
     listing = "\n".join(f"- {t['id']} ({t['branch']}): {states[t['id']]}" for t in tasks)
     prompt = SYNTH_PROMPT.format(wave=wave.name, report=report, states=listing, merge=merge)
     code = codex(tree, prompt, wave.log("synthesizer"), args)
-    changed = [line[3:] for line in dirty(tree).splitlines()]
+    changed = changed_paths(tree)
     if code != 0 or report not in changed:
         raise FleetError(f"synthesizer failed (exit {code}); see {wave.log('synthesizer')}")
     stray = [p for p in changed if p not in (report, "docs/PROGRESS.md")]

@@ -31,6 +31,7 @@ elif "REVIEWER" in prompt:
     write(sys.argv[sys.argv.index("-o") + 1], "# Review\nVerdict: %s\n" % verdict)
 else:
     write("agents/reviews/w1-synthesis.md", prompt)
+    write("docs/PROGRESS.md", "updated\n")
 '''
 
 CLAUDE_STUB = r'''#!/usr/bin/env python3
@@ -134,6 +135,7 @@ class WaveTests(unittest.TestCase):
         self.assertIn("P2-T1: merged cleanly", out)
         self.assertIn("P2-T2: merged cleanly", out)
         self.assertIn("exit 0", out)
+        self.assertEqual(self.git("show", "agents/w1-synthesis:docs/PROGRESS.md"), "updated\n")
         # The owner merges: the script must leave main where it was.
         self.assertEqual(self.git("rev-list", "--count", "main").strip(), "1")
 
