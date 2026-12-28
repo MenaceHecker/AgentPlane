@@ -228,16 +228,22 @@ def changed_paths(cwd):
 
 # --- orchestrator -----------------------------------------------------------
 
-PLAN_PROMPT = """You are the ORCHESTRATOR (planner) for AgentPlane. Read AGENTS.md,
-agents/FLEET.md and docs/PROGRESS.md, then check the real state of task branches
-with git before trusting PROGRESS.md.
+PLAN_PROMPT = """ACTION
+Act as the ORCHESTRATOR (planner) for AgentPlane and plan wave "{wave}".
 
-Goal from the owner: {goal}
+CONTEXT
+- Goal from the owner: {goal}
+- Base for every task branch: {base}
+- Read AGENTS.md, agents/FLEET.md and docs/PROGRESS.md. Check the real state of
+  task branches with git before trusting PROGRESS.md.
+- Parallel Claude workers will execute your plans in separate worktrees, with no
+  cluster, Docker, cloud or network services.
 
-Plan one wave named "{wave}": up to {width} tasks that can be built at the same
-time. A task qualifies only if all of its dependencies are already merged into
-{base}, no owner decision blocks it, and it changes no file another task changes.
-Fewer tasks is correct when the work is sequential. Say so; do not invent tasks.
+TASK
+Pick up to {width} tasks that can be built at the same time. A task qualifies
+only if all of its dependencies are merged into {base}, no owner decision blocks
+it, and it changes no file another task changes. Fewer tasks is correct when the
+work is sequential. Say so; do not invent tasks.
 
 Write exactly these files and do not commit:
 1. {manifest} with this shape:
@@ -246,8 +252,7 @@ Write exactly these files and do not commit:
    "owns" lists every path the worker may change (directories end in "/").
    Never list agents/ or docs/PROGRESS.md. Shared files (go.mod, Makefile, CI,
    docs indexes) may be owned by one task at most. Reserve ADR numbers per task.
-2. agents/plans/<task id>.md for each task, from agents/templates/plan.md.
-   Workers run without a cluster, Docker, cloud or network services, so every
+2. agents/plans/<task id>.md for each task, from agents/templates/plan.md. Every
    acceptance check must run offline. Put anything else under "Risks and open
    questions" as an owner-run follow-up.
 """
@@ -381,10 +386,18 @@ def work_one(wave, task, args):
 
 # --- reviewers --------------------------------------------------------------
 
-REVIEW_PROMPT = """You are an independent REVIEWER for AgentPlane task {tid},
-lens: {lens}. Read AGENTS.md, agents/plans/{tid}.md, agents/runs/{tid}.md and
-`git diff {base}...HEAD`. Verify claims against the code and run offline checks
-where useful. Do not edit or create any file in the repository.
+REVIEW_PROMPT = """ACTION
+Act as an independent REVIEWER and review AgentPlane task {tid}.
+
+CONTEXT
+- Your lens: {lens}.
+- Read AGENTS.md, agents/plans/{tid}.md, agents/runs/{tid}.md and
+  `git diff {base}...HEAD`.
+- A Claude worker wrote the code and the run report. Treat its claims as unproven.
+
+TASK
+Verify the claims against the code and run offline checks where useful. Do not
+edit or create any file in the repository.
 
 Your final message IS the review, in the shape of agents/templates/review.md.
 The second line must be exactly "Verdict: APPROVE" or
@@ -485,10 +498,19 @@ def cmd_status(wave, args):
 
 # --- synthesizer ------------------------------------------------------------
 
-SYNTH_PROMPT = """You are the SYNTHESIZER for AgentPlane wave {wave}. The task
-states and a trial merge of the approved branches are below. Read each task's
-plan, run report and latest review with `git show <branch>:<path>`.
+SYNTH_PROMPT = """ACTION
+Act as the SYNTHESIZER and combine the results of AgentPlane wave {wave}.
 
+CONTEXT
+Task states:
+{states}
+
+Trial merge and checks:
+{merge}
+
+Read each task's plan, run report and latest review with `git show <branch>:<path>`.
+
+TASK
 Edit only these two files and do not commit:
 1. {report}: per task, verdict and open findings; conflicts and cross-task
    inconsistencies (contracts, duplicated code, clashing ADR numbers, config);
@@ -496,12 +518,6 @@ Edit only these two files and do not commit:
    the next wave.
 2. docs/PROGRESS.md: record these tasks' statuses. Do not mark anything MERGED
    and do not declare the phase done.
-
-Task states:
-{states}
-
-Trial merge and checks:
-{merge}
 """
 
 
