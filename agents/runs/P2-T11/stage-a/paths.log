@@ -1,0 +1,14 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_paths.py -v
+test_ambiguous_names_and_collisions (test_fleet_paths.PathTests.test_ambiguous_names_and_collisions) ... ok
+test_deletion_and_mode_change_outside_the_lane (test_fleet_paths.PathTests.test_deletion_and_mode_change_outside_the_lane) ... ok
+test_export_bounds (test_fleet_paths.PathTests.test_export_bounds) ... ok
+test_owned_changes_and_run_report_pass (test_fleet_paths.PathTests.test_owned_changes_and_run_report_pass) ... ok
+test_protected_paths_cannot_be_owned_through_ancestors_or_aliases (test_fleet_paths.PathTests.test_protected_paths_cannot_be_owned_through_ancestors_or_aliases) ... ok
+test_rename_from_outside_is_a_refused_deletion (test_fleet_paths.PathTests.test_rename_from_outside_is_a_refused_deletion) ... ok
+test_symlinks_submodules_and_symlink_ancestors (test_fleet_paths.PathTests.test_symlinks_submodules_and_symlink_ancestors) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.001s
+
+OK
+exit 0

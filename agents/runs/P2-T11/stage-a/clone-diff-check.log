@@ -1,0 +1,6 @@
+$ git diff --check d61d20c...HEAD
+agents/runs/PR44.md:44: trailing whitespace.
++exit 0 
+agents/runs/PR44/repro.log:26: trailing whitespace.
++exit 0 
+exit 2

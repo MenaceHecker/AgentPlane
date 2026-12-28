@@ -1,0 +1,22 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_regressions.py -v
+test_e01_trial_merge_runs_only_in_the_backend_on_approved_commits (test_fleet_regressions.Regressions.test_e01_trial_merge_runs_only_in_the_backend_on_approved_commits) ... ok
+test_f01_forged_approval_and_rewritten_history (test_fleet_regressions.Regressions.test_f01_forged_approval_and_rewritten_history) ... ok
+test_f02_task_code_and_settings_never_reach_the_host (test_fleet_regressions.Regressions.test_f02_task_code_and_settings_never_reach_the_host) ... ok
+test_f03_approval_does_not_follow_later_changes (test_fleet_regressions.Regressions.test_f03_approval_does_not_follow_later_changes) ... ok
+test_f04_renames_deletions_and_reverted_edits (test_fleet_regressions.Regressions.test_f04_renames_deletions_and_reverted_edits) ... ok
+test_f05_symlinks_are_refused (test_fleet_regressions.Regressions.test_f05_symlinks_are_refused) ... ok
+test_f06_a_change_request_cannot_read_as_approval (test_fleet_regressions.Regressions.test_f06_a_change_request_cannot_read_as_approval) ... ok
+test_f07_reviewer_residue_and_index_flags (test_fleet_regressions.Regressions.test_f07_reviewer_residue_and_index_flags) ... ok
+test_f08_hidden_commits_from_planner_and_synthesizer (test_fleet_regressions.Regressions.test_f08_hidden_commits_from_planner_and_synthesizer) ... ok
+test_f09_unproved_termination_keeps_the_execution (test_fleet_regressions.Regressions.test_f09_unproved_termination_keeps_the_execution) ... ok
+test_f10_signals_stop_executions_before_waiting (test_fleet_regressions.Regressions.test_f10_signals_stop_executions_before_waiting) ... ok
+test_f11_partial_approval_resumes (test_fleet_regressions.Regressions.test_f11_partial_approval_resumes) ... ok
+test_f12_failures_are_nonzero (test_fleet_regressions.Regressions.test_f12_failures_are_nonzero) ... ok
+test_f13_protected_paths_cannot_be_owned (test_fleet_regressions.Regressions.test_f13_protected_paths_cannot_be_owned) ... ok
+test_f14_unchanged_synthesis_succeeds (test_fleet_regressions.Regressions.test_f14_unchanged_synthesis_succeeds) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 33.799s
+
+OK
+exit 0

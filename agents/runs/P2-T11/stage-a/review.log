@@ -1,0 +1,11 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_review.py -v
+test_a_verdict_inside_the_body_has_no_effect (test_fleet_review.ReviewTests.test_a_verdict_inside_the_body_has_no_effect) ... ok
+test_every_lens_is_required_once (test_fleet_review.ReviewTests.test_every_lens_is_required_once) ... ok
+test_malformed_or_mismatched_output_is_refused (test_fleet_review.ReviewTests.test_malformed_or_mismatched_output_is_refused) ... ok
+test_valid (test_fleet_review.ReviewTests.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+OK
+exit 0
