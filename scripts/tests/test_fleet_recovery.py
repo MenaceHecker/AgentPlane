@@ -33,6 +33,16 @@ code = "import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print
 child = subprocess.Popen([sys.executable, "-c", code], pass_fds=[fd],
                          start_new_session=(mode == "setsid"), stdout=subprocess.PIPE)
 child.stdout.readline()
+if mode == "double":
+    # An intermediate starts a detached grandchild and exits, orphaning it.
+    child.kill()
+    child.wait()
+    middle = ("import subprocess,sys; p = subprocess.Popen([sys.executable, '-c', sys.argv[1]], "
+              "pass_fds=[int(sys.argv[2])], start_new_session=True, stdout=subprocess.PIPE); "
+              "p.stdout.readline(); print(p.pid)")
+    pid = subprocess.check_output([sys.executable, "-c", middle, code, str(fd)], pass_fds=[fd])
+    open(pidfile, "w").write(pid.decode().strip())
+    time.sleep(60)
 open(pidfile, "w").write(str(child.pid))
 if mode != "exit":
     time.sleep(60)
@@ -130,6 +140,15 @@ class ProcessTests(unittest.TestCase):
             supervisor.run(ProcessBackend(self.pidfile, "setsid"), spec())
         pid = self.child()
         self.addCleanup(lambda: alive(pid) and os.kill(pid, signal.SIGKILL))
+        self.assertEqual(supervisor.unresolved("P2-T1"), ["execution-e1"])
+
+    def test_a_double_forked_descendant_is_retained_as_unknown(self):
+        supervisor = fleet_process.Supervisor(self.store, 1, 2)
+        with self.assertRaises(fleet_process.Uncollected):
+            supervisor.run(ProcessBackend(self.pidfile, "double"), spec())
+        pid = self.child()
+        self.addCleanup(lambda: alive(pid) and os.kill(pid, signal.SIGKILL))
+        self.assertTrue(alive(pid))
         self.assertEqual(supervisor.unresolved("P2-T1"), ["execution-e1"])
 
     def test_leader_exit_still_collects_the_child(self):
