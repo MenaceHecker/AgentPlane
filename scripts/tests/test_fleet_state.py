@@ -96,6 +96,28 @@ class ApprovalTests(FleetRepo):
                 self.assertEqual(self.main("approve", "w1", "--yes"), 0)
                 self.assertNotEqual(self.ref("phase-2/t1"), "")
 
+    def test_a_plan_branch_moving_during_approval_cannot_swap_the_plan(self):
+        self.seed_plan()
+        real, original = agent_fleet.git_bytes, self.ref("agents/w1-plan")
+        moved = []
+
+        def git_bytes(cwd, *args, **kwargs):
+            out = real(cwd, *args, **kwargs)
+            if not moved and args[0] == "show" and args[1].endswith(":agents/plans/P2-T1.md"):
+                moved.append(True)
+                self.commit_on("agents/w1-plan", {"agents/plans/P2-T1.md": "# UNAPPROVED\n"})
+            return out
+
+        with mock.patch.object(agent_fleet, "git_bytes", git_bytes):
+            self.assertEqual(self.main("approve", "w1", "--yes"), 0)
+        self.assertEqual(self.git("show", "phase-2/t1:agents/plans/P2-T1.md"),
+                         "# Plan\nStatus: PLANNED")
+        self.main("status", "w1")
+        self.assertIn("STALE_APPROVAL", self.output.getvalue())
+        self.git("update-ref", "refs/heads/agents/w1-plan", original)
+        self.main("status", "w1")
+        self.assertNotIn("STALE_APPROVAL", self.output.getvalue())
+
     def test_unrelated_branch_is_not_adopted(self):
         self.seed_plan()
         self.git("branch", "phase-2/t1", "main")

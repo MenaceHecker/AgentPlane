@@ -9,6 +9,7 @@ pushes, merges into main, or opens PRs. See agents/FLEET.md.
 
 import argparse
 import concurrent.futures
+import dataclasses
 import json
 import os
 import re
@@ -132,9 +133,28 @@ class Wave:
     def store(self):
         return fleet_state.Store(self.home / "state")
 
+    def snapshot(self):
+        """Resolve the plan branch once; everything read later is immutable."""
+        commit = git(self.root, "rev-parse", "--verify",
+                     f"refs/heads/{self.plan_branch}^{{commit}}")
+        text = git(self.root, "show", f"{commit}:{self.manifest_path}")
+        return Snapshot(self.root, commit, validate(json.loads(text), self.name))
+
     def manifest(self):
-        text = git(self.root, "show", f"{self.plan_branch}:{self.manifest_path}")
-        return validate(json.loads(text), self.name)
+        return self.snapshot().manifest
+
+
+@dataclasses.dataclass(frozen=True)
+class Snapshot:
+    root: Path
+    commit: str
+    manifest: dict
+
+    def task(self, tid):
+        return next((t for t in self.manifest["tasks"] if t["id"] == tid), None)
+
+    def plan(self, tid):
+        return git_bytes(self.root, "show", f"{self.commit}:agents/plans/{tid}.md")
 
 
 def validate(manifest, name):
@@ -247,9 +267,8 @@ def cmd_plan(wave, args):
           f"agent_fleet.py approve {wave.name}")
 
 
-def approval_tuple(wave, task, base):
-    """Everything the owner approves for one task, read once from Git objects."""
-    plan = git_bytes(wave.root, "show", f"{wave.plan_branch}:agents/plans/{task['id']}.md")
+def approval_tuple(wave, task, base, plan):
+    """Everything the owner approves for one task; `plan` is the plan file's bytes."""
     return {
         "wave": wave.name,
         "task": task["id"],
@@ -263,10 +282,11 @@ def approval_tuple(wave, task, base):
     }
 
 
-def approve_task(wave, task, args):
+def approve_task(wave, snapshot, task, args):
     """Journal the intent, create the branch by compare-and-swap, mark approved."""
     store, tid = wave.store, task["id"]
-    wanted = approval_tuple(wave, task, args.base)
+    plan = snapshot.plan(tid)  # the same bytes are hashed and committed
+    wanted = approval_tuple(wave, task, args.base, plan)
     record = store.read(f"approval-{tid}")
     if record is None:
         if ref_value(wave.root, wanted["branch"]):
@@ -274,11 +294,9 @@ def approve_task(wave, task, args):
         print(json.dumps(wanted, indent=2))
         if not args.yes and input(f"Approve {tid} exactly as above? [y/N] ").strip() != "y":
             return f"skipped {tid}"
-        plan = git_bytes(wave.root, "show",
-                         f"{wave.plan_branch}:agents/plans/{tid}.md").decode()
-        plan = re.sub(r"(?m)^Status:.*$", "Status: PLANNED", plan, count=1)
+        planned = re.sub(rb"(?m)^Status:[^\r\n]*", b"Status: PLANNED", plan, count=1)
         commit = write_commit(wave.root, wanted["base"],
-                              {f"agents/plans/{tid}.md": ("100644", plan.encode())},
+                              {f"agents/plans/{tid}.md": ("100644", planned)},
                               f"docs(agents): plan {tid}\n")
         record = store.write(f"approval-{tid}",
                              {"tuple": wanted, "commit": commit, "status": "intent"})
@@ -301,8 +319,9 @@ def approve_task(wave, task, args):
 def cmd_approve(wave, args):
     """Owner gate: record each approval and create its task branch."""
     with wave.store.lock():
-        for task in wave.manifest()["tasks"]:
-            print(approve_task(wave, task, args))
+        snapshot = wave.snapshot()
+        for task in snapshot.manifest["tasks"]:
+            print(approve_task(wave, snapshot, task, args))
 
 
 # --- task state -------------------------------------------------------------
@@ -317,7 +336,10 @@ def load_task(wave, task):
                                    ref_value(wave.root, task["branch"]))
     if wave.supervisor and wave.supervisor.unresolved(tid):
         return "UNKNOWN", approval, record
-    if approval_tuple(wave, task, approval["tuple"]["base"]) != approval["tuple"]:
+    snapshot = wave.snapshot()
+    # The caller's task entry must be the one this snapshot shows as approved.
+    if snapshot.task(tid) != task or approval_tuple(
+            wave, task, approval["tuple"]["base"], snapshot.plan(tid)) != approval["tuple"]:
         return "STALE_APPROVAL", approval, record
     if ref_value(wave.root, task["branch"]) != record["tip"]:
         return "MOVED", approval, record
