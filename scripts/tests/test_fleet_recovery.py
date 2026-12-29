@@ -340,6 +340,52 @@ class ControllerTests(FleetRepo):
     def all_refs(self):
         return self.git("for-each-ref", "--format=%(refname) %(objectname)")
 
+    def test_run_exit_and_state_matrix(self):
+        def once(role, failing, task="P2-T2", lens=None):
+            seen = []
+
+            def run(ws):
+                if ws.spec.task == task and lens in (None, ws.spec.lens) and not seen:
+                    seen.append(True)
+                    return failing(ws)
+                return role(ws)
+
+            return run
+
+        def silent(ws):
+            return None  # exits 0 and returns nothing
+
+        worker, reviewer = fleet_fake.worker, fleet_fake.reviewer
+        requests = lambda ws: reviewer(ws, "CHANGES_REQUESTED")  # noqa: E731
+        # name, roles, rounds, exit, final state of (P2-T1, P2-T2)
+        matrix = [
+            ("success", {}, 3, 0, ("APPROVED", "APPROVED")),
+            ("transient worker exit", {"worker": once(worker, lambda ws: 7)}, 3, 1,
+             ("APPROVED", "APPROVED")),
+            ("transient worker 124", {"worker": once(worker, lambda ws: 124)}, 3, 1,
+             ("APPROVED", "APPROVED")),
+            ("one failed review lens",
+             {"reviewer": once(reviewer, lambda ws: 7, "P2-T1", "security")}, 3, 1,
+             ("APPROVED", "APPROVED")),
+            ("transient missing verdict", {"reviewer": once(reviewer, silent)}, 3, 1,
+             ("APPROVED", "APPROVED")),
+            ("worker left nothing", {"worker": once(worker, silent)}, 3, 1,
+             ("APPROVED", "INCOMPLETE")),
+            ("persistent worker failure", {"worker": lambda ws: 7}, 2, 1,
+             ("PLANNED", "PLANNED")),
+            ("rounds exhausted", {"reviewer": requests}, 1, 1,
+             ("CHANGES_REQUESTED", "CHANGES_REQUESTED")),
+        ]
+        for name, roles, rounds, code, states in matrix:
+            with self.subTest(name):
+                self.reset()
+                self.approved_wave()
+                self.assertEqual(self.go("run", "w1", "--rounds", str(rounds), **roles), code,
+                                 self.errors.getvalue())
+                self.assertEqual(self.go("status", "w1"), 0)
+                shown = tuple(line.split()[1] for line in self.output.getvalue().splitlines())
+                self.assertEqual(shown, states)
+
     def test_concurrent_status_cannot_disturb_a_publication(self):
         real = agent_fleet.git
         status = [sys.executable, str(HERE.parent / "agent_fleet.py"), "status", "w1",

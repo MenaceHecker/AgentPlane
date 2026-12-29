@@ -540,17 +540,20 @@ def cmd_review(wave, args):
 def cmd_run(wave, args):
     """Work, then review, then fix, for at most --rounds review rounds."""
     tasks = selected(wave, args)
+    failed = False  # sticky: a later success does not erase this run's failure
     for round_number in range(1, args.rounds + 1):
         print(f"--- round {round_number}: workers")
-        fan_out(wave, tasks, work_one, args)
+        failed |= not fan_out(wave, tasks, work_one, args)
         print(f"--- round {round_number}: reviewers")
-        fan_out(wave, tasks, review_one, args)
+        failed |= not fan_out(wave, tasks, review_one, args)
         if all(state_of(wave, t) == "APPROVED" for t in tasks):
             break
     cmd_status(wave, args)
     unresolved = [t["id"] for t in tasks if state_of(wave, t) not in DONE]
     if unresolved:
         raise FleetError(f"unresolved after {args.rounds} rounds: {', '.join(unresolved)}")
+    if failed:
+        raise FleetError("a worker or reviewer failed during this run")
 
 
 def cmd_status(wave, args):
