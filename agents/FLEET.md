@@ -113,7 +113,11 @@ exits 0 while showing a failed state.
 
 There is no command that clears `INCOMPLETE`, `OUT_OF_SCOPE`, `STALE_APPROVAL`,
 `MOVED`, `RETRY_EXHAUSTED` or `UNKNOWN`. For `UNKNOWN`, first prove the execution is gone, then
-remove its `execution-*.json` record. To redo a task, start a new wave with a new
+remove its `execution-*.json` record. An interrupted controller can also leave a
+`reserved` record, which is treated the same way. Until it is gone, other waves
+cannot approve or run that task, run their wave roles over it, or renew the wave.
+Executions are claimed under one lock across waves, so two waves never run the
+same task at once. To redo a task, start a new wave with a new
 branch name. A failed worker (nonzero exit) keeps its state and can be rerun
 while it has attempts left.
 

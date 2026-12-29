@@ -422,6 +422,175 @@ class CommandTests(FleetRepo):
         self.newer("w3", ids=("P2-T7", "P2-T8"))
         self.assertEqual(self.go("approve", "w3", "--yes"), 0, self.errors.getvalue())
 
+    RENEW = ("--renews", "w1", "--reason", "retry after controller crash")
+
+    def lose(self, task, role="worker", wave="w1"):
+        """Leave the record a controller crash leaves behind a charged execution."""
+        store = agent_fleet.Wave(self.repo, wave).store
+        fleet_retry.reserve(store, [(fleet_retry.counter(role, task), "lost", "d")], 3)
+        store.write("execution-lost", {"task": task, "role": role, "status": "starting"})
+
+    def collect(self, wave="w1"):
+        """Stand in for the owner's trusted proof that the execution is over."""
+        store = agent_fleet.Wave(self.repo, wave).store
+        store.write("execution-lost", {**store.read("execution-lost"), "status": "collected"})
+
+    def lost_status(self, wave="w1"):
+        return agent_fleet.Wave(self.repo, wave).store.read("execution-lost")["status"]
+
+    def check_unknown_refuses_approval(self, task, role):
+        self.approved()
+        self.lose(task, role)
+        kept = self.counters()
+        self.newer("w3")
+        for renewal in ((), self.RENEW):
+            with self.subTest(renewal=renewal):
+                self.assert_refused("approve", "w3", "--yes", *renewal,
+                                    needle="not proved over")
+        self.assertEqual((self.counters(), self.lost_status()), (kept, "starting"))
+        self.collect()
+        self.assertEqual(self.go("approve", "w3", "--yes", *self.RENEW), 0,
+                         self.errors.getvalue())
+        self.assertEqual(self.go("run", "w3"), 0, self.errors.getvalue())
+        self.assertEqual(self.counters(), kept)
+
+    def test_an_unknown_task_execution_blocks_a_new_approval(self):
+        self.check_unknown_refuses_approval("P2-T2", "worker")
+
+    def test_an_unknown_wave_execution_blocks_a_new_approval(self):
+        self.check_unknown_refuses_approval("", "check")
+
+    def check_unknown_after_approval(self, task, role, renewal):
+        self.approved()
+        self.newer("w3")
+        self.assertEqual(self.go("approve", "w3", "--yes", *renewal), 0,
+                         self.errors.getvalue())
+        self.lose(task, role)
+        self.assert_refused("work", "w3", "--task", task or "P2-T2", needle="not proved over")
+        self.assert_refused("run", "w3", "--rounds", "1000", "--task", task or "P2-T2",
+                            needle="not proved over")
+        self.assertEqual(self.output.getvalue().count(": workers"), 1)
+        self.assert_refused("synthesize", "w3", "--check", "true", needle="not proved over")
+        self.assertEqual((self.counters("w3"), self.lost_status()), ({}, "starting"))
+        self.collect()
+        self.assertEqual(self.go("run", "w3"), 0, self.errors.getvalue())
+
+    def test_a_task_unknown_after_a_linked_approval_stops_execution(self):
+        self.check_unknown_after_approval("P2-T2", "worker", self.RENEW)
+
+    def test_a_task_unknown_after_an_unlinked_approval_stops_execution(self):
+        self.check_unknown_after_approval("P2-T2", "worker", ())
+
+    def test_a_wave_unknown_after_an_unlinked_approval_stops_execution(self):
+        self.check_unknown_after_approval("", "synthesizer", ())
+
+    def test_an_unknown_follows_indirect_lineage(self):
+        self.approved()
+        self.newer("w3", ids=("P2-T7", "P2-T8"))
+        self.assertEqual(self.go("approve", "w3", "--yes", *self.RENEW), 0,
+                         self.errors.getvalue())
+        self.lose("", "check")
+        self.newer("w4", branch="later", ids=("P2-T9", "P2-T10"))
+        indirect = ("approve", "w4", "--yes", "--renews", "w3", "--reason", "again")
+        self.assert_refused(*indirect, needle="'w1' has an execution")
+        self.assert_refused("work", "w3", needle="not proved over")
+        self.collect()
+        self.assertEqual(self.go(*indirect), 0, self.errors.getvalue())
+
+    def test_an_unknown_planner_blocks_planning_the_same_goal(self):
+        def broken(ws):
+            return 7
+
+        self.assertEqual(self.go("plan", "w1", "--goal", "g", planner=broken), 1)
+        self.lose("", "planner")
+        self.assert_refused("plan", "w3", "--goal", "g", needle="not proved over")
+        self.assert_refused("plan", "w4", "--goal", "other", "--renews", "w1",
+                            "--reason", "r", needle="not proved over")
+        self.assertEqual(self.counters("w3"), {})
+        self.collect()
+        self.assertEqual(self.go("plan", "w3", "--goal", "g", planner=broken), 1)
+        self.assertEqual(self.backend.preflights, ["planner"])
+
+    def test_an_unproved_termination_blocks_the_next_wave(self):
+        self.approved()
+        with mock.patch.object(fleet_fake.Execution, "terminate", lambda *a: False):
+            self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 1)
+        self.newer("w3")
+        self.assert_refused("approve", "w3", "--yes", *self.RENEW, needle="not proved over")
+
+    def executions(self, wave="w1"):
+        store = agent_fleet.Wave(self.repo, wave).store
+        return [store.read(name) for name in store.names("execution-")]
+
+    def test_an_execution_that_never_started_does_not_block(self):
+        self.approved()
+        backend = Counting()
+        backend.preflight = mock.Mock(side_effect=OSError("daemon down"))
+        self.assertEqual(self.main("work", "w1", "--task", "P2-T2", backend=backend), 1)
+        self.assertEqual([(e["status"], e["outcome"]) for e in self.executions()],
+                         [("collected", "not started")])
+        self.newer("w3")
+        self.assertEqual(self.go("approve", "w3", "--yes"), 0, self.errors.getvalue())
+        self.assertEqual(self.go("work", "w3", "--task", "P2-T2"), 0, self.errors.getvalue())
+
+    def test_cancelling_a_queued_execution_leaves_nothing_unknown(self):
+        self.approved()
+        self.assertEqual(self.go("work", "w1", "--task", "P2-T1"), 0)
+
+        def interrupted(ws):
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.5)
+
+        # both lenses are claimed together; with one slot the second only queues
+        self.assertEqual(self.go("review", "w1", "--task", "P2-T1", "--jobs", "1",
+                                 reviewer=interrupted), 128 + signal.SIGTERM)
+        self.assertEqual(len(self.backend.specs), 1)
+        reviews = [e for e in self.executions() if e["role"] == "reviewer"]
+        self.assertEqual([e["status"] for e in reviews], ["collected"] * 2)
+        self.assertIn("not started", [e["outcome"] for e in reviews])
+
+    def test_the_claim_is_recorded_before_preflight(self):
+        self.approved()
+        seen = []
+
+        def preflight(role, limit):
+            seen.append([e["status"] for e in self.executions()])
+            return fleet_fake.sandbox.policy(role)
+
+        backend = Counting()
+        backend.preflight = preflight
+        self.assertEqual(self.main("work", "w1", "--task", "P2-T2", backend=backend), 0)
+        self.assertEqual(seen, [["reserved"]])
+
+    def test_two_waves_cannot_claim_one_task_at_once(self):
+        self.approved()
+        self.newer("w3")
+        self.assertEqual(self.go("approve", "w3", "--yes"), 0, self.errors.getvalue())
+        real = agent_fleet.check_collected
+        claimed, refused = [], []
+
+        def slow(*args):
+            real(*args)
+            time.sleep(0.3)  # widen the window an unlocked claim would hit
+
+        def claim(name):
+            wave = agent_fleet.Wave(self.repo, name)
+            wave.supervisor = agent_fleet.fleet_process.Supervisor(wave.store, 1, 10)
+            spec = agent_fleet.make_spec("worker", "P2-T2", "p", {}, None)
+            try:
+                agent_fleet.reserve(wave, 3, spec)
+                claimed.append(name)
+            except agent_fleet.FleetError:
+                refused.append(name)
+
+        with mock.patch.object(agent_fleet, "check_collected", slow):
+            threads = [threading.Thread(target=claim, args=(n,)) for n in ("w1", "w3")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual((len(claimed), len(refused)), (1, 1))
+
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()
         with self.assertRaises(SystemExit):

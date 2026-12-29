@@ -220,6 +220,13 @@ def reserve(wave, limit, *specs):
         fleet_retry.reserve(wave.store, [
             (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
             for s in specs], limit)
+        try:  # visible to other waves before the lock is released
+            for spec in specs:
+                wave.supervisor.register(spec)
+        except BaseException:
+            for spec in specs:
+                wave.supervisor.abandon(spec)
+            raise
 
 
 def execute(wave, spec):
@@ -271,12 +278,41 @@ def lineage_lock(wave):
     return fleet_state.Store(wave.home.parent).lock("lineage")
 
 
+def check_collected(wave, tasks, linked):
+    """Refuse to repeat work while another wave may still be running it.
+
+    A linked wave blocks on any uncollected execution. Another wave blocks on one
+    for these tasks, or on a wave role if it approved one of them or planned the
+    same goal. Nothing here clears a record.
+    """
+    goal = (wave.store.read("plan-intent") or {}).get("goal")
+    for state in sorted(wave.home.parent.glob("*/state")):
+        name = state.parent.name
+        if name == wave.name:
+            continue
+        store = fleet_state.Store(state)
+        related = (any(store.read(f"approval-{tid}") for tid in tasks)
+                   or goal is not None
+                   and goal == (store.read("plan-intent") or {}).get("goal"))
+        for execution in store.names("execution-"):
+            record = store.read(execution)
+            if record["status"] != "collected" and (
+                    name in linked or record["task"] in tasks
+                    or record["task"] == "" and related):
+                raise FleetError(f"wave {name!r} has an execution not proved over "
+                                 f"({execution}); inspect it before continuing")
+
+
 def lineage(wave, tasks, linked):
-    """Refuse to repeat another wave's exhausted work without the owner's link.
+    """Refuse to repeat another wave's work unless its records allow it.
+
+    First, nothing it may still be running. Then, exhausted work needs the
+    owner's link.
 
     A task's own counters follow it. The trial check and synthesizer counters of
     a wave follow every task that wave approved.
     """
+    check_collected(wave, tasks, linked)
     wave_roles = [fleet_retry.counter("check"), fleet_retry.counter("synthesizer")]
     for name, store in other_waves(wave):
         if name in linked:
