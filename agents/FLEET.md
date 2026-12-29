@@ -83,9 +83,12 @@ start a new wave with new branch names and link it:
 python3 scripts/agent_fleet.py approve w2 --renews w1 --reason "why"
 ```
 
-The old records stay. A wave that reuses an exhausted task ID without the link is
-refused. This reads the sibling state directories, so deleting them defeats it.
-A planner limit is carried the same way only for an identical `--goal`.
+The old records stay. A wave that reuses a task ID without the link is refused,
+both at `approve` and again before every execution, when another wave holding
+that task has used up its worker or reviewer attempts, or its trial check or
+synthesizer attempts. New task IDs are new work. This reads the sibling state
+directories, so deleting them defeats it. A planner limit is carried the same way
+only for an identical `--goal`.
 Waves approved before the limit existed show `STALE_APPROVAL`.
 
 ## States and exit codes

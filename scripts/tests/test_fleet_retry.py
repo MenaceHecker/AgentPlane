@@ -342,6 +342,86 @@ class CommandTests(FleetRepo):
         self.assertEqual((link["wave"], link["reason"]), ("w1", "split the task"))
         self.assertEqual(self.used("worker", "P2-T1"), 1)  # the old evidence remains
 
+    def newer(self, name, branch="new", ids=("P2-T1", "P2-T2")):
+        """Publish a second plan, by default for the same tasks on new branches."""
+        manifest = self.manifest()
+        manifest["wave"] = name
+        for number, (task, tid) in enumerate(zip(manifest["tasks"], ids), 1):
+            task.update(id=tid, branch=f"phase-2/{branch}{number}")
+        files = {f"agents/plans/{tid}.md": "# Plan\n" for tid in ids}
+        files[f"agents/waves/{name}.json"] = json.dumps(manifest)
+        if not self.ref(f"agents/{name}-plan"):
+            self.git("branch", f"agents/{name}-plan", "main")
+        self.commit_on(f"agents/{name}-plan", files)
+
+    def counters(self, wave="w1"):
+        store = agent_fleet.Wave(self.repo, wave).store
+        return {name: store.read(name) for name in store.names("attempts-")}
+
+    def assert_refused(self, *argv, needle="--renews w1"):
+        before = self.refs()
+        self.assertEqual(self.go(*argv), 1, self.output.getvalue())
+        self.assertEqual((self.backend.preflights, self.backend.specs), ([], []))
+        self.assertEqual(self.refs(), before)
+        self.assertIn(needle, self.output.getvalue() + self.errors.getvalue())
+
+    def exhaust_check(self):
+        self.assertEqual(self.go("run", "w1"), 0, self.errors.getvalue())
+        for _ in range(2):
+            self.assertEqual(self.go("synthesize", "w1", "--check", "true",
+                                     check=lambda ws: 7), 1)
+        self.assertEqual((self.used("check"), self.used("synthesizer")), (2, 0))
+
+    def exhaust_synthesizer(self):
+        for _ in range(2):  # nothing is approved, so no check runs
+            self.assertEqual(self.go("synthesize", "w1", "--check", "true",
+                                     synthesizer=lambda ws: 7), 1)
+        self.assertEqual((self.used("check"), self.used("synthesizer")), (0, 2))
+
+    def check_linked_recovery(self, exhaust):
+        self.approved("--attempt-limit", "2")
+        exhaust()
+        kept = self.counters()
+        renew = ("--renews", "w1", "--reason", "fixed the failing role")
+        self.newer("w3")
+        self.assert_refused("approve", "w3", "--yes")
+        self.newer("w3", branch="t")  # the branches w1 used
+        for task in self.manifest()["tasks"]:
+            self.git("branch", "-D", task["branch"])
+        self.assert_refused("approve", "w3", "--yes", *renew, needle="did not use")
+        self.newer("w3")
+        self.assertEqual(self.go("approve", "w3", "--yes", *renew), 0, self.errors.getvalue())
+        self.assertEqual(self.go("run", "w3"), 0, self.errors.getvalue())
+        self.assertEqual(self.go("synthesize", "w3", "--check", "true"), 0,
+                         self.errors.getvalue())
+        self.assertEqual(self.counters(), kept)
+
+    def test_check_exhaustion_needs_a_linked_wave(self):
+        self.check_linked_recovery(self.exhaust_check)
+
+    def test_synthesizer_exhaustion_needs_a_linked_wave(self):
+        self.check_linked_recovery(self.exhaust_synthesizer)
+
+    def test_exhaustion_after_approval_stops_the_other_wave(self):
+        self.approved("--attempt-limit", "2")
+        self.newer("w3")
+        self.assertEqual(self.go("approve", "w3", "--yes"), 0, self.errors.getvalue())
+        self.exhaust_synthesizer()
+        self.assert_refused("work", "w3")
+        self.assert_refused("synthesize", "w3", "--check", "true")
+        self.assert_refused("run", "w3", "--rounds", "1000")
+        self.assertEqual(self.output.getvalue().count(": workers"), 1)
+        self.assertEqual(self.counters("w3"), {})
+        self.assertEqual(self.go("approve", "w3", "--yes", "--renews", "w1",
+                                 "--reason", "continue"), 0, self.errors.getvalue())
+        self.assertEqual(self.go("work", "w3"), 0, self.errors.getvalue())
+
+    def test_exhaustion_follows_tasks_not_unrelated_work(self):
+        self.approved("--attempt-limit", "2")
+        self.exhaust_synthesizer()
+        self.newer("w3", ids=("P2-T7", "P2-T8"))
+        self.assertEqual(self.go("approve", "w3", "--yes"), 0, self.errors.getvalue())
+
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()
         with self.assertRaises(SystemExit):

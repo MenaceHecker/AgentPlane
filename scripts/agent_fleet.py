@@ -212,9 +212,14 @@ def input_digest(spec):
 def reserve(wave, limit, *specs):
     """Charge every spec one attempt before any of them reaches the backend."""
     wave.supervisor.check()
-    fleet_retry.reserve(wave.store, [
-        (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
-        for s in specs], limit)
+    tasks = sorted({s.task for s in specs if s.task})
+    if not tasks and specs[0].role != "planner":  # a wave role repeats every task
+        tasks = [t["id"] for t in wave.manifest()["tasks"]]
+    with lineage_lock(wave):
+        lineage(wave, tasks, linked_waves(wave))
+        fleet_retry.reserve(wave.store, [
+            (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
+            for s in specs], limit)
 
 
 def execute(wave, spec):
@@ -228,7 +233,7 @@ def wave_limit(wave):
 
 # --- owner intent and renewal ----------------------------------------------
 
-def linked_waves(wave, args):
+def linked_waves(wave, args=None):
     """The earlier waves the owner has linked this one to, directly or not."""
     link = wave.store.read("renewal")
     if getattr(args, "renews", None):
@@ -261,18 +266,39 @@ def record_renewal(wave, args):
                 "intent": fleet_state.digest(prior.read("intent"))})
 
 
-def check_task_renewal(wave, task, linked):
-    """An exhausted task returns only in a linked new wave, on a new branch."""
-    tid = task["id"]
-    names = [fleet_retry.counter("worker", tid)] + [
-        fleet_retry.counter("reviewer", tid, lens) for lens in REVIEW_LENSES]
+def lineage_lock(wave):
+    """One lock across all waves, around every lineage check and reservation."""
+    return fleet_state.Store(wave.home.parent).lock("lineage")
+
+
+def lineage(wave, tasks, linked):
+    """Refuse to repeat another wave's exhausted work without the owner's link.
+
+    A task's own counters follow it. The trial check and synthesizer counters of
+    a wave follow every task that wave approved.
+    """
+    wave_roles = [fleet_retry.counter("check"), fleet_retry.counter("synthesizer")]
     for name, store in other_waves(wave):
-        if fleet_retry.exhausted(store, names) and name not in linked:
-            raise FleetError(f"{tid} exhausted its attempts in wave {name!r}; approving it "
-                             f"needs --renews {name} --reason")
-        approval = store.read(f"approval-{tid}")
-        if name in linked and approval and approval["tuple"]["branch"] == task["branch"]:
-            raise FleetError(f"{tid}: a renewal needs a branch name that {name!r} did not use")
+        if name in linked:
+            continue
+        shared = [tid for tid in tasks if store.read(f"approval-{tid}")]
+        spent = [tid for tid in tasks if fleet_retry.exhausted(store, [
+            fleet_retry.counter("worker", tid),
+            *(fleet_retry.counter("reviewer", tid, lens) for lens in REVIEW_LENSES)])]
+        if shared and fleet_retry.exhausted(store, wave_roles):
+            spent += shared
+        if spent:
+            raise FleetError(f"{spent[0]} is in wave {name!r}, which exhausted its attempts; "
+                             f"continuing needs --renews {name} --reason")
+
+
+def check_new_branch(wave, task, linked):
+    for name in sorted(linked):
+        state = wave.home.parent / name / "state"
+        approval = fleet_state.Store(state).read(f"approval-{task['id']}")
+        if approval and approval["tuple"]["branch"] == task["branch"]:
+            raise FleetError(f"{task['id']}: a renewal needs a branch name that "
+                             f"{name!r} did not use")
 
 
 def staged(branch, head, files):
@@ -422,9 +448,11 @@ def cmd_approve(wave, args):
     with wave.store.lock():
         snapshot = wave.snapshot()
         linked = linked_waves(wave, args)
+        with lineage_lock(wave):
+            lineage(wave, [t["id"] for t in snapshot.manifest["tasks"]], linked)
         for task in snapshot.manifest["tasks"]:
             if not wave.store.read(f"approval-{task['id']}"):
-                check_task_renewal(wave, task, linked)
+                check_new_branch(wave, task, linked)
         fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
                          getattr(args, "attempt_limit", None))
         record_renewal(wave, args)
@@ -488,6 +516,14 @@ def schedulable(wave, task):
                    for name in pending_counters(task, state, approval)):
             state = "RETRY_EXHAUSTED"
     return state, approval, record
+
+
+def permitted(wave, task):
+    try:
+        lineage(wave, [task["id"]], linked_waves(wave))
+    except FleetError:
+        return False
+    return True
 
 
 def publish(wave, task, record, commit, **changes):
@@ -688,7 +724,8 @@ def cmd_run(wave, args):
         failed |= not fan_out(wave, tasks, work_one, args)
         print(f"--- round {round_number}: reviewers")
         failed |= not fan_out(wave, tasks, review_one, args)
-        if not any(schedulable(wave, t)[0] in PENDING for t in tasks):
+        if not any(schedulable(wave, t)[0] in PENDING and permitted(wave, t)
+                   for t in tasks):
             break  # all approved, or nothing left that may run
     cmd_status(wave, args)
     unresolved = [t["id"] for t in tasks if state_of(wave, t) not in DONE]
