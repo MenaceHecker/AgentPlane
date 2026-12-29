@@ -1,0 +1,14 @@
+$ git diff --check d61d20c...HEAD
+agents/runs/P2-T11/stage-a/clone-diff-check.log:3: trailing whitespace.
+++exit 0 
+agents/runs/P2-T11/stage-a/clone-diff-check.log:5: trailing whitespace.
+++exit 0 
+agents/runs/P2-T11/stage-a/diff-check.log:3: trailing whitespace.
+++exit 0 
+agents/runs/P2-T11/stage-a/diff-check.log:5: trailing whitespace.
+++exit 0 
+agents/runs/PR44.md:44: trailing whitespace.
++exit 0 
+agents/runs/PR44/repro.log:26: trailing whitespace.
++exit 0 
+exit 2

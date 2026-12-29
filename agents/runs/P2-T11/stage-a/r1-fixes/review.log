@@ -1,0 +1,15 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_review.py -v
+test_a_branch_that_moves_during_review_is_not_approved (test_fleet_review.ReviewCommandTests.test_a_branch_that_moves_during_review_is_not_approved) ... ok
+test_a_stale_verdict_from_an_earlier_head_is_refused (test_fleet_review.ReviewCommandTests.test_a_stale_verdict_from_an_earlier_head_is_refused) ... ok
+test_an_approval_that_drifts_during_review_publishes_nothing (test_fleet_review.ReviewCommandTests.test_an_approval_that_drifts_during_review_publishes_nothing) ... ok
+test_wrong_or_malformed_verdicts_publish_nothing (test_fleet_review.ReviewCommandTests.test_wrong_or_malformed_verdicts_publish_nothing) ... ok
+test_a_verdict_inside_the_body_has_no_effect (test_fleet_review.ReviewTests.test_a_verdict_inside_the_body_has_no_effect) ... ok
+test_every_lens_is_required_once (test_fleet_review.ReviewTests.test_every_lens_is_required_once) ... ok
+test_malformed_or_mismatched_output_is_refused (test_fleet_review.ReviewTests.test_malformed_or_mismatched_output_is_refused) ... ok
+test_valid (test_fleet_review.ReviewTests.test_valid) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 10.272s
+
+OK
+exit 0
