@@ -80,7 +80,7 @@ class ProcessExecution:
         except BlockingIOError:
             return False
 
-    def terminate(self):
+    def terminate(self, limit):
         for number in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(self.proc.pid, number)
@@ -100,7 +100,10 @@ class ProcessBackend:
     def __init__(self, pidfile, mode):
         self.pidfile, self.mode = pidfile, mode
 
-    def start(self, spec):
+    def preflight(self, role, limit):
+        return fleet_sandbox.policy(role)
+
+    def start(self, spec, limit):
         return ProcessExecution(self.pidfile, self.mode)
 
 
@@ -161,10 +164,10 @@ class ProcessTests(unittest.TestCase):
         supervisor = fleet_process.Supervisor(self.store, 1, 30)
 
         class Backend(ProcessBackend):
-            def start(inner, spec_):
+            def start(inner, spec_, limit):
                 execution = ProcessExecution(inner.pidfile, "exit")
-                execution.export = lambda: fleet_sandbox.Export({}, spec_.git)
-                execution.dispose = lambda: None
+                execution.export = lambda limit: fleet_sandbox.Export({}, spec_.git)
+                execution.dispose = lambda limit: None
                 return execution
 
         code, _ = supervisor.run(Backend(self.pidfile, "exit"), spec())
@@ -226,9 +229,9 @@ class ControllerTests(FleetRepo):
         self.approved_wave()
 
         class Stuck(fleet_fake.Backend):
-            def start(self, spec_):
-                execution = super().start(spec_)
-                execution.terminate = lambda: False
+            def start(self, spec_, limit):
+                execution = super().start(spec_, limit)
+                execution.terminate = lambda limit: False
                 return execution
 
         self.assertEqual(self.main("work", "w1", "--task", "P2-T1", backend=Stuck()), 1)
@@ -250,21 +253,21 @@ class ControllerTests(FleetRepo):
 
     def signal_during(self, step, argv):
         class Signalling(fleet_fake.Backend):
-            def preflight(inner, role):
+            def preflight(inner, role, limit):
                 if step == "preflight":
                     os.kill(os.getpid(), signal.SIGTERM)
-                return super().preflight(role)
+                return super().preflight(role, limit)
 
-            def start(inner, spec_):
+            def start(inner, spec_, limit):
                 if step == "start":
                     os.kill(os.getpid(), signal.SIGTERM)
-                execution = super().start(spec_)
+                execution = super().start(spec_, limit)
                 if step == "export":
                     real = execution.export
 
-                    def export():
+                    def export(limit):
                         os.kill(os.getpid(), signal.SIGTERM)
-                        return real()
+                        return real(limit)
 
                     execution.export = export
                 return execution
@@ -272,6 +275,71 @@ class ControllerTests(FleetRepo):
         refs = self.git("for-each-ref", "--format=%(refname) %(objectname)")
         self.assertEqual(self.main(*argv, backend=Signalling()), 128 + signal.SIGTERM)
         self.assertEqual(self.git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+
+    def stalled(self, phase, cooperative, timeout="1"):
+        """Run one worker whose backend stalls in `phase`; return the outcome."""
+        class Stalling(fleet_fake.Backend):
+            def stall(inner, name, limit):
+                if name != phase:
+                    return
+                if not cooperative:
+                    time.sleep(1.3)  # longer than --timeout and COLLECT_SECONDS
+                    return
+                if cooperative == "signal":
+                    terminate_self()
+                end = time.monotonic() + 30
+                while time.monotonic() < end and not limit.expired():
+                    time.sleep(0.01)
+                limit.check()
+
+            def preflight(inner, role, limit):
+                inner.stall("preflight", limit)
+                return super().preflight(role, limit)
+
+            def start(inner, spec_, limit):
+                inner.stall("start", limit)
+                execution = super().start(spec_, limit)
+                for name in ("terminate", "export", "dispose"):
+                    real = getattr(execution, name)
+                    setattr(execution, name, lambda limit, name=name, real=real: (
+                        inner.stall(name, limit), real(limit))[1])
+                if phase == "wait":
+                    finish = execution.wait
+                    execution.wait = lambda seconds: (time.sleep(1.3), finish(seconds))[1]
+                return execution
+
+        self.reset()
+        self.approved_wave()
+        refs, backend = self.all_refs(), Stalling()
+        started = time.monotonic()
+        with mock.patch.object(fleet_process, "COLLECT_SECONDS", 1):
+            code = self.main("work", "w1", "--task", "P2-T2", "--timeout", timeout,
+                             backend=backend)
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual(self.all_refs(), refs)
+        self.go("status", "w1")
+        return code, self.output.getvalue().split("P2-T2")[1].split()[0], backend
+
+    def test_every_lifecycle_phase_is_bounded(self):
+        # phase, stall honours the limit, state afterwards
+        for phase, cooperative, state in (
+                ("preflight", False, "PLANNED"), ("preflight", True, "PLANNED"),
+                ("start", False, "PLANNED"), ("start", True, "UNKNOWN"),
+                ("wait", False, "PLANNED"),
+                ("terminate", False, "UNKNOWN"), ("terminate", True, "UNKNOWN"),
+                ("export", False, "UNKNOWN"), ("export", True, "UNKNOWN"),
+                ("dispose", False, "UNKNOWN"), ("dispose", True, "UNKNOWN")):
+            with self.subTest(phase=phase, cooperative=cooperative):
+                code, shown, backend = self.stalled(phase, cooperative)
+                self.assertEqual((code, shown), (1, state), self.output.getvalue())
+                if phase == "preflight":
+                    self.assertEqual(backend.specs, [])
+
+    def test_cancellation_interrupts_stalled_phases(self):
+        for phase in ("preflight", "start", "export"):
+            with self.subTest(phase):
+                code = self.stalled(phase, "signal", timeout="60")[0]
+                self.assertEqual(code, 128 + signal.SIGTERM, self.errors.getvalue())
 
     def test_a_signal_during_publication(self):
         real_commit, real_write = agent_fleet.write_commit, fleet_state.Store.write

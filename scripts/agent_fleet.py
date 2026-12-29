@@ -195,7 +195,6 @@ def validate(manifest, name):
 
 def execute(wave, role, task, prompt, files, git_state, lens="", inputs=(), command=""):
     """Run one role in the backend; return (exit code, frozen export or None)."""
-    fleet_sandbox.preflight(wave.backend, role)
     spec = fleet_sandbox.RunSpec(secrets.token_hex(16), role, task, lens, prompt,
                                  dict(files), git_state, inputs, command)
     return wave.supervisor.run(wave.backend, spec)
@@ -511,7 +510,7 @@ def fan_out(wave, tasks, function, args):
                     record_failure(wave, tid, "cancelled")
                     print(f"{tid}: cancelled", flush=True)
                 except (FleetError, fleet_sandbox.Unavailable,
-                        fleet_process.Uncollected) as error:
+                        fleet_process.Failed) as error:
                     succeeded = False
                     record_failure(wave, tid, str(error))
                     print(f"{tid}: FAILED: {error}", flush=True)
@@ -669,7 +668,13 @@ def run_supervised(wave, command, args):
             if args.command in ("plan", "synthesize") and wave.supervisor.unresolved(""):
                 raise FleetError("an earlier execution was not proved over; inspect "
                                  f"{wave.store.directory} before continuing")
-            command(wave, args)
+            try:
+                command(wave, args)
+            except (FleetError, fleet_sandbox.Unavailable, fleet_process.Failed) as error:
+                if wave.supervisor.stopping():
+                    print(f"fleet: {error}", file=sys.stderr)
+                wave.supervisor.check()  # a signal decides the exit status
+                raise
             wave.supervisor.check()
 
 
@@ -710,7 +715,7 @@ def main(argv=None, backend=None):
     except fleet_process.Cancelled:
         print("fleet: cancelled", file=sys.stderr)
         return 128 + wave.supervisor.signal_number
-    except (FleetError, fleet_sandbox.Unavailable, fleet_process.Uncollected,
+    except (FleetError, fleet_sandbox.Unavailable, fleet_process.Failed,
             fleet_state.StateError,
             fleet_paths.PathError, json.JSONDecodeError) as error:
         print(f"fleet: {error}", file=sys.stderr)

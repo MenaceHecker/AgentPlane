@@ -223,10 +223,10 @@ class Regressions(FleetRepo):
         disposed = []
 
         class Stuck(fleet_fake.Backend):
-            def start(inner, spec):
-                execution = super().start(spec)
-                execution.terminate = lambda: False
-                execution.dispose = lambda: disposed.append(spec)
+            def start(inner, spec, limit):
+                execution = super().start(spec, limit)
+                execution.terminate = lambda limit: False
+                execution.dispose = lambda limit: disposed.append(spec)
                 return execution
 
         self.assertEqual(self.main("work", "w1", "--task", "P2-T2", backend=Stuck()), 1)
@@ -240,15 +240,15 @@ class Regressions(FleetRepo):
                 stopped, published = [], self.refs()
 
                 class Hanging(fleet_fake.Backend):
-                    def start(inner, spec):
-                        execution = super().start(spec)
+                    def start(inner, spec, limit):
+                        execution = super().start(spec, limit)
 
                         def wait(timeout, number=number):
                             os.kill(os.getpid(), number)
                             time.sleep(timeout)
 
                         execution.wait = wait
-                        execution.terminate = lambda: stopped.append(spec) is None
+                        execution.terminate = lambda limit: stopped.append(spec) is None
                         return execution
 
                 started = time.monotonic()

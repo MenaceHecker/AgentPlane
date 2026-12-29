@@ -95,13 +95,13 @@ class Execution:
     def wait(self, timeout):
         return self.role(self.workspace) or 0
 
-    def terminate(self):
+    def terminate(self, limit):
         return True
 
-    def export(self):
+    def export(self, limit):
         return self.workspace.export()
 
-    def dispose(self):
+    def dispose(self, limit):
         pass
 
 
@@ -112,10 +112,10 @@ class Backend:
         self.specs = []
         self._lock = threading.Lock()
 
-    def preflight(self, role):
+    def preflight(self, role, limit):
         return sandbox.policy(role)
 
-    def start(self, spec):
+    def start(self, spec, limit):
         with self._lock:
             self.specs.append(spec)
         return Execution(self, spec)

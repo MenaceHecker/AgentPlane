@@ -3,8 +3,14 @@
 The controller hands a backend immutable data and receives immutable data back.
 It never runs task code itself and has no host fallback. Stage A ships no real
 backend; tests inject a fake one. See ADR-013.
+
+Lifecycle: preflight(role, limit), start(spec, limit), wait(seconds),
+terminate(limit), export(limit) and dispose(limit). Every call must return or
+raise by the limit's deadline and promptly once limit.expired(). The controller
+checks the limit after each call but cannot preempt one that ignores it.
 """
 
+import time
 from dataclasses import dataclass, field
 
 ROLES = ("planner", "worker", "reviewer", "synthesizer", "check")
@@ -12,6 +18,29 @@ ROLES = ("planner", "worker", "reviewer", "synthesizer", "check")
 
 class Unavailable(Exception):
     """Isolation cannot be provided or does not match the requested policy."""
+
+
+class Expired(Exception):
+    """A backend call stopped because its deadline passed or it was cancelled."""
+
+
+class Limit:
+    def __init__(self, seconds, cancelled=lambda: False):
+        self.deadline = time.monotonic() + seconds
+        self._cancelled = cancelled
+
+    def remaining(self):
+        return max(0.0, self.deadline - time.monotonic())
+
+    def overdue(self):
+        return self.remaining() == 0
+
+    def expired(self):
+        return self._cancelled() or self.overdue()
+
+    def check(self):
+        if self.expired():
+            raise Expired("deadline passed or cancelled")
 
 
 @dataclass(frozen=True)
@@ -84,12 +113,12 @@ def policy(role):
     }
 
 
-def preflight(backend, role):
+def preflight(backend, role, limit):
     """Refuse unless the backend's effective policy equals the requested one."""
     if backend is None:
         raise Unavailable("no isolated execution backend is available")
     try:
-        effective = backend.preflight(role)
+        effective = backend.preflight(role, limit)
     except Unavailable:
         raise
     except Exception as error:  # any doubt about isolation is a refusal

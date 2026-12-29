@@ -91,7 +91,7 @@ class RoleTests(FleetRepo):
 
     def test_unavailable_isolation_starts_nothing(self):
         class Weak(fleet_fake.Backend):
-            def preflight(self, role):
+            def preflight(self, role, limit):
                 return {**fleet_sandbox.policy(role), "network": "bridge"}
 
         self.approved_wave()

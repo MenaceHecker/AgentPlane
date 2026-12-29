@@ -13,14 +13,14 @@ class Backend:
     def __init__(self, **changes):
         self.changes = changes
 
-    def preflight(self, role):
+    def preflight(self, role, limit):
         return {**sandbox.policy(role), **self.changes}
 
 
 class PolicyTests(unittest.TestCase):
     def test_each_role_passes_only_with_the_exact_policy(self):
         for role in sandbox.ROLES:
-            self.assertEqual(sandbox.preflight(Backend(), role), sandbox.policy(role))
+            self.assertEqual(sandbox.preflight(Backend(), role, sandbox.Limit(5)), sandbox.policy(role))
 
     def test_every_weakened_setting_is_refused(self):
         weakened = {"platform": "linux/amd64", "network": "bridge", "mounts": ("/Users",),
@@ -30,21 +30,21 @@ class PolicyTests(unittest.TestCase):
                     "environment": ("HOME",), "extra": 1}
         for key, value in weakened.items():
             with self.assertRaisesRegex(sandbox.Unavailable, key):
-                sandbox.preflight(Backend(**{key: value}), "worker")
+                sandbox.preflight(Backend(**{key: value}), "worker", sandbox.Limit(5))
 
     def test_trial_checks_get_no_inference_relay(self):
         self.assertFalse(sandbox.policy("check")["inference_relay"])
         with self.assertRaises(sandbox.Unavailable):
-            sandbox.preflight(Backend(inference_relay=True), "check")
+            sandbox.preflight(Backend(inference_relay=True), "check", sandbox.Limit(5))
 
     def test_missing_or_failing_backend_is_refused(self):
         class Broken:
-            def preflight(self, role):
+            def preflight(self, role, limit):
                 raise OSError("daemon down")
 
         for backend in (None, Broken()):
             with self.assertRaises(sandbox.Unavailable):
-                sandbox.preflight(backend, "worker")
+                sandbox.preflight(backend, "worker", sandbox.Limit(5))
 
 
 if __name__ == "__main__":
