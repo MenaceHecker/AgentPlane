@@ -1,0 +1,355 @@
+"""Owner-sealed attempt allowances: reserved before preflight, never refunded."""
+
+import json
+import os
+import signal
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "lib")]
+import agent_fleet  # noqa: E402
+import fleet_fake  # noqa: E402
+import fleet_retry  # noqa: E402
+import fleet_state  # noqa: E402
+from fleet_repo import FleetRepo  # noqa: E402
+
+
+class Counting(fleet_fake.Backend):
+    def __init__(self, **roles):
+        super().__init__(**roles)
+        self.preflights = []
+
+    def preflight(self, role, limit):
+        self.preflights.append(role)
+        return super().preflight(role, limit)
+
+
+def changes_requested(ws):
+    fleet_fake.reviewer(ws, "CHANGES_REQUESTED")
+
+
+class StoreTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.store = fleet_state.Store(Path(tmp.name) / "state")
+
+    def test_only_positive_integers_seal_a_limit(self):
+        for limit in (0, -1, 1.5, float("inf"), "3", True):
+            with self.subTest(limit=limit), self.assertRaises(fleet_retry.Refused):
+                fleet_retry.seal(self.store, "w1", "p", limit)
+        self.assertEqual(fleet_retry.seal(self.store, "w1", "p")["attempt_limit"], 3)
+        with self.assertRaises(fleet_retry.Refused):
+            fleet_retry.seal(self.store, "w1", "p", 4)
+        self.assertEqual(fleet_retry.seal(self.store, "w1", "p")["attempt_limit"], 3)
+
+    def test_missing_or_legacy_policy_is_refused(self):
+        for intent in (None, {"policy": "old", "attempt_limit": 3}, {"policy": "p"},
+                       {"policy": "p", "attempt_limit": 0}):
+            if intent:
+                self.store.write("intent", intent)
+            with self.subTest(intent=intent), self.assertRaises(fleet_retry.Refused):
+                fleet_retry.load(self.store, "p")
+
+    def test_concurrent_reservations_cannot_exceed_the_limit(self):
+        real = fleet_state.Store.read
+        granted, refused = [], []
+
+        def slow_read(store, name):
+            record = real(store, name)
+            time.sleep(0.02)  # widen the window an unlocked reservation would hit
+            return record
+
+        def attempt(number):
+            try:
+                fleet_retry.reserve(self.store, [("attempts-check", str(number), "d")], 3)
+                granted.append(number)
+            except fleet_retry.Exhausted:
+                refused.append(number)
+
+        with mock.patch.object(fleet_state.Store, "read", slow_read):
+            threads = [threading.Thread(target=attempt, args=(n,)) for n in range(8)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual((len(granted), len(refused)), (3, 5))
+        entries = self.store.read("attempts-check")["entries"]
+        self.assertEqual([e["ordinal"] for e in entries], [1, 2, 3])
+
+    def test_reserving_an_execution_again_is_not_charged(self):
+        for _ in range(3):
+            fleet_retry.reserve(self.store, [("attempts-check", "same", "d")], 1)
+        self.assertEqual(fleet_retry.used(self.store, "attempts-check"), 1)
+
+    def test_a_group_is_reserved_entirely_or_not_at_all(self):
+        fleet_retry.reserve(self.store, [("attempts-b", "x", "d")], 1)
+        with self.assertRaises(fleet_retry.Exhausted):
+            fleet_retry.reserve(self.store, [("attempts-a", "y", "d"),
+                                             ("attempts-b", "z", "d")], 1)
+        self.assertEqual(fleet_retry.used(self.store, "attempts-a"), 0)
+
+
+class CommandTests(FleetRepo):
+    budget = None  # these tests seal their own limits
+    expect_exhaustion = True
+
+    def go(self, *argv, **roles):
+        self.backend = Counting(**roles)
+        return self.main(*argv, backend=self.backend)
+
+    def approved(self, *extra):
+        self.seed_plan()
+        self.assertEqual(self.go("approve", "w1", "--yes", *extra), 0, self.errors.getvalue())
+
+    def used(self, *name, wave="w1"):
+        return fleet_retry.used(agent_fleet.Wave(self.repo, wave).store,
+                                fleet_retry.counter(*name))
+
+    def states(self, wave="w1"):
+        self.go("status", wave)
+        return [line.split()[1] for line in self.output.getvalue().splitlines()]
+
+    def refs(self):
+        return self.git("for-each-ref", "--format=%(refname) %(objectname)")
+
+    def assert_untouched(self, *argv):
+        before = self.refs()
+        self.assertEqual(self.go(*argv), 1)
+        self.assertEqual((self.backend.preflights, self.backend.specs), ([], []))
+        self.assertEqual(self.refs(), before)
+        self.assertIn("RETRY_EXHAUSTED", self.output.getvalue() + self.errors.getvalue())
+
+    def test_default_of_three_across_separate_invocations(self):
+        self.approved()
+        self.assertIn('"attempt_limit": 3', self.output.getvalue())
+        for attempt in (1, 2, 3):
+            self.assertEqual(self.go("work", "w1", "--task", "P2-T1", worker=lambda ws: 7), 1)
+            self.assertEqual(self.used("worker", "P2-T1"), attempt)
+        self.assertEqual(self.states()[0], "RETRY_EXHAUSTED")
+        self.assert_untouched("work", "w1", "--task", "P2-T1")
+        self.assert_untouched("run", "w1", "--task", "P2-T1", "--rounds", "1000")
+        self.assertEqual(self.used("worker", "P2-T2"), 0)
+
+    def test_the_sealed_limit_cannot_be_changed_or_set_by_a_manifest(self):
+        self.approved("--attempt-limit", "1")
+        self.assertEqual(self.go("approve", "w1", "--yes", "--attempt-limit", "5"), 1)
+        self.assertIn("sealed at 1", self.errors.getvalue())
+        for bad in ("0", "-1", "1.5", "inf"):
+            with self.subTest(bad), self.assertRaises(SystemExit):
+                self.main("approve", "w1", "--yes", "--attempt-limit", bad)
+        with self.assertRaises(SystemExit):
+            self.main("work", "w1", "--attempt-limit", "9", backend=Counting())
+        for where in ("wave", "task"):
+            manifest = self.manifest()
+            (manifest if where == "wave" else manifest["tasks"][0])["attempt_limit"] = 9
+            with self.subTest(where), self.assertRaises(agent_fleet.FleetError):
+                agent_fleet.validate(manifest, "w1")
+
+    def test_a_code_change_and_review_rounds_reset_nothing(self):
+        self.approved("--attempt-limit", "2")
+        self.assertEqual(self.go("run", "w1", "--task", "P2-T2", "--rounds", "9",
+                                 reviewer=changes_requested), 1)
+        self.assertEqual([s.role for s in self.backend.specs],
+                         ["worker", "reviewer", "worker", "reviewer"])
+        self.assertEqual(self.output.getvalue().count(": workers"), 2)  # no busy loop
+        self.assertEqual(self.states()[1], "RETRY_EXHAUSTED")
+        self.assert_untouched("work", "w1", "--task", "P2-T2")
+
+    def test_the_last_attempt_may_still_publish(self):
+        self.approved("--attempt-limit", "1")
+        self.assertEqual(self.go("run", "w1", "--task", "P2-T2"), 0, self.errors.getvalue())
+        self.assertEqual(self.states()[1], "APPROVED")
+
+    def test_every_role_and_lens_has_its_own_counter(self):
+        self.approved()
+        self.assertEqual(self.go("run", "w1"), 0)
+        self.assertEqual(self.go("synthesize", "w1", "--check", "true"), 0)
+        self.assertEqual(
+            [self.used("worker", "P2-T1"), self.used("worker", "P2-T2"),
+             self.used("reviewer", "P2-T1", "general"),
+             self.used("reviewer", "P2-T1", "security"),
+             self.used("reviewer", "P2-T2", "general"),
+             self.used("check"), self.used("synthesizer"), self.used("planner")],
+            [2, 1, 2, 2, 1, 1, 1, 0])
+
+    def test_failures_and_cancellation_consume_an_attempt(self):
+        def unavailable(role, limit):
+            raise OSError("daemon down")
+
+        def interrupted(ws):
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.2)
+
+        cases = {
+            "preflight": (1, lambda b: setattr(b, "preflight", unavailable)),
+            "start": (1, lambda b: setattr(b, "start", mock.Mock(side_effect=OSError("no")))),
+            "exit": (1, lambda b: b.roles.update(worker=lambda ws: 7)),
+            "timeout": (1, lambda b: b.roles.update(worker=lambda ws: 124)),
+            "rejected export": (1, lambda b: b.roles.update(
+                worker=lambda ws: ws.write("outside.txt", "x"))),
+            "signal": (128 + signal.SIGTERM, lambda b: b.roles.update(worker=interrupted)),
+        }
+        for name, (code, break_it) in cases.items():
+            with self.subTest(name):
+                self.reset()
+                self.approved()
+                backend = Counting()
+                break_it(backend)
+                self.assertEqual(self.main("work", "w1", "--task", "P2-T2",
+                                           backend=backend), code, self.errors.getvalue())
+                self.assertEqual(self.used("worker", "P2-T2"), 1)
+
+    def test_a_crash_after_reserving_stays_charged(self):
+        self.approved()
+        real = fleet_state.Store.write
+
+        def crash(store, name, record):
+            if name.startswith("execution-"):
+                raise fleet_state.StateError("disk gone")
+            return real(store, name, record)
+
+        with mock.patch.object(fleet_state.Store, "write", crash):
+            self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 1)
+        self.assertEqual(self.backend.specs, [])
+        self.assertEqual(self.used("worker", "P2-T2"), 1)
+
+    def test_reservation_precedes_preflight(self):
+        self.approved()
+        seen = []
+
+        def preflight(role, limit):
+            seen.append(self.used("worker", "P2-T2"))
+            return fleet_fake.sandbox.policy(role)
+
+        backend = Counting()
+        backend.preflight = preflight
+        self.assertEqual(self.main("work", "w1", "--task", "P2-T2", backend=backend), 0)
+        self.assertEqual(seen, [1])
+
+    def test_a_signal_before_reserving_charges_nothing(self):
+        self.approved()
+        real = agent_fleet.read_tree
+
+        def read_tree(*args):
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.2)
+            return real(*args)
+
+        with mock.patch.object(agent_fleet, "read_tree", read_tree):
+            self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 128 + signal.SIGTERM)
+        self.assertEqual(self.used("worker", "P2-T2"), 0)
+
+    def test_an_exhausted_lens_leaves_the_other_uncharged(self):
+        self.approved("--attempt-limit", "1")
+        self.assertEqual(self.go("work", "w1", "--task", "P2-T1"), 0)
+        store = agent_fleet.Wave(self.repo, "w1").store
+        fleet_retry.reserve(
+            store, [(fleet_retry.counter("reviewer", "P2-T1", "security"), "x", "d")], 1)
+        self.assert_untouched("review", "w1", "--task", "P2-T1")
+        self.assertEqual(self.used("reviewer", "P2-T1", "general"), 0)
+
+    def test_status_skips_and_unchanged_synthesis_charge_nothing(self):
+        self.approved()
+        self.assertEqual(self.go("run", "w1"), 0)
+        self.assertEqual(self.go("synthesize", "w1", "--check", "true"), 0)
+        for argv in (("synthesize", "w1", "--check", "true"), ("work", "w1"),
+                     ("review", "w1"), ("status", "w1")):
+            self.assertEqual(self.go(*argv), 0, argv)
+            self.assertEqual(self.backend.specs, [], argv)
+        self.assertEqual((self.used("check"), self.used("synthesizer")), (1, 1))
+        self.assertEqual(self.go("synthesize", "w1", "--check", "test -f pkg1/fixed"), 0)
+        self.assertEqual((self.used("check"), self.used("synthesizer")), (2, 2))
+
+    def test_synthesis_refuses_before_spending_a_check(self):
+        self.approved("--attempt-limit", "2")
+        self.assertEqual(self.go("run", "w1"), 0)
+        store = agent_fleet.Wave(self.repo, "w1").store
+        for execution in ("x", "y"):
+            fleet_retry.reserve(store, [("attempts-synthesizer", execution, "d")], 2)
+        self.assert_untouched("synthesize", "w1", "--check", "true")
+        self.assertEqual(self.used("check"), 0)
+
+    def test_unknown_stays_blocked_with_allowance_left(self):
+        self.approved()
+        agent_fleet.Wave(self.repo, "w1").store.write(
+            "execution-dead", {"task": "P2-T2", "role": "worker", "status": "starting"})
+        self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 1)
+        self.assertEqual(self.backend.preflights, [])
+        self.assertEqual((self.states()[1], self.used("worker", "P2-T2")), ("UNKNOWN", 0))
+
+    def test_approvals_without_a_sealed_policy_start_nothing(self):
+        self.approved()
+        state = self.repo.parent / "repo-fleet/w1/state"
+        (state / "intent.json").unlink()
+        self.assertEqual(self.go("work", "w1"), 1)
+        self.assertEqual(self.backend.preflights, [])
+        self.assertEqual(self.states(), ["STALE_APPROVAL"] * 2)
+
+    def test_the_planner_is_counted_and_its_intent_sealed(self):
+        def broken(ws):
+            return 7
+
+        for _ in range(2):
+            self.assertEqual(self.go("plan", "w1", "--goal", "g", "--attempt-limit", "2",
+                                     planner=broken), 1)
+        self.assert_untouched("plan", "w1", "--goal", "g")
+        self.assertEqual(self.go("plan", "w1", "--goal", "other"), 1)
+        self.assertIn("goal", self.errors.getvalue())
+        self.assertEqual(self.backend.preflights, [])
+        self.assert_refused_without_backend("plan", "w3", "--goal", "g")
+        self.assertIn("--renews w1", self.errors.getvalue())
+        self.assertEqual(self.go("plan", "w3", "--goal", "g", "--renews", "w1",
+                                 "--reason", "planner fixed", planner=broken), 1)
+        self.assertEqual(len(self.backend.preflights), 1)
+        self.assertEqual(self.used("planner"), 2)
+
+    def assert_refused_without_backend(self, *argv):
+        self.assertEqual(self.go(*argv), 1)
+        self.assertEqual(self.backend.preflights, [])
+
+    def test_an_exhausted_task_needs_a_linked_wave_and_a_new_branch(self):
+        self.approved("--attempt-limit", "1")
+        self.assertEqual(self.go("work", "w1", "--task", "P2-T1", worker=lambda ws: 7), 1)
+        manifest = self.manifest()
+        manifest["wave"] = "w3"
+        files = {"agents/plans/P2-T1.md": "# Plan\n", "agents/plans/P2-T2.md": "# Plan\n"}
+        self.git("branch", "agents/w3-plan", "main")
+
+        def publish():
+            self.commit_on("agents/w3-plan",
+                           {**files, "agents/waves/w3.json": json.dumps(manifest)})
+
+        publish()
+        self.assertEqual(self.go("approve", "w3", "--yes"), 1)
+        self.assertIn("--renews w1", self.errors.getvalue())
+        renew = ("approve", "w3", "--yes", "--renews", "w1", "--reason", "split the task")
+        self.git("branch", "-D", "phase-2/t1", "phase-2/t2")
+        self.assertEqual(self.go(*renew), 1)
+        self.assertIn("did not use", self.errors.getvalue())
+        for number, task in enumerate(manifest["tasks"], 1):
+            task["branch"] = f"phase-2/retry{number}"
+        publish()
+        self.assertEqual(self.go(*renew), 0, self.errors.getvalue())
+        self.assertEqual(self.go("work", "w3", "--task", "P2-T1"), 0, self.errors.getvalue())
+        link = agent_fleet.Wave(self.repo, "w3").store.read("renewal")
+        self.assertEqual((link["wave"], link["reason"]), ("w1", "split the task"))
+        self.assertEqual(self.used("worker", "P2-T1"), 1)  # the old evidence remains
+
+    def test_renewal_needs_a_reason_and_a_real_wave(self):
+        self.seed_plan()
+        with self.assertRaises(SystemExit):
+            self.main("approve", "w1", "--yes", "--renews", "w0")
+        self.assertEqual(self.go("approve", "w1", "--yes", "--renews", "w0",
+                                 "--reason", "r"), 1)
+        self.assertIn("not an earlier wave", self.errors.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

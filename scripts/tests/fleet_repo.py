@@ -20,6 +20,11 @@ IDENTITY = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "t",
 
 
 class FleetRepo(unittest.TestCase):
+    # Sealed for suites that are not about quotas, so that a case aimed at another
+    # protection is never satisfied by running out of attempts.
+    budget = 20
+    expect_exhaustion = False
+
     def setUp(self):
         saved = {k: os.environ.get(k) for k in IDENTITY}
         os.environ.update(IDENTITY)
@@ -71,11 +76,17 @@ class FleetRepo(unittest.TestCase):
 
     def main(self, *argv, **kwargs):
         """Run the controller in-process; return its exit code."""
+        if self.budget and argv[0] in ("plan", "approve") and "--attempt-limit" not in argv:
+            argv = (*argv, "--attempt-limit", str(self.budget))
         previous = os.getcwd()
         os.chdir(self.repo)
         self.output, self.errors = io.StringIO(), io.StringIO()
         try:
             with contextlib.redirect_stdout(self.output), contextlib.redirect_stderr(self.errors):
-                return agent_fleet.main([*argv, "--base", "main"], **kwargs)
+                code = agent_fleet.main([*argv, "--base", "main"], **kwargs)
         finally:
             os.chdir(previous)
+        if not self.expect_exhaustion:
+            self.assertNotIn("RETRY_EXHAUSTED",
+                             self.output.getvalue() + self.errors.getvalue())
+        return code

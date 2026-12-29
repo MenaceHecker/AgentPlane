@@ -22,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
 import fleet_paths  # noqa: E402
 import fleet_process  # noqa: E402
+import fleet_retry  # noqa: E402
 import fleet_review  # noqa: E402
 import fleet_sandbox  # noqa: E402
 import fleet_state  # noqa: E402
@@ -38,7 +39,7 @@ REAL_RUNS_ENABLED = False
 DISABLED = ("real execution is disabled (REAL_RUNS_ENABLED = False) until both "
             "P2-T11 stages pass review")
 EXECUTING = ("plan", "work", "review", "run", "synthesize")
-POLICY_REVISION = "p2-t11-1"
+POLICY_REVISION = "p2-t11-2"  # 2: approvals seal an attempt limit
 ZERO = "0" * 40
 MAX_MESSAGE = 4096
 
@@ -168,6 +169,8 @@ def validate(manifest, name):
         if len(set(values)) != len(values):
             raise FleetError(f"duplicate task {key}")
     owned = []
+    if "attempt_limit" in manifest or any("attempt_limit" in t for t in tasks):
+        raise FleetError("a manifest cannot set attempt_limit; only the owner seals it")
     for task in tasks:
         tid = task.get("id", "")
         if not re.fullmatch(r"P\d+-T\d+(-F\d+)?", tid):
@@ -193,11 +196,83 @@ def validate(manifest, name):
 
 # --- isolated execution -----------------------------------------------------
 
-def execute(wave, role, task, prompt, files, git_state, lens="", inputs=(), command=""):
-    """Run one role in the backend; return (exit code, frozen export or None)."""
-    spec = fleet_sandbox.RunSpec(secrets.token_hex(16), role, task, lens, prompt,
+def make_spec(role, task, prompt, files, git_state, lens="", inputs=(), command=""):
+    return fleet_sandbox.RunSpec(secrets.token_hex(16), role, task, lens, prompt,
                                  dict(files), git_state, inputs, command)
+
+
+def input_digest(spec):
+    return fleet_state.digest([
+        spec.prompt, spec.command,
+        sorted([path, mode, fleet_state.digest(data)]
+               for path, (mode, data) in spec.files.items()),
+        [[name, commit] for name, commit, _ in spec.inputs]])
+
+
+def reserve(wave, limit, *specs):
+    """Charge every spec one attempt before any of them reaches the backend."""
+    wave.supervisor.check()
+    fleet_retry.reserve(wave.store, [
+        (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
+        for s in specs], limit)
+
+
+def execute(wave, spec):
+    """Run one reserved role; return (exit code, frozen export or None)."""
     return wave.supervisor.run(wave.backend, spec)
+
+
+def wave_limit(wave):
+    return fleet_retry.load(wave.store, POLICY_REVISION)["attempt_limit"]
+
+
+# --- owner intent and renewal ----------------------------------------------
+
+def linked_waves(wave, args):
+    """The earlier waves the owner has linked this one to, directly or not."""
+    link = wave.store.read("renewal")
+    if getattr(args, "renews", None):
+        if link and link["wave"] != args.renews:
+            raise FleetError(f"this wave already renews {link['wave']!r}")
+        link = link or {"wave": args.renews, "reason": args.reason}
+    found = set()
+    while link and link["wave"] not in found:
+        state = wave.home.parent / link["wave"] / "state"
+        if (link["wave"] == wave.name or not re.fullmatch(r"[A-Za-z0-9-]+", link["wave"])
+                or not (state / "intent.json").is_file()):
+            raise FleetError(f"--renews {link['wave']!r} is not an earlier wave")
+        found.add(link["wave"])
+        link = fleet_state.Store(state).read("renewal")
+    return found
+
+
+def other_waves(wave):
+    for state in sorted(wave.home.parent.glob("*/state")):
+        if state.parent.name != wave.name and (state / "intent.json").is_file():
+            yield state.parent.name, fleet_state.Store(state)
+
+
+def record_renewal(wave, args):
+    if getattr(args, "renews", None) and not wave.store.read("renewal"):
+        prior = fleet_state.Store(wave.home.parent / args.renews / "state")
+        with fleet_state.transaction(wave.store):
+            wave.store.write("renewal", {
+                "wave": args.renews, "reason": args.reason,
+                "intent": fleet_state.digest(prior.read("intent"))})
+
+
+def check_task_renewal(wave, task, linked):
+    """An exhausted task returns only in a linked new wave, on a new branch."""
+    tid = task["id"]
+    names = [fleet_retry.counter("worker", tid)] + [
+        fleet_retry.counter("reviewer", tid, lens) for lens in REVIEW_LENSES]
+    for name, store in other_waves(wave):
+        if fleet_retry.exhausted(store, names) and name not in linked:
+            raise FleetError(f"{tid} exhausted its attempts in wave {name!r}; approving it "
+                             f"needs --renews {name} --reason")
+        approval = store.read(f"approval-{tid}")
+        if name in linked and approval and approval["tuple"]["branch"] == task["branch"]:
+            raise FleetError(f"{tid}: a renewal needs a branch name that {name!r} did not use")
 
 
 def staged(branch, head, files):
@@ -240,11 +315,33 @@ def cmd_plan(wave, args):
     base = git(wave.root, "rev-parse", "--verify", f"{args.base}^{{commit}}")
     if ref_value(wave.root, wave.plan_branch):
         raise FleetError(f"{wave.plan_branch} already exists")
+    linked = linked_waves(wave, args)
+    for name, store in other_waves(wave):
+        intent = store.read("plan-intent")
+        if (intent and intent["goal"] == args.goal and name not in linked
+                and fleet_retry.exhausted(store, [fleet_retry.counter("planner")])):
+            raise FleetError(f"wave {name!r} exhausted its planner attempts for this goal; "
+                             f"planning it again needs --renews {name} --reason")
+    limit = fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
+                             args.attempt_limit)["attempt_limit"]
+    wanted = {"base": base, "goal": args.goal, "width": args.width}
+    with fleet_state.transaction(wave.store):
+        sealed = wave.store.read("plan-intent")
+        if sealed is None:
+            wave.store.write("plan-intent", wanted)
+        elif sealed != wanted:
+            changed = sorted(k for k in wanted if sealed.get(k) != wanted[k])
+            raise FleetError(f"planning intent is sealed and differs in {changed}; "
+                             "use a new wave")
+    record_renewal(wave, args)
+    print(f"attempt limit {limit} sealed for wave {wave.name}")
     files = read_tree(wave.root, base)
     state = staged(wave.plan_branch, base, files)
     prompt = PLAN_PROMPT.format(goal=args.goal, wave=wave.name, width=args.width,
                                 base=base, manifest=wave.manifest_path)
-    code, export = execute(wave, "planner", "", prompt, files, state)
+    spec = make_spec("planner", "", prompt, files, state)
+    reserve(wave, limit, spec)
+    code, export = execute(wave, spec)
     if code != 0:
         raise FleetError(f"planner exited {code}")
     changed = fleet_paths.check_role_export(
@@ -268,6 +365,7 @@ def cmd_plan(wave, args):
 
 def approval_tuple(wave, manifest, task, base, plan):
     """Everything the owner approves for one task; `plan` is the plan file's bytes."""
+    intent = fleet_retry.load(wave.store, POLICY_REVISION)
     return {
         "wave": wave.name,
         "task": task["id"],
@@ -278,6 +376,8 @@ def approval_tuple(wave, manifest, task, base, plan):
         "owns": sorted(task["owns"]),
         "lenses": ["general", "security"] if task.get("security") else ["general"],
         "policy": POLICY_REVISION,
+        "attempt_limit": intent["attempt_limit"],
+        "intent": fleet_state.digest([intent, wave.store.read("plan-intent")]),
     }
 
 
@@ -321,6 +421,13 @@ def cmd_approve(wave, args):
     """Owner gate: record each approval and create its task branch."""
     with wave.store.lock():
         snapshot = wave.snapshot()
+        linked = linked_waves(wave, args)
+        for task in snapshot.manifest["tasks"]:
+            if not wave.store.read(f"approval-{task['id']}"):
+                check_task_renewal(wave, task, linked)
+        fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
+                         getattr(args, "attempt_limit", None))
+        record_renewal(wave, args)
         for task in snapshot.manifest["tasks"]:
             print(approve_task(wave, snapshot, task, args))
 
@@ -338,10 +445,13 @@ def load_task(wave, task):
     if wave.supervisor and wave.supervisor.unresolved(tid):
         return "UNKNOWN", approval, record
     snapshot = wave.snapshot()
-    # The caller's task entry must be the one this snapshot shows as approved.
-    if snapshot.task(tid) != task or approval_tuple(
+    try:  # without a sealed policy nothing is current
+        current = snapshot.task(tid) == task and approval_tuple(
             wave, snapshot.manifest, task, approval["tuple"]["base"],
-            snapshot.plan(tid)) != approval["tuple"]:
+            snapshot.plan(tid)) == approval["tuple"]
+    except fleet_retry.Refused:
+        current = False
+    if not current:
         return "STALE_APPROVAL", approval, record
     if tip != record["tip"]:
         return "MOVED", approval, record
@@ -353,6 +463,31 @@ DONE = ("APPROVED",)
 
 def state_of(wave, task):
     return load_task(wave, task)[0]
+
+
+PENDING = ("PLANNED", "CHANGES_REQUESTED", "READY_FOR_REVIEW")
+
+
+def pending_counters(task, state, approval):
+    """The counters the next action on a task in this state would charge."""
+    if state == "READY_FOR_REVIEW":
+        return [fleet_retry.counter("reviewer", task["id"], lens)
+                for lens in approval["tuple"]["lenses"]]
+    return [fleet_retry.counter("worker", task["id"])] if state in PENDING else []
+
+
+def schedulable(wave, task):
+    """load_task, but a pending action with no allowance shows RETRY_EXHAUSTED.
+
+    Publication rechecks use load_task: the last reserved attempt may publish.
+    """
+    state, approval, record = load_task(wave, task)
+    if state in PENDING:
+        limit = approval["tuple"]["attempt_limit"]
+        if not all(fleet_retry.remaining(wave.store, name, limit)
+                   for name in pending_counters(task, state, approval)):
+            state = "RETRY_EXHAUSTED"
+    return state, approval, record
 
 
 def publish(wave, task, record, commit, **changes):
@@ -393,7 +528,7 @@ docs/PROGRESS.md, agents/plans or agents/reviews. Leave nothing uncommitted."""
 
 def work_one(wave, task, args):
     tid = task["id"]
-    current, _, record = load_task(wave, task)
+    current, approval, record = schedulable(wave, task)
     if current not in ("PLANNED", "CHANGES_REQUESTED"):
         return f"{tid}: {current}, no worker started", current in ("READY_FOR_REVIEW",) + DONE
     template = WORK_PROMPT if current == "PLANNED" else FIX_PROMPT
@@ -401,7 +536,9 @@ def work_one(wave, task, args):
                              review=f"agents/reviews/{tid}-r{record['reviews']}.md")
     files = read_tree(wave.root, record["tip"])
     git_state = staged(task["branch"], record["tip"], files)
-    code, export = execute(wave, "worker", tid, prompt, files, git_state)
+    spec = make_spec("worker", tid, prompt, files, git_state)
+    reserve(wave, approval["tuple"]["attempt_limit"], spec)
+    code, export = execute(wave, spec)
     if code != 0:
         note(wave, tid, record, note=f"last worker exit {code}")
         return f"{tid}: worker exit {code}, nothing imported", False
@@ -446,19 +583,23 @@ agents/templates/review.md. Request changes for any blocker or major."""
 
 def review_one(wave, task, args):
     tid = task["id"]
-    current, approval, record = load_task(wave, task)
+    current, approval, record = schedulable(wave, task)
     if current != "READY_FOR_REVIEW":
         return f"{tid}: {current}, not reviewed", current in ("CHANGES_REQUESTED",) + DONE
     head = record["tip"]
     files = read_tree(wave.root, head)
     lenses = approval["tuple"]["lenses"]
 
+    git_state = staged(task["branch"], head, files)
+    specs = {lens: make_spec(
+        "reviewer", tid, REVIEW_PROMPT.format(
+            tid=tid, lens=REVIEW_LENSES[lens], name=lens, head=head,
+            base=approval["tuple"]["base"]), files, git_state, lens=lens)
+        for lens in lenses}
+    reserve(wave, approval["tuple"]["attempt_limit"], *specs.values())  # all lenses or none
+
     def one(lens):
-        git_state = staged(task["branch"], head, files)
-        prompt = REVIEW_PROMPT.format(tid=tid, lens=REVIEW_LENSES[lens], name=lens,
-                                      head=head, base=approval["tuple"]["base"])
-        code, export = execute(wave, "reviewer", tid, prompt, files, git_state,
-                               lens=lens)
+        code, export = execute(wave, specs[lens])
         if code != 0:
             raise FleetError(f"{tid} {lens} reviewer failed (exit {code})")
         try:
@@ -510,7 +651,7 @@ def fan_out(wave, tasks, function, args):
                     record_failure(wave, tid, "cancelled")
                     print(f"{tid}: cancelled", flush=True)
                 except (FleetError, fleet_sandbox.Unavailable,
-                        fleet_process.Failed) as error:
+                        fleet_process.Failed, fleet_retry.Refused) as error:
                     succeeded = False
                     record_failure(wave, tid, str(error))
                     print(f"{tid}: FAILED: {error}", flush=True)
@@ -547,8 +688,8 @@ def cmd_run(wave, args):
         failed |= not fan_out(wave, tasks, work_one, args)
         print(f"--- round {round_number}: reviewers")
         failed |= not fan_out(wave, tasks, review_one, args)
-        if all(state_of(wave, t) == "APPROVED" for t in tasks):
-            break
+        if not any(schedulable(wave, t)[0] in PENDING for t in tasks):
+            break  # all approved, or nothing left that may run
     cmd_status(wave, args)
     unresolved = [t["id"] for t in tasks if state_of(wave, t) not in DONE]
     if unresolved:
@@ -559,7 +700,7 @@ def cmd_run(wave, args):
 
 def cmd_status(wave, args):
     for task in wave.manifest()["tasks"]:
-        state, _, record = load_task(wave, task)
+        state, _, record = schedulable(wave, task)
         note_text = f"  ({record['note']})" if record and record["note"] else ""
         print(f"{task['id']:<10} {state:<18} {task['branch']}{note_text}")
 
@@ -598,9 +739,10 @@ def trial_merge(wave, args, base, approved):
         return "no approved branches to merge"
     inputs = tuple((tid, commit, read_tree(wave.root, commit)) for tid, commit in approved)
     files = read_tree(wave.root, base)
-    code, export = execute(wave, "check", "", "", files,
-                           staged("integration", base, files), inputs=inputs,
-                           command=args.check)
+    spec = make_spec("check", "", "", files, staged("integration", base, files),
+                     inputs=inputs, command=args.check)
+    reserve(wave, wave_limit(wave), spec)
+    code, export = execute(wave, spec)
     output = export.response.decode("utf-8", "replace")[-20000:] if export else "timed out"
     if code != 0:
         raise FleetError(f"trial merge or check failed (exit {code}):\n{output}")
@@ -609,6 +751,7 @@ def trial_merge(wave, args, base, approved):
 
 def cmd_synthesize(wave, args):
     base = git(wave.root, "rev-parse", "--verify", f"{args.base}^{{commit}}")
+    limit = wave_limit(wave)
     tasks = wave.manifest()["tasks"]
     loaded = {t["id"]: load_task(wave, t) for t in tasks}
     approved = [(tid, record["tip"]) for tid, (state, _, record) in loaded.items()
@@ -625,6 +768,8 @@ def cmd_synthesize(wave, args):
     if record and record["key"] == key:
         print(f"unchanged: git show {wave.synthesis_branch}:{report}")
         return
+    # Do not spend a check when the synthesis after it could not run.
+    fleet_retry.require(wave.store, [fleet_retry.counter("synthesizer")], limit)
     merge = trial_merge(wave, args, base, approved)
     print(merge)
     head = previous or base
@@ -642,8 +787,9 @@ def cmd_synthesize(wave, args):
     prompt = SYNTH_PROMPT.format(
         wave=wave.name, report=report, states=listing, merge=merge,
         inputs="\n".join(f"- {name}: {commit}" for name, commit, _ in inputs) or "- none")
-    code, export = execute(wave, "synthesizer", "", prompt, files, git_state,
-                           inputs=tuple(inputs))
+    spec = make_spec("synthesizer", "", prompt, files, git_state, inputs=tuple(inputs))
+    reserve(wave, limit, spec)
+    code, export = execute(wave, spec)
     if code != 0:
         raise FleetError(f"synthesizer exited {code}")
     fleet_paths.check_role_export(
@@ -681,7 +827,8 @@ def run_supervised(wave, command, args):
                                  f"{wave.store.directory} before continuing")
             try:
                 command(wave, args)
-            except (FleetError, fleet_sandbox.Unavailable, fleet_process.Failed) as error:
+            except (FleetError, fleet_sandbox.Unavailable, fleet_process.Failed,
+                    fleet_retry.Refused) as error:
                 if wave.supervisor.stopping():
                     print(f"fleet: {error}", file=sys.stderr)
                 wave.supervisor.check()  # a signal decides the exit status
@@ -705,7 +852,19 @@ def main(argv=None, backend=None):
     parser.add_argument("--check", default="make fmt-check lint test",
                         help="synthesize: command run on the trial merge")
     parser.add_argument("--yes", action="store_true", help="approve without prompting")
+    parser.add_argument("--attempt-limit", type=int,
+                        help="plan/approve: attempts per role and task, sealed once "
+                             f"(default {fleet_retry.DEFAULT_LIMIT})")
+    parser.add_argument("--renews", help="plan/approve: earlier wave this one continues")
+    parser.add_argument("--reason", help="why the earlier wave is being renewed")
     args = parser.parse_args(argv)
+    sealing = (args.attempt_limit, args.renews, args.reason)
+    if args.command not in ("plan", "approve") and any(v is not None for v in sealing):
+        parser.error("--attempt-limit, --renews and --reason belong to plan and approve")
+    if args.attempt_limit is not None and args.attempt_limit < 1:
+        parser.error("--attempt-limit must be a positive integer")
+    if bool(args.renews) != bool(args.reason and args.reason.strip()):
+        parser.error("--renews and --reason go together")
     if args.command == "plan" and not args.goal:
         parser.error("plan needs --goal")
     if args.jobs < 1 or args.rounds < 1 or args.timeout < 1:
@@ -727,7 +886,7 @@ def main(argv=None, backend=None):
         print("fleet: cancelled", file=sys.stderr)
         return 128 + wave.supervisor.signal_number
     except (FleetError, fleet_sandbox.Unavailable, fleet_process.Failed,
-            fleet_state.StateError,
+            fleet_retry.Refused, fleet_state.StateError,
             fleet_paths.PathError, json.JSONDecodeError) as error:
         print(f"fleet: {error}", file=sys.stderr)
         return 1

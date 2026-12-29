@@ -62,6 +62,32 @@ git data and controller state; confining writes; killing every descendant; and
 freezing exports. The controller only checks that a backend *reports* the
 required policy, and refuses when it cannot.
 
+## Attempt limits
+
+The owner's first `plan` or `approve` seals one attempt limit for the wave:
+3 by default, including the first attempt, or `--attempt-limit N`. It cannot be
+changed afterwards, and a manifest or agent output cannot set it.
+
+Each of these has its own counter: the planner, each task's worker, each task's
+reviewer per lens, the trial check and the synthesizer. An attempt is reserved
+before preflight and is never refunded. Success, failure, timeout, cancellation,
+a rejected result and a crash all use it, as does being cancelled while waiting
+for a `--jobs` slot. Code changes, new rounds and new invocations reset nothing.
+`status`, skipped tasks and unchanged synthesis cost nothing. `--rounds` can
+only stop a run sooner.
+
+An exhausted task shows `RETRY_EXHAUSTED` and reaches no backend. To continue,
+start a new wave with new branch names and link it:
+
+```bash
+python3 scripts/agent_fleet.py approve w2 --renews w1 --reason "why"
+```
+
+The old records stay. A wave that reuses an exhausted task ID without the link is
+refused. This reads the sibling state directories, so deleting them defeats it.
+A planner limit is carried the same way only for an identical `--goal`.
+Waves approved before the limit existed show `STALE_APPROVAL`.
+
 ## States and exit codes
 
 | State | Meaning | Next step |
@@ -73,6 +99,7 @@ required policy, and refuses when it cannot.
 | `INCOMPLETE`, `OUT_OF_SCOPE` | result unusable | owner inspects the note |
 | `STALE_APPROVAL`, `MOVED` | inputs or branch changed | owner inspects |
 | `UNKNOWN` | an execution was not proved over | owner inspects |
+| `RETRY_EXHAUSTED` | the next action has no attempt left | owner links a new wave |
 
 Exit 0 means every selected task succeeded. Exit 1 means a refusal, a failure, a
 timeout or unresolved rounds. `run` exits 1 if any worker or reviewer failed in
@@ -82,9 +109,10 @@ exits 0 while showing a failed state.
 ## Recovery
 
 There is no command that clears `INCOMPLETE`, `OUT_OF_SCOPE`, `STALE_APPROVAL`,
-`MOVED` or `UNKNOWN`. For `UNKNOWN`, first prove the execution is gone, then
+`MOVED`, `RETRY_EXHAUSTED` or `UNKNOWN`. For `UNKNOWN`, first prove the execution is gone, then
 remove its `execution-*.json` record. To redo a task, start a new wave with a new
-branch name. A failed worker (nonzero exit) keeps its state and can be rerun.
+branch name. A failed worker (nonzero exit) keeps its state and can be rerun
+while it has attempts left.
 
 ## Test
 
