@@ -160,6 +160,13 @@ class ProcessTests(unittest.TestCase):
         self.assertTrue(alive(pid))
         self.assertEqual(supervisor.unresolved("P2-T1"), ["execution-e1"])
 
+    def test_threads_see_a_signal_without_the_python_handler(self):
+        with fleet_process.Supervisor(self.store, 1, 30) as supervisor:
+            # Stand in for a main thread that has not yet run the handler.
+            signal.signal(signal.SIGTERM, lambda number, frame: None)
+            os.kill(os.getpid(), signal.SIGTERM)
+            self.assertTrue(supervisor.stopping())
+
     def test_leader_exit_still_collects_the_child(self):
         supervisor = fleet_process.Supervisor(self.store, 1, 30)
 

@@ -27,7 +27,13 @@ MOVED = {
     "F10 threads wait for the main-thread handler": (
         "            wakeup = self._wakeup\n", "            wakeup = None\n"),
 }
-MUTATIONS = [(m[0], m[1], *MOVED.get(m[0], m[2:4]), *m[4:]) for m in scope["MUTATIONS"]]
+# Controls whose protection is now exercised by a newer, more direct test.
+RETARGETED = {
+    "F10 planner publishes after cancel": (REC, "signal_during_publication"),
+    "F10 threads wait for the main-thread handler": (REC, "without_the_python_handler"),
+}
+MUTATIONS = [(m[0], m[1], *MOVED.get(m[0], m[2:4]), *RETARGETED.get(m[0], m[4:]))
+             for m in scope["MUTATIONS"]]
 MUTATIONS += [
     ("R1 reread the plan branch for the task commit", CONTROLLER,
      ", plan, count=1)",
