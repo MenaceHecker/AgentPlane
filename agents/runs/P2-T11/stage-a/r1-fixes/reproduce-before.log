@@ -1,0 +1,17 @@
+$ python3 -I agents/runs/P2-T11/stage-a/r1-fixes/reproduce.py
+source 335460fa9359bb4a6a0866782b83371e1c36ed6c
+R1 REPRODUCED: approve exit 0, plan reads 2, task plan '# UNAPPROVED'
+R2 REPRODUCED: SIGTERM after commit creation, plan: exit 143, refs changed True
+R2 REPRODUCED: SIGTERM after commit creation, work: exit 143, refs changed True
+R2 REPRODUCED: SIGTERM after commit creation, review: exit 143, refs changed True
+R2 not reproduced: SIGTERM after commit creation, synthesize: exit 143, refs changed False
+R2 REPRODUCED: SIGTERM before journal write, work: exit 143, refs changed True
+R2 REPRODUCED: SIGTERM before journal write, review: exit 143, refs changed True
+R2 REPRODUCED: SIGTERM before journal write, synthesize: exit 143, refs changed True
+R3 REPRODUCED: crashed work exit 1, concurrent status blocked False, then P2-T1 PLANNED | P2-T2 MOVED, resume exit 1
+R4 REPRODUCED: one worker exit 7, run exit 0, P2-T1 APPROVED | P2-T2 APPROVED
+R6 REPRODUCED: 1.2 s start with --timeout 1: exit 0, 1.63 s, P2-T1 PLANNED | P2-T2 READY_FOR_REVIEW
+R7 REPRODUCED: synthesize exit 0, inputs 0, task sources missing ['pkg1/fixed', 'pkg2/impl']
+R8 REPRODUCED: wave-level field added: P2-T1 PLANNED | P2-T2 PLANNED
+reproduced 12 of 13 probes
+exit 1
