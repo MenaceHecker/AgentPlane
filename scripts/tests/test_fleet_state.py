@@ -118,6 +118,17 @@ class ApprovalTests(FleetRepo):
         self.main("status", "w1")
         self.assertNotIn("STALE_APPROVAL", self.output.getvalue())
 
+    def test_any_wave_level_change_is_refused(self):
+        self.seed_plan()
+        self.assertEqual(self.main("approve", "w1", "--yes"), 0)
+        manifest = self.manifest()
+        manifest["note"] = "added after approval"
+        self.commit_on("agents/w1-plan", {"agents/waves/w1.json": json.dumps(manifest)})
+        self.main("status", "w1")
+        self.assertEqual(self.output.getvalue().count("STALE_APPROVAL"), 2)
+        self.assertEqual(self.main("approve", "w1", "--yes"), 1)
+        self.assertIn("manifest", self.errors.getvalue())
+
     def test_unrelated_branch_is_not_adopted(self):
         self.seed_plan()
         self.git("branch", "phase-2/t1", "main")

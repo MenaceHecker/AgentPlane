@@ -267,14 +267,14 @@ def cmd_plan(wave, args):
           f"agent_fleet.py approve {wave.name}")
 
 
-def approval_tuple(wave, task, base, plan):
+def approval_tuple(wave, manifest, task, base, plan):
     """Everything the owner approves for one task; `plan` is the plan file's bytes."""
     return {
         "wave": wave.name,
         "task": task["id"],
         "branch": task["branch"],
         "base": git(wave.root, "rev-parse", "--verify", f"{base}^{{commit}}"),
-        "manifest": fleet_state.digest(task),
+        "manifest": fleet_state.digest(manifest),  # whole wave, canonical
         "plan": fleet_state.digest(plan),
         "owns": sorted(task["owns"]),
         "lenses": ["general", "security"] if task.get("security") else ["general"],
@@ -286,7 +286,7 @@ def approve_task(wave, snapshot, task, args):
     """Journal the intent, create the branch by compare-and-swap, mark approved."""
     store, tid = wave.store, task["id"]
     plan = snapshot.plan(tid)  # the same bytes are hashed and committed
-    wanted = approval_tuple(wave, task, args.base, plan)
+    wanted = approval_tuple(wave, snapshot.manifest, task, args.base, plan)
     record = store.read(f"approval-{tid}")
     if record is None:
         if ref_value(wave.root, wanted["branch"]):
@@ -339,7 +339,8 @@ def load_task(wave, task):
     snapshot = wave.snapshot()
     # The caller's task entry must be the one this snapshot shows as approved.
     if snapshot.task(tid) != task or approval_tuple(
-            wave, task, approval["tuple"]["base"], snapshot.plan(tid)) != approval["tuple"]:
+            wave, snapshot.manifest, task, approval["tuple"]["base"],
+            snapshot.plan(tid)) != approval["tuple"]:
         return "STALE_APPROVAL", approval, record
     if ref_value(wave.root, task["branch"]) != record["tip"]:
         return "MOVED", approval, record
