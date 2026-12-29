@@ -1,0 +1,45 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_retry.py -v
+test_a_code_change_and_review_rounds_reset_nothing (test_fleet_retry.CommandTests.test_a_code_change_and_review_rounds_reset_nothing) ... ok
+test_a_crash_after_reserving_stays_charged (test_fleet_retry.CommandTests.test_a_crash_after_reserving_stays_charged) ... ok
+test_a_signal_before_reserving_charges_nothing (test_fleet_retry.CommandTests.test_a_signal_before_reserving_charges_nothing) ... ok
+test_a_task_unknown_after_a_linked_approval_stops_execution (test_fleet_retry.CommandTests.test_a_task_unknown_after_a_linked_approval_stops_execution) ... ok
+test_a_task_unknown_after_an_unlinked_approval_stops_execution (test_fleet_retry.CommandTests.test_a_task_unknown_after_an_unlinked_approval_stops_execution) ... ok
+test_a_wave_unknown_after_an_unlinked_approval_stops_execution (test_fleet_retry.CommandTests.test_a_wave_unknown_after_an_unlinked_approval_stops_execution) ... ok
+test_an_execution_that_never_started_does_not_block (test_fleet_retry.CommandTests.test_an_execution_that_never_started_does_not_block) ... ok
+test_an_exhausted_lens_leaves_the_other_uncharged (test_fleet_retry.CommandTests.test_an_exhausted_lens_leaves_the_other_uncharged) ... ok
+test_an_exhausted_task_needs_a_linked_wave_and_a_new_branch (test_fleet_retry.CommandTests.test_an_exhausted_task_needs_a_linked_wave_and_a_new_branch) ... ok
+test_an_unknown_follows_indirect_lineage (test_fleet_retry.CommandTests.test_an_unknown_follows_indirect_lineage) ... ok
+test_an_unknown_planner_blocks_planning_the_same_goal (test_fleet_retry.CommandTests.test_an_unknown_planner_blocks_planning_the_same_goal) ... ok
+test_an_unknown_task_execution_blocks_a_new_approval (test_fleet_retry.CommandTests.test_an_unknown_task_execution_blocks_a_new_approval) ... ok
+test_an_unknown_wave_execution_blocks_a_new_approval (test_fleet_retry.CommandTests.test_an_unknown_wave_execution_blocks_a_new_approval) ... ok
+test_an_unproved_termination_blocks_the_next_wave (test_fleet_retry.CommandTests.test_an_unproved_termination_blocks_the_next_wave) ... ok
+test_approvals_without_a_sealed_policy_start_nothing (test_fleet_retry.CommandTests.test_approvals_without_a_sealed_policy_start_nothing) ... ok
+test_cancelling_a_queued_execution_leaves_nothing_unknown (test_fleet_retry.CommandTests.test_cancelling_a_queued_execution_leaves_nothing_unknown) ... ok
+test_check_exhaustion_needs_a_linked_wave (test_fleet_retry.CommandTests.test_check_exhaustion_needs_a_linked_wave) ... ok
+test_default_of_three_across_separate_invocations (test_fleet_retry.CommandTests.test_default_of_three_across_separate_invocations) ... ok
+test_every_role_and_lens_has_its_own_counter (test_fleet_retry.CommandTests.test_every_role_and_lens_has_its_own_counter) ... ok
+test_exhaustion_after_approval_stops_the_other_wave (test_fleet_retry.CommandTests.test_exhaustion_after_approval_stops_the_other_wave) ... ok
+test_exhaustion_follows_tasks_not_unrelated_work (test_fleet_retry.CommandTests.test_exhaustion_follows_tasks_not_unrelated_work) ... ok
+test_failures_and_cancellation_consume_an_attempt (test_fleet_retry.CommandTests.test_failures_and_cancellation_consume_an_attempt) ... ok
+test_renewal_needs_a_reason_and_a_real_wave (test_fleet_retry.CommandTests.test_renewal_needs_a_reason_and_a_real_wave) ... ok
+test_reservation_precedes_preflight (test_fleet_retry.CommandTests.test_reservation_precedes_preflight) ... ok
+test_status_skips_and_unchanged_synthesis_charge_nothing (test_fleet_retry.CommandTests.test_status_skips_and_unchanged_synthesis_charge_nothing) ... ok
+test_synthesis_refuses_before_spending_a_check (test_fleet_retry.CommandTests.test_synthesis_refuses_before_spending_a_check) ... ok
+test_synthesizer_exhaustion_needs_a_linked_wave (test_fleet_retry.CommandTests.test_synthesizer_exhaustion_needs_a_linked_wave) ... ok
+test_the_claim_is_recorded_before_preflight (test_fleet_retry.CommandTests.test_the_claim_is_recorded_before_preflight) ... ok
+test_the_last_attempt_may_still_publish (test_fleet_retry.CommandTests.test_the_last_attempt_may_still_publish) ... ok
+test_the_planner_is_counted_and_its_intent_sealed (test_fleet_retry.CommandTests.test_the_planner_is_counted_and_its_intent_sealed) ... ok
+test_the_sealed_limit_cannot_be_changed_or_set_by_a_manifest (test_fleet_retry.CommandTests.test_the_sealed_limit_cannot_be_changed_or_set_by_a_manifest) ... ok
+test_two_waves_cannot_claim_one_task_at_once (test_fleet_retry.CommandTests.test_two_waves_cannot_claim_one_task_at_once) ... ok
+test_unknown_stays_blocked_with_allowance_left (test_fleet_retry.CommandTests.test_unknown_stays_blocked_with_allowance_left) ... ok
+test_a_group_is_reserved_entirely_or_not_at_all (test_fleet_retry.StoreTests.test_a_group_is_reserved_entirely_or_not_at_all) ... ok
+test_concurrent_reservations_cannot_exceed_the_limit (test_fleet_retry.StoreTests.test_concurrent_reservations_cannot_exceed_the_limit) ... ok
+test_missing_or_legacy_policy_is_refused (test_fleet_retry.StoreTests.test_missing_or_legacy_policy_is_refused) ... ok
+test_only_positive_integers_seal_a_limit (test_fleet_retry.StoreTests.test_only_positive_integers_seal_a_limit) ... ok
+test_reserving_an_execution_again_is_not_charged (test_fleet_retry.StoreTests.test_reserving_an_execution_again_is_not_charged) ... ok
+
+----------------------------------------------------------------------
+Ran 38 tests in 102.174s
+
+OK
+exit 0
