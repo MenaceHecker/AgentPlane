@@ -1,12 +1,12 @@
 # ADR-013: Docker-isolated fleet runs with host-only API credentials
 
-Status: Proposed (D1–D5 owner decisions recorded; implementation details await plan approval)
+Status: Accepted (D1–D5 and Revision 2 implementation specification; runtime validation pending)
 Requirements: NFR-8, NFR-9; AGENTS.md owner gates and role separation; PR44 F1–F14/E1
 Plan: [P2-T11](../../agents/plans/P2-T11.md)
 
 ## Context
 
-PR44 at f11d544 permits arbitrary execution through allowed tools, exposes shared Git/approval state, and executes trial checks on the host. The recorded findings and reproductions are in [agents/runs/PR44.md](../../agents/runs/PR44.md). Prefix denials cannot isolate arbitrary Go, Python, Make, hooks or test code. Both CLIs currently use the owner's subscription logins; that state must not enter an unattended task environment.
+PR44 at f11d544 permits arbitrary execution through allowed tools, exposes shared Git/approval state, and executes trial checks on the host. The recorded findings and reproductions are in [agents/runs/PR44.md](../../agents/runs/PR44.md). Prefix denials cannot isolate arbitrary Go, Python, Make, hooks or test code. At initial planning both CLIs used the owner's subscription logins; that state must not enter an unattended task environment.
 
 ## Options considered
 
@@ -30,9 +30,9 @@ The owner supplied the following decisions in the request to finalize P2-T11, re
 4. **D4:** Task P2-T11.
 5. **D5:** Stage A implements orchestrator fixes and offline tests; Stage B implements the sandbox. Real runs remain disabled in code until both stages pass review.
 
-These choices are settled. They do not approve the DRAFT implementation plan, its detailed mechanisms, a Docker operation, a provider request or a real wave.
+The owner subsequently approved Revision 2 and Stage B implementation on 2026-12-29: "Proceed with Stage B and plan Revisiom 2". The plan records the approved content digest and exact scope. This authorizes B0 and offline Stage B implementation; it does not authorize Docker operations, credential provisioning/Keychain access, provider requests, real waves or activation.
 
-### Proposed specification details
+### Accepted implementation specification (validation pending)
 
 - Container network none, no host mounts/sockets/devices/privileged namespaces, non-root task identity, capabilities dropped, read-only trusted image and private bounded storage. Pin image content, architecture and CLI versions; effective policy/preflight failure refuses execution.
 - A loopback HTTP relay inside an agent container uses a controller-owned Docker exec stdin/stdout stream to the host proxy. No external container networking, host TCP listener or proxy capability secret is needed. Trial checks get no inference relay. The host binds execution identity from its own channel; never from request headers or task files.
@@ -40,6 +40,27 @@ These choices are settled. They do not approve the DRAFT implementation plan, it
 - Keys are loaded only by the host proxy from dedicated owner-provisioned Keychain entries. Fixed upstream routes, request/response bounds, credential redaction, conservative spend reservations, cancellation and expiry are mandatory. A public marker does not authenticate the proxy; the owned transport does.
 - Private immutable inputs, validated bounded exports, controller-owned approval/review journals and full file/Git-state checks enforce O guarantees. All untrusted test/build/check code is isolated; no repository hook, filter, Makefile or Go/Python code runs on the host as a result of agent input.
 - PID 1 lease and host watchdog contain orphaned descendants; verified termination precedes reuse/removal. Unknown cleanup retains resources and fails. Stage A and Stage B leave the real-run code gate false; later activation needs owner authorization and review.
+
+### Accepted Revision 2 retry and lifecycle policy
+
+Before connecting a real backend, B0 must implement the approved finite default
+of 3 attempts, including the initial one, with separate durable allowances for
+the planner, each task worker, each required reviewer lens, trial checks and
+synthesis. Owner-sealed finite overrides are permitted; agents cannot raise
+limits. Reserve under the state lock before preflight. Failures, cancellation,
+rejected outputs and crashes consume reservations conservatively; code changes,
+restart and manual reruns do not reset counters. Exhaustion refuses before
+backend access; UNKNOWN remains blocked. Only explicit owner approval of a new
+wave with preserved prior evidence can renew an exhausted allowance. The plan
+contains the full policy, exact files and acceptance checks.
+
+Stage A's trusted cooperative Limit API is accepted only as a disabled
+implementation contract. Stage B must enforce actual bounded runtime I/O,
+owned helper processes/watchdog and verified collection. Its cooperative API
+must not be misrepresented as preemption of an unresponsive backend. The last
+successful cancellation check under the state lock immediately before a ref
+move is the explicit publication cutoff; post-cutoff signals may leave that
+single transition committed while the invocation fails with a signal exit.
 
 ## Consequences
 
@@ -67,5 +88,5 @@ The plan defines offline F1–F14/E1 controls and separate owner-authorized Dock
 
 ## Owner acceptance
 
-- Evidence: [P2-T11 Owner decisions and source baseline](../../agents/plans/P2-T11.md#owner-decisions-and-source-baseline), recording the owner's current finalization request.
-- Accepted by owner: partly — D1–D5 only. Detailed relay, image, process, proxy, state and validation specifications remain Proposed pending approval of the DRAFT plan. No implementation, operational authorization, task approval or phase completion is implied.
+- Evidence: [P2-T11 owner approval of Revision 2 and Stage B](../../agents/plans/P2-T11.md#owner-approval-of-revision-2-and-stage-b), recording the exact 2026-12-29 instruction and the approved content digest; D1–D5 remain in the plan's owner-decisions table.
+- Accepted by owner: yes — D1–D5 and Revision 2 implementation specification, including B0 and the offline Stage B handoff. This is design/implementation authorization, not an implementation result, Stage B review approval, operational validation permission, task completion or phase completion.
