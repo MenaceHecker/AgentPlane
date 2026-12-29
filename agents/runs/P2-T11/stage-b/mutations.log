@@ -1,0 +1,15 @@
+CAUGHT  exit=1 no reservation :: Ran 1 test in 0.760s  FAILED (failures=1)
+CAUGHT  exit=1 no lock around reservation :: Ran 1 test in 0.026s  FAILED (failures=1)
+CAUGHT  exit=1 failures refunded :: Ran 1 test in 5.352s  FAILED (failures=2)
+CAUGHT  exit=1 counters not persisted :: Ran 1 test in 0.786s  FAILED (failures=1)
+CAUGHT  exit=1 limit can be raised :: Ran 1 test in 0.707s  FAILED (failures=1)
+CAUGHT  exit=1 manifest may set the limit :: Ran 1 test in 1.071s  FAILED (failures=2)
+CAUGHT  exit=1 legacy policy accepted :: Ran 1 test in 0.003s  FAILED (failures=4)
+CAUGHT  exit=1 no exhaustion state :: Ran 1 test in 1.344s  FAILED (failures=1)
+CAUGHT  exit=1 lenses reserved one at a time :: Ran 1 test in 0.002s  FAILED (failures=1)
+CAUGHT  exit=1 synthesis spends a check first :: Ran 1 test in 3.320s  FAILED (failures=1)
+CAUGHT  exit=1 renewal not required :: Ran 1 test in 1.098s  FAILED (failures=1)
+CAUGHT  exit=1 renewal may reuse a branch :: Ran 1 test in 1.468s  FAILED (failures=1)
+CAUGHT  exit=1 planner renewal not required :: Ran 1 test in 0.532s  FAILED (failures=1)
+mutations=13 survivors=0
+exit 0
