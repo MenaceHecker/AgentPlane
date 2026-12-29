@@ -305,14 +305,16 @@ def approve_task(wave, snapshot, task, args):
         raise FleetError(f"{tid}: approval mismatch in {changed}; nothing was changed")
     if record["status"] == "approved":
         return f"{tid} already approved"
-    current = ref_value(wave.root, wanted["branch"])
-    if not current:
-        git(wave.root, "update-ref", f"refs/heads/{wanted['branch']}", record["commit"], ZERO)
-    elif current != record["commit"]:
-        raise FleetError(f"{wanted['branch']} moved during approval; it is not adopted")
-    store.write(f"task-{tid}", {"tip": record["commit"], "state": "PLANNED", "reviews": 0,
-                                "note": ""})
-    store.write(f"approval-{tid}", {**record, "status": "approved"})
+    with fleet_state.transaction(store):
+        current = ref_value(wave.root, wanted["branch"])
+        if not current:
+            git(wave.root, "update-ref", f"refs/heads/{wanted['branch']}", record["commit"],
+                ZERO)
+        elif current != record["commit"]:
+            raise FleetError(f"{wanted['branch']} moved during approval; it is not adopted")
+        store.write(f"task-{tid}", {"tip": record["commit"], "state": "PLANNED", "reviews": 0,
+                                    "note": ""})
+        store.write(f"approval-{tid}", {**record, "status": "approved"})
     return f"approved {tid}"
 
 
@@ -332,8 +334,8 @@ def load_task(wave, task):
     approval = wave.store.read(f"approval-{tid}")
     if not approval or approval["status"] != "approved":
         return "NOT_APPROVED", None, None
-    record = fleet_state.reconcile(wave.store, f"task-{tid}",
-                                   ref_value(wave.root, task["branch"]))
+    record, tip = fleet_state.reconcile(wave.store, f"task-{tid}",
+                                        lambda: ref_value(wave.root, task["branch"]))
     if wave.supervisor and wave.supervisor.unresolved(tid):
         return "UNKNOWN", approval, record
     snapshot = wave.snapshot()
@@ -342,7 +344,7 @@ def load_task(wave, task):
             wave, snapshot.manifest, task, approval["tuple"]["base"],
             snapshot.plan(tid)) != approval["tuple"]:
         return "STALE_APPROVAL", approval, record
-    if ref_value(wave.root, task["branch"]) != record["tip"]:
+    if tip != record["tip"]:
         return "MOVED", approval, record
     return record["state"], approval, record
 
@@ -365,7 +367,8 @@ def publish(wave, task, record, commit, **changes):
 
 
 def note(wave, tid, record, **changes):
-    wave.store.write(f"task-{tid}", {**record, **changes})
+    with fleet_state.transaction(wave.store):
+        wave.store.write(f"task-{tid}", {**record, **changes})
 
 
 # --- workers ----------------------------------------------------------------
@@ -603,8 +606,8 @@ def cmd_synthesize(wave, args):
     loaded = {t["id"]: load_task(wave, t) for t in tasks}
     approved = [(tid, record["tip"]) for tid, (state, _, record) in loaded.items()
                 if state == "APPROVED"]
-    previous = ref_value(wave.root, wave.synthesis_branch)
-    record = fleet_state.reconcile(wave.store, "synthesis", previous)
+    record, previous = fleet_state.reconcile(
+        wave.store, "synthesis", lambda: ref_value(wave.root, wave.synthesis_branch))
     if previous != (record["tip"] if record else ""):
         raise FleetError(f"{wave.synthesis_branch} is not where this controller left it")
     states = {tid: entry[0] for tid, entry in loaded.items()}

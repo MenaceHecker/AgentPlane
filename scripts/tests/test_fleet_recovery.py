@@ -340,6 +340,36 @@ class ControllerTests(FleetRepo):
     def all_refs(self):
         return self.git("for-each-ref", "--format=%(refname) %(objectname)")
 
+    def test_concurrent_status_cannot_disturb_a_publication(self):
+        real = agent_fleet.git
+        status = [sys.executable, str(HERE.parent / "agent_fleet.py"), "status", "w1",
+                  "--base", "main"]
+        for command in ("work", "review", "synthesize"):
+            for moment in ("before", "after"):
+                with self.subTest(command=command, moment=moment):
+                    self.reset()
+                    self.prepare(command)
+                    argv = [command, "w1"] + (["--check", "true"] if command == "synthesize"
+                                              else ["--task", "P2-T2"])
+                    readers = []
+
+                    def git(cwd, *args, **kwargs):
+                        if args[0] != "update-ref":
+                            return real(cwd, *args, **kwargs)
+                        if moment == "after":
+                            real(cwd, *args, **kwargs)
+                        readers.append(subprocess.Popen(status, cwd=self.repo,
+                                                        stdout=subprocess.DEVNULL))
+                        if command != "synthesize":  # status does not read synthesis
+                            with self.assertRaises(subprocess.TimeoutExpired):
+                                readers[0].wait(3)
+                        raise agent_fleet.FleetError("simulated crash")
+
+                    with mock.patch.object(agent_fleet, "git", git):
+                        self.assertEqual(self.go(*argv), 1)
+                    self.assertEqual(readers[0].wait(30), 0)
+                    self.assertEqual(self.go(*argv), 0, self.errors.getvalue())
+
     def test_a_killed_controller_leaves_the_task_unknown(self):
         self.approved_wave()
         wave = agent_fleet.Wave(self.repo, "w1")

@@ -87,6 +87,15 @@ class Store:
         return sorted(p.stem for p in self.directory.glob(f"{prefix}*.json"))
 
 
+def transaction(store):
+    """The one lock around every reconcile, task record write and ref update.
+
+    It is held briefly, unlike the run and approval locks, so `status` can read
+    during a run. It is not reentrant.
+    """
+    return store.lock("state")
+
+
 def advance(store, name, record, updated, move_ref, check):
     """Journal a ref transition so that a crash on either side of it resumes.
 
@@ -94,25 +103,32 @@ def advance(store, name, record, updated, move_ref, check):
     the cutoff: a cancellation seen by then publishes nothing, and one arriving
     later lets this transition finish.
     """
-    check()
-    store.write(name, {**record, "pending": updated})
-    try:
+    with transaction(store):
         check()
-    except BaseException:
-        store.write(name, record)
-        raise
-    move_ref()
-    store.write(name, updated)
+        store.write(name, {**record, "pending": updated})
+        try:
+            check()
+        except BaseException:
+            store.write(name, record)
+            raise
+        move_ref()
+        store.write(name, updated)
 
 
 def reconcile(store, name, current_tip):
-    """Finish or drop an interrupted transition, judging only by where the ref is."""
-    record = store.read(name)
-    if not record or "pending" not in record:
-        return record
-    pending = record.pop("pending")
-    if current_tip == pending["tip"]:
-        return store.write(name, pending)
-    if current_tip == record["tip"]:
-        return store.write(name, record)
-    return record  # the ref is somewhere else: leave it for the owner
+    """Settle an interrupted transition; return (record, ref value) as one view.
+
+    `current_tip` reads the ref. It is called under the lock, so an update still
+    in flight is never mistaken for an interrupted one.
+    """
+    with transaction(store):
+        tip = current_tip()
+        record = store.read(name)
+        if not record or "pending" not in record:
+            return record, tip
+        pending = record.pop("pending")
+        if tip == pending["tip"]:
+            return store.write(name, pending), tip
+        if tip == record["tip"]:
+            return store.write(name, record), tip
+        return record, tip  # the ref is somewhere else: leave it for the owner
