@@ -87,9 +87,20 @@ class Store:
         return sorted(p.stem for p in self.directory.glob(f"{prefix}*.json"))
 
 
-def advance(store, name, record, updated, move_ref):
-    """Journal a ref transition so that a crash on either side of it resumes."""
+def advance(store, name, record, updated, move_ref, check):
+    """Journal a ref transition so that a crash on either side of it resumes.
+
+    `check` raises on cancellation. Its last call, just before the ref moves, is
+    the cutoff: a cancellation seen by then publishes nothing, and one arriving
+    later lets this transition finish.
+    """
+    check()
     store.write(name, {**record, "pending": updated})
+    try:
+        check()
+    except BaseException:
+        store.write(name, record)
+        raise
     move_ref()
     store.write(name, updated)
 

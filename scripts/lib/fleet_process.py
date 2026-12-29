@@ -28,6 +28,7 @@ class Supervisor:
         self.timeout = timeout
         self.slots = threading.BoundedSemaphore(jobs)
         self.cancelled = threading.Event()
+        self._reading = threading.Lock()
         self.signal_number = None
         self._saved = {}
         self._wakeup = None  # (read fd, write fd, previous wakeup fd)
@@ -60,15 +61,16 @@ class Supervisor:
         self.cancelled.set()
 
     def stopping(self):
-        wakeup = self._wakeup
-        if wakeup and not self.cancelled.is_set():
-            try:
-                for number in os.read(wakeup[0], 64):
-                    if number in STOP_SIGNALS:
-                        self._interrupt(number, None)
-            except (BlockingIOError, OSError):
-                pass
-        return self.cancelled.is_set()
+        with self._reading:
+            wakeup = self._wakeup
+            if wakeup and not self.cancelled.is_set():
+                try:
+                    for number in os.read(wakeup[0], 64):
+                        if number in STOP_SIGNALS:
+                            self._interrupt(number, None)
+                except (BlockingIOError, OSError):
+                    pass
+            return self.cancelled.is_set()
 
     def check(self):
         if self.stopping():

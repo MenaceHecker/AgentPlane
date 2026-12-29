@@ -257,9 +257,9 @@ def cmd_plan(wave, args):
     plans = {f"agents/plans/{t['id']}.md" for t in manifest["tasks"]}
     if set(changed) != plans | {wave.manifest_path}:
         raise FleetError("planner output must be the manifest and exactly its task plans")
-    wave.supervisor.check()  # never publish after cancellation
     commit = write_commit(wave.root, base, {p: export.files[p] for p in changed},
                           f"docs(agents): plan wave {wave.name}\n")
+    wave.supervisor.check()  # the cutoff: never publish after cancellation
     git(wave.root, "update-ref", f"refs/heads/{wave.plan_branch}", commit, ZERO)
     for task in manifest["tasks"]:
         print(f"{task['id']}  {task['branch']}  owns {task['owns']}")
@@ -361,7 +361,7 @@ def publish(wave, task, record, commit, **changes):
             git(wave.root, "update-ref", f"refs/heads/{task['branch']}", commit, record["tip"])
 
     fleet_state.advance(wave.store, f"task-{task['id']}", record,
-                        {**record, "tip": commit, **changes}, move)
+                        {**record, "tip": commit, **changes}, move, wave.supervisor.check)
 
 
 def note(wave, tid, record, **changes):
@@ -649,7 +649,7 @@ def cmd_synthesize(wave, args):
                 previous or ZERO)
 
     fleet_state.advance(wave.store, "synthesis", record or {"tip": "", "key": ""},
-                        {"tip": commit, "key": key}, move)
+                        {"tip": commit, "key": key}, move, wave.supervisor.check)
     print(f"report: git show {wave.synthesis_branch}:{report}")
 
 

@@ -104,6 +104,12 @@ class ProcessBackend:
         return ProcessExecution(self.pidfile, self.mode)
 
 
+def terminate_self():
+    """Signal this process and wait for delivery, which other threads make async."""
+    os.kill(os.getpid(), signal.SIGTERM)
+    time.sleep(0.2)
+
+
 def alive(pid):
     try:
         os.kill(pid, 0)
@@ -266,6 +272,73 @@ class ControllerTests(FleetRepo):
         refs = self.git("for-each-ref", "--format=%(refname) %(objectname)")
         self.assertEqual(self.main(*argv, backend=Signalling()), 128 + signal.SIGTERM)
         self.assertEqual(self.git("for-each-ref", "--format=%(refname) %(objectname)"), refs)
+
+    def test_a_signal_during_publication(self):
+        real_commit, real_write = agent_fleet.write_commit, fleet_state.Store.write
+        real_git = agent_fleet.git
+
+        def commit(*args, **kwargs):
+            made = real_commit(*args, **kwargs)
+            terminate_self()
+            return made
+
+        def journal(before):
+            def write(store, name, record):
+                if "pending" not in record:
+                    return real_write(store, name, record)
+                if before:
+                    terminate_self()
+                written = real_write(store, name, record)
+                if not before:
+                    terminate_self()
+                return written
+            return write
+
+        def update(cwd, *args, **kwargs):
+            if args[0] == "update-ref":
+                terminate_self()  # after the cutoff
+            return real_git(cwd, *args, **kwargs)
+
+        boundaries = {
+            "commit": (agent_fleet, "write_commit", commit),
+            "before journal": (fleet_state.Store, "write", journal(True)),
+            "after journal": (fleet_state.Store, "write", journal(False)),
+            "ref update": (agent_fleet, "git", update),
+        }
+        commands = {"plan": ["plan", "w1", "--goal", "g"],
+                    "work": ["work", "w1", "--task", "P2-T2"],
+                    "review": ["review", "w1", "--task", "P2-T2"],
+                    "synthesize": ["synthesize", "w1", "--check", "true"]}
+        for boundary, patch in boundaries.items():
+            for command, argv in commands.items():
+                if command == "plan" and "journal" in boundary:
+                    continue  # the planner branch is created without a journal
+                with self.subTest(boundary=boundary, command=command):
+                    self.reset()
+                    self.prepare(command)
+                    refs = self.all_refs()
+                    with mock.patch.object(*patch):
+                        code = self.go(*argv)
+                    self.assertEqual(code, 128 + signal.SIGTERM, self.errors.getvalue())
+                    self.assertEqual(self.all_refs() != refs, boundary == "ref update")
+                    if command != "plan":
+                        self.go("status", "w1")
+                        self.assertNotIn("MOVED", self.output.getvalue())
+                    self.assertEqual(self.go(*argv), 1 if command == "plan"
+                                     and boundary == "ref update" else 0,
+                                     self.errors.getvalue())
+
+    def prepare(self, command):
+        if command == "plan":
+            return
+        self.approved_wave()
+        if command == "review":
+            self.assertEqual(self.go("work", "w1"), 0)
+        if command == "synthesize":
+            self.assertEqual(self.go("run", "w1"), 0)
+
+    def all_refs(self):
+        return self.git("for-each-ref", "--format=%(refname) %(objectname)")
 
     def test_a_killed_controller_leaves_the_task_unknown(self):
         self.approved_wave()
