@@ -1,0 +1,9 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_cli.py -v
+test_no_argument_or_environment_starts_anything (test_fleet_cli.GateTests.test_no_argument_or_environment_starts_anything) ... ok
+test_the_controller_has_no_host_launcher (test_fleet_cli.GateTests.test_the_controller_has_no_host_launcher) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.463s
+
+OK
+exit 0

@@ -1,0 +1,23 @@
+CAUGHT  exit=1 F1 trust any branch tip :: Ran 1 test in 1.220s  FAILED (failures=1)
+CAUGHT  exit=1 F2 run repository hooks :: Ran 1 test in 1.745s  FAILED (failures=1)
+SURVIVED exit=0 F2 drop protected-path check in the lane :: Ran 1 test in 2.811s  OK
+CAUGHT  exit=1 F2 same removal, against the path tests :: Ran 1 test in 0.001s  FAILED (failures=1)
+CAUGHT  exit=1 F3 ignore approval drift :: Ran 1 test in 6.726s  FAILED (failures=3)
+CAUGHT  exit=1 F4 skip per-commit lane check :: Ran 1 test in 3.311s  FAILED (failures=2)
+CAUGHT  exit=1 F5 accept symlink modes :: Ran 1 test in 3.780s  FAILED (failures=2)
+CAUGHT  exit=1 F6 search the review text for approval :: Ran 1 test in 1.936s  FAILED (failures=1)
+CAUGHT  exit=1 F6 accept duplicate keys :: Ran 1 test in 3.541s  FAILED (failures=1)
+CAUGHT  exit=1 F7 ignore index flags :: Ran 1 test in 2.055s  FAILED (failures=3)
+CAUGHT  exit=1 F8 accept role commits :: Ran 1 test in 0.611s  FAILED (failures=1)
+CAUGHT  exit=1 F9 ignore unproved termination :: Ran 1 test in 1.223s  FAILED (failures=1)
+CAUGHT  exit=1 F10 ignore signals :: Ran 1 test in 122.350s  FAILED (failures=2)
+CAUGHT  exit=1 F11 refuse any existing branch :: Ran 1 test in 0.848s  FAILED (failures=1)
+CAUGHT  exit=1 F12 swallow worker failure :: Ran 1 test in 1.007s  FAILED (failures=1)
+CAUGHT  exit=1 F13 no protected ownership check :: Ran 1 test in 0.127s  FAILED (failures=3)
+CAUGHT  exit=1 F14 no synthesis reuse :: Ran 1 test in 5.383s  FAILED (failures=1)
+CAUGHT  exit=1 E1 run the check on the host :: Ran 1 test in 3.278s  FAILED (failures=1)
+CAUGHT  exit=1 F10 planner publishes after cancel :: Ran 1 test in 4.422s  FAILED (failures=1)
+CAUGHT  exit=1 F10 threads wait for the main-thread handler :: Ran 1 test in 4.523s  FAILED (failures=1)
+CAUGHT  exit=1 S request: accept any launch policy :: Ran 1 test in 0.001s  FAILED (failures=1)
+mutations=21 survivors=1
+exit 0

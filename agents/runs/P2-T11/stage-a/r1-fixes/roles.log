@@ -1,0 +1,14 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_roles.py -v
+test_failed_check_publishes_nothing (test_fleet_roles.RoleTests.test_failed_check_publishes_nothing) ... ok
+test_planner (test_fleet_roles.RoleTests.test_planner) ... ok
+test_reviewer (test_fleet_roles.RoleTests.test_reviewer) ... ok
+test_synthesizer (test_fleet_roles.RoleTests.test_synthesizer) ... ok
+test_synthesizer_receives_the_approved_sources (test_fleet_roles.RoleTests.test_synthesizer_receives_the_approved_sources) ... ok
+test_unavailable_isolation_starts_nothing (test_fleet_roles.RoleTests.test_unavailable_isolation_starts_nothing) ... ok
+test_worker_metadata_and_residue (test_fleet_roles.RoleTests.test_worker_metadata_and_residue) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 30.590s
+
+OK
+exit 0

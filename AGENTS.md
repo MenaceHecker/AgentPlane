@@ -344,3 +344,6 @@ Maintain `docs/PROGRESS.md` with: current phase, a table of task IDs and their l
 
 ## 11. Optional automation (after Phase 0)
 Once the manual loop works, add `scripts/agent-loop.sh` that runs plan, execute, test, and review as non-interactive CLI calls to each agent, stopping for owner approval at the plan and at the merge. Treat it as its own task with its own plan. Do not build it before the manual protocol has been used on at least two tasks.
+
+## 12. Parallel waves
+The owner may run several independent tasks at once with `scripts/agent_fleet.py` (see `agents/FLEET.md`): Codex orchestrates, one Claude worker per task executes in its own worktree, Codex reviewers review, and Codex synthesizes. Inside a wave, workers do not edit `docs/PROGRESS.md` (the synthesizer does) and do not push. All other rules in this file apply, including one agent per branch, the phase gate and owner-only approvals and merges.

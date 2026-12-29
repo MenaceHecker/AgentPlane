@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T2 TokenReview identity is APPROVED for its offline stage after [Codex review r2](../agents/reviews/P2-T2-r2.md), exact reviewed head `4d7edb8` on draft PR #42. Both r1 findings are resolved: a clean-clone audit verifies all 142 fresh evidence files are tracked with matching lengths/hashes, and the runner control passes eight cases with correct failure/incomplete statuses. Original logs remain lost and disclosed; the fresh runs do not reconstruct their history. Evidence/full-history gitleaks scans and exact-head hosted CI pass; product source/refusal boundaries are unchanged. Owner merge remains separate. No phase exit or P2-T3 implementation is authorized by this review.
+Current work: P2-T11 agent-fleet Stage A implementation is APPROVED by [review r2](../agents/reviews/P2-T11-r2.md), reviewed source head `f64a6fc` and tested source `4f5429e`. Independent `make fleet-test` passed 79 tests. The owner authorized push and normal merge of [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44) on 2026-12-29, subject to exact pushed-head CI. Real execution remains disabled. [Plan Revision 2](../agents/plans/P2-T11.md) is DRAFT: its durable retry policy and the separate Stage B handoff still need owner approval. P2-T11 as a whole remains IN_PROGRESS; no task or phase completion is claimed.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,6 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | APPROVED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (draft) | 2026-12-21 |
+| P2-T11 | `phase-2/agent-fleet` | IN_PROGRESS (Stage A APPROVE; Stage B not authorized) | [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44) | 2026-12-29 |
 
 ## Task evidence and notes
 
@@ -341,3 +342,5 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 
 
 **P2-T2 merge gate after r2 (2026-12-21):** owner authorized commit, push and normal merge. Review/progress commits c310151 and 865c0d6 were pushed to PR #42 and the PR was marked ready. Exact-head run 50873531876 passed nine jobs plus GitGuardian but failed gitleaks on one documentation false positive in the r2 review; local redacted scanning reproduced it. The merge was not performed. Corrected review-only commits are prepared from 4d7edb8 without changing product, executor evidence or security policy. Replacing the two pushed review-only commits needs explicit owner authorization; no force-push, history rewrite or gate bypass is inferred from the merge instruction. Replacement-head CI must pass before the already-authorized normal merge.
+
+**P2-T11 Stage A review and merge handoff (2026-12-29):** [review r1](../agents/reviews/P2-T11-r1.md) requested changes; [review r2](../agents/reviews/P2-T11-r2.md), commit `187891d`, approves the inspected Stage A implementation after R1–R8 fixes. The reviewer independently passed 5 original plus 74 additional tests and reran the original reproductions (0 of 13 defects reproduced). Cooperative lifecycle limits are accepted only for the disabled Stage A contract; actual bounded Docker/relay/proxy operations and isolation remain unverified. Plan Revision 2, commit `0b9f145`, proposes finite persistent attempt allowances as Stage B prerequisite B0 and remains DRAFT. The owner requested commit, push and normal merge of PR #44; the PR records the eventual exact-head checks and merge outcome. This merge instruction does not approve Revision 2, Stage B implementation, Docker/provider validation or real-run activation. Historical task notes above remain historical.

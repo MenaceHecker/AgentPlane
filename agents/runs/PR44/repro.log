@@ -1,0 +1,35 @@
+== F1
+before ledger write: P2-T1 PLANNED | P2-T2 OUT_OF_SCOPE
+after ledger write:  P2-T1 PLANNED | P2-T2 APPROVED
+== F3
+before: P2-T1 PLANNED | P2-T2 OUT_OF_SCOPE
+after manifest edit: P2-T1 PLANNED | P2-T2 READY_FOR_REVIEW
+== F4
+changed_files: ['agents/plans/P2-T2.md', 'agents/runs/P2-T2.md', 'pkg2/moved.txt']
+P2-T1 PLANNED | P2-T2 READY_FOR_REVIEW
+== F5
+outside file now: overwritten | P2-T1 PLANNED | P2-T2 READY_FOR_REVIEW
+== F6
+P2-T2: APPROVE (r1)
+P2-T1 PLANNED | P2-T2 APPROVED
+== F7
+P2-T2: APPROVE (r1) | residue left: True
+after assume-unchanged edit: P2-T1 PLANNED | P2-T2 APPROVED
+== F8
+exit 0 | hidden.txt on synthesis branch: True
+== F9
+run_agent returned 124 | descendant alive afterwards: True
+== F10
+controller alive 5s after SIGTERM: True
+exit after killing stub worker: 143
+== F11
+exit 0 
+exit 1 fleet: phase-2/t1 already exists; a wave starts new branches only
+== F12
+P2-T2: worker exit 7, now PLANNED | fleet exit 0
+== F13
+docs/ accepted; PROGRESS violation list: []
+== F14
+exit 0
+exit 1
+exit 0

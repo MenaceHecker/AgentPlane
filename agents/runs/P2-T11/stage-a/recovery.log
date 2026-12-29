@@ -1,0 +1,23 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_recovery.py -v
+test_a_killed_controller_leaves_the_task_unknown (test_fleet_recovery.ControllerTests.test_a_killed_controller_leaves_the_task_unknown) ... ok
+test_a_signal_at_any_step_publishes_nothing (test_fleet_recovery.ControllerTests.test_a_signal_at_any_step_publishes_nothing) ... ok
+test_a_task_branch_moving_during_synthesis_publishes_nothing (test_fleet_recovery.ControllerTests.test_a_task_branch_moving_during_synthesis_publishes_nothing) ... ok
+test_crash_on_either_side_of_each_ref_update_resumes (test_fleet_recovery.ControllerTests.test_crash_on_either_side_of_each_ref_update_resumes) ... ok
+test_failed_collection_blocks_the_task (test_fleet_recovery.ControllerTests.test_failed_collection_blocks_the_task) ... ok
+test_failure_outcomes_are_kept (test_fleet_recovery.ControllerTests.test_failure_outcomes_are_kept) ... ok
+test_identical_synthesis_is_a_noop_and_changed_inputs_run_again (test_fleet_recovery.ControllerTests.test_identical_synthesis_is_a_noop_and_changed_inputs_run_again) ... ok
+test_jobs_counts_every_execution_including_both_lenses (test_fleet_recovery.ControllerTests.test_jobs_counts_every_execution_including_both_lenses) ... ok
+test_missing_output_crashed_reviewer_and_exhausted_rounds_are_nonzero (test_fleet_recovery.ControllerTests.test_missing_output_crashed_reviewer_and_exhausted_rounds_are_nonzero) ... ok
+test_unrelated_synthesis_branch_is_not_adopted (test_fleet_recovery.ControllerTests.test_unrelated_synthesis_branch_is_not_adopted) ... ok
+test_worker_failure_is_nonzero_and_publishes_nothing (test_fleet_recovery.ControllerTests.test_worker_failure_is_nonzero_and_publishes_nothing) ... ok
+test_a_descendant_outside_the_group_is_retained_as_unknown (test_fleet_recovery.ProcessTests.test_a_descendant_outside_the_group_is_retained_as_unknown) ... ok
+test_a_double_forked_descendant_is_retained_as_unknown (test_fleet_recovery.ProcessTests.test_a_double_forked_descendant_is_retained_as_unknown) ... ok
+test_leader_exit_still_collects_the_child (test_fleet_recovery.ProcessTests.test_leader_exit_still_collects_the_child) ... ok
+test_signals_cancel_before_waiting_and_leave_a_bystander (test_fleet_recovery.ProcessTests.test_signals_cancel_before_waiting_and_leave_a_bystander) ... ok
+test_timeout_collects_a_term_ignoring_child (test_fleet_recovery.ProcessTests.test_timeout_collects_a_term_ignoring_child) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 55.147s
+
+OK
+exit 0
