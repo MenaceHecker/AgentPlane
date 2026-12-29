@@ -29,8 +29,10 @@ executions at once, counting each review lens and the trial check.
 Verified only against a fake backend. These rely on the Stage B sandbox to keep
 agents away from the controller's state.
 
-- **Approval** binds task, branch, base commit, manifest entry, plan, ownership,
-  lenses and policy revision. Any drift is `STALE_APPROVAL`.
+- **Approval** binds task, branch, base commit, the whole canonical manifest,
+  plan, ownership, lenses and policy revision. Manifest and plans are read once
+  from one plan-branch commit. Any drift, including to another task's entry, is
+  `STALE_APPROVAL`.
 - **Authority** comes from records in `../<repo>-fleet/<wave>/state/`, never from
   files or commit messages. A branch moved by anyone else is `MOVED`.
 - **Lanes:** every worker commit is checked, renames count as delete plus add,
@@ -38,9 +40,20 @@ agents away from the controller's state.
   are refused.
 - **Roles:** planner, reviewers and synthesizer may not commit, move refs, change
   the index, flags, config, hooks or excludes, or leave other files.
-- **Reviews** are one strict JSON object bound to the task, lens and commit.
+- **Reviews** are one strict JSON object bound to the task, lens and commit. The
+  approval and branch are rechecked before the review is published.
+- **Synthesis** gets read-only snapshots of each approved task and its base.
 - **Recovery:** ref updates are journaled, approval resumes, and unchanged
-  synthesis is a no-op.
+  synthesis is a no-op. One short state lock serializes reconciliation, record
+  writes and ref updates, so `status` is safe during a run.
+- **Cancellation:** a signal seen before a ref update publishes nothing. One
+  arriving after that cutoff lets the update finish and is reported by the exit
+  status.
+- **Lifecycle bounds:** `--timeout` covers preflight, start and the run;
+  terminate, export and dispose each have 30 seconds. A call that overruns or is
+  cancelled imports nothing, and what cannot be proved collected is `UNKNOWN`.
+  This is checked after each call returns. A backend call that never returns
+  and ignores its limit would still hang the controller.
 
 ## Not provided until Stage B
 
@@ -62,7 +75,8 @@ required policy, and refuses when it cannot.
 | `UNKNOWN` | an execution was not proved over | owner inspects |
 
 Exit 0 means every selected task succeeded. Exit 1 means a refusal, a failure, a
-timeout or unresolved rounds. Signals give 128 plus the signal number. `status`
+timeout or unresolved rounds. `run` exits 1 if any worker or reviewer failed in
+any round, even when a later round approves every task. Signals give 128 plus the signal number. `status`
 exits 0 while showing a failed state.
 
 ## Recovery
