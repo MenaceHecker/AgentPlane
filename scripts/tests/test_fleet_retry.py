@@ -365,21 +365,26 @@ class CommandTests(FleetRepo):
         self.assertEqual(self.refs(), before)
         self.assertIn(needle, self.output.getvalue() + self.errors.getvalue())
 
+    def exhausted_counters(self, limit, wave="w1"):
+        """The only counters used up, so no other protection explains a refusal."""
+        return sorted(name for name, record in self.counters(wave).items()
+                      if len(record["entries"]) >= limit)
+
     def exhaust_check(self):
         self.assertEqual(self.go("run", "w1"), 0, self.errors.getvalue())
-        for _ in range(2):
+        for _ in range(3):
             self.assertEqual(self.go("synthesize", "w1", "--check", "true",
                                      check=lambda ws: 7), 1)
-        self.assertEqual((self.used("check"), self.used("synthesizer")), (2, 0))
+        self.assertEqual(self.exhausted_counters(3), ["attempts-check"])
 
-    def exhaust_synthesizer(self):
-        for _ in range(2):  # nothing is approved, so no check runs
+    def exhaust_synthesizer(self, limit=2):
+        for _ in range(limit):  # nothing is approved, so no check runs
             self.assertEqual(self.go("synthesize", "w1", "--check", "true",
                                      synthesizer=lambda ws: 7), 1)
-        self.assertEqual((self.used("check"), self.used("synthesizer")), (0, 2))
+        self.assertEqual(self.exhausted_counters(limit), ["attempts-synthesizer"])
 
-    def check_linked_recovery(self, exhaust):
-        self.approved("--attempt-limit", "2")
+    def check_linked_recovery(self, exhaust, limit):
+        self.approved("--attempt-limit", str(limit))
         exhaust()
         kept = self.counters()
         renew = ("--renews", "w1", "--reason", "fixed the failing role")
@@ -397,10 +402,10 @@ class CommandTests(FleetRepo):
         self.assertEqual(self.counters(), kept)
 
     def test_check_exhaustion_needs_a_linked_wave(self):
-        self.check_linked_recovery(self.exhaust_check)
+        self.check_linked_recovery(self.exhaust_check, 3)
 
     def test_synthesizer_exhaustion_needs_a_linked_wave(self):
-        self.check_linked_recovery(self.exhaust_synthesizer)
+        self.check_linked_recovery(self.exhaust_synthesizer, 2)
 
     def test_exhaustion_after_approval_stops_the_other_wave(self):
         self.approved("--attempt-limit", "2")
@@ -409,7 +414,7 @@ class CommandTests(FleetRepo):
         self.exhaust_synthesizer()
         self.assert_refused("work", "w3")
         self.assert_refused("synthesize", "w3", "--check", "true")
-        self.assert_refused("run", "w3", "--rounds", "1000")
+        self.assert_refused("run", "w3", "--rounds", "50")
         self.assertEqual(self.output.getvalue().count(": workers"), 1)
         self.assertEqual(self.counters("w3"), {})
         self.assertEqual(self.go("approve", "w3", "--yes", "--renews", "w1",
