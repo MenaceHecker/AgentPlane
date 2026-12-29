@@ -471,6 +471,8 @@ def review_one(wave, task, args):
     with concurrent.futures.ThreadPoolExecutor(len(lenses)) as pool:
         results = list(pool.map(one, lenses))
     wave.supervisor.check()
+    if state_of(wave, task) != current:  # approval or branch changed during the review
+        raise FleetError(f"{tid}: inputs changed during review; nothing was published")
     number = record["reviews"] + 1
     verdict = fleet_review.combined_verdict(results, lenses)
     body = fleet_review.render(tid, number, head, fleet_state.digest(approval["tuple"]),
