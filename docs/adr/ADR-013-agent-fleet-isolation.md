@@ -1,6 +1,6 @@
 # ADR-013: Docker-isolated fleet runs with host-only API credentials
 
-Status: Accepted (D1–D5 and Revision 2 implementation specification; runtime validation pending)
+Status: Accepted for D1–D5/Revision 2; export amendment below PROPOSED (not owner-approved; runtime unverified)
 Requirements: NFR-8, NFR-9; AGENTS.md owner gates and role separation; PR44 F1–F14/E1
 Plan: [P2-T11](../../agents/plans/P2-T11.md)
 
@@ -61,6 +61,55 @@ must not be misrepresented as preemption of an unresponsive backend. The last
 successful cancellation check under the state lock immediately before a ref
 move is the explicit publication cutoff; post-cutoff signals may leave that
 single transition committed while the invocation fails with a signal exit.
+
+## Proposed export amendment — Revision 3 (not accepted)
+
+The executor stopped before commit 11. Docker's [copy corner cases](https://docs.docker.com/reference/cli/docker/container/cp/#corner-cases),
+[paused exec behavior](https://docs.docker.com/reference/cli/docker/container/exec/#try-to-run-docker-exec-on-a-paused-container)
+and [tmpfs lifetime](https://docs.docker.com/engine/storage/tmpfs/) contradict the
+Revision 2 combination of direct tmpfs and paused-container archive export.
+Documentation checked 2026-12-29; no Docker operation was run. That export path is
+blocked, not validated or silently replaced by this proposal.
+
+Propose a fresh, bounded Docker local-driver tmpfs **volume** per invocation and
+one additional trusted read-only collector container. Docker documents
+[local tmpfs volume options on Desktop](https://docs.docker.com/reference/cli/docker/volume/create/#driver-specific-options--o---opt)
+and [read-only volume mounts alongside a writable mount](https://docs.docker.com/engine/storage/volumes/#use-a-read-only-volume).
+Direct `--tmpfs` mounts are not shared. The collector mounts before task launch,
+keeps the volume mounted while the sole writer's entire PID namespace is
+terminated, and reads only after the controller verifies writer death and no
+restart. It streams bounded inert data from immutable image code; it executes
+no task program, configuration, hook or export script. The controller separately
+validates and quarantines the snapshot and proves collector collection/disposal
+before publication. A distinct writer-quiesce phase precedes export; whole-domain
+`terminate`/`collected` still requires both containers dead. Cancellation skips
+export and collects both. Network none, read-only images, dropped capabilities,
+non-root task identity and host-only credentials remain mandatory.
+
+This is an explicit auxiliary-container/private-storage exception to the prior
+profile. No agent-to-agent storage sharing, host binds, sockets, shared Git or
+state is permitted. The collector has no model route or credentials. S enforces
+writer death/read-only data access and process boundaries; O enforces allocation,
+limits, ownership attestation, capture ordering, parsing, role validation and
+publication. All IDs and resource reservations are journaled. Unknown cleanup
+fails and blocks resource reuse; tmpfs loss on collector/daemon death is an
+honest failed run, never empty successful output or a refunded attempt.
+
+The [Revision 3 plan](../../agents/plans/P2-T11.md#proposed-revision-3--export-block-draft-owner-decision-required)
+defines commits 11a–11d/12, offline fault tests and a separately owner-authorized
+Docker-only feasibility probe before integration depends on these primitives.
+Size/inode enforcement, effective readonly mounts, mount lifetime through writer
+termination, aggregate resource bounds and hard cleanup on the selected Desktop
+version are **UNVERIFIED**. Neither generic volume documentation nor fake runtime
+tests proves them. Probe failure stops work without a writable-root, disk-storage,
+privilege or credential fallback. Full CLI/runtime/provider gates and later
+activation remain separate. Real execution stays disabled.
+
+**Owner decision requested:** approve this private tmpfs-volume/collector profile
+and the proposed sequence, or supply a different design meeting the same
+immutable bounded export and isolation guarantees. Design approval alone does
+not authorize Docker preparation/probing. No approval of this amendment is
+recorded here; the accepted retry policy is not weakened by B0 review findings.
 
 ## Consequences
 
