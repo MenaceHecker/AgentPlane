@@ -89,6 +89,24 @@ class RoleTests(FleetRepo):
         self.assertEqual(self.go("synthesize", "w1", "--check", "test -f nowhere"), 1)
         self.assertEqual(self.refs(), before)
 
+    def test_synthesizer_receives_the_approved_sources(self):
+        self.approved_wave()
+        self.assertEqual(self.go("run", "w1"), 0)
+        backend = fleet_fake.Backend()
+        self.assertEqual(self.main("synthesize", "w1", "--check", "true", backend=backend), 0)
+        spec = next(s for s in backend.specs if s.role == "synthesizer")
+        inputs = {name: (commit, tree) for name, commit, tree in spec.inputs}
+        for task, branch, path in (("P2-T1", "phase-2/t1", "pkg1/fixed"),
+                                   ("P2-T2", "phase-2/t2", "pkg2/impl")):
+            commit, tree = inputs[task]
+            self.assertEqual(commit, self.ref(branch))
+            self.assertIn(path, tree)
+            start, before = inputs[f"{task}@base"]
+            self.assertEqual(start, self.ref("main"))
+            self.assertNotIn(path, before)
+            self.assertNotIn(path, spec.files)  # inputs are not a writable copy
+            self.assertIn(commit, spec.prompt)
+
     def test_unavailable_isolation_starts_nothing(self):
         class Weak(fleet_fake.Backend):
             def preflight(self, role, limit):

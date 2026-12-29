@@ -78,7 +78,7 @@ class RunSpec:
     prompt: str
     files: dict           # staged working tree: path -> Entry
     git: GitState
-    inputs: tuple = ()    # check role: (task id, commit id, tree) per approved task
+    inputs: tuple = ()    # read-only (name, commit id, tree): check and synthesizer
     command: str = ""     # check role only
 
 

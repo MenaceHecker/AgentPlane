@@ -577,6 +577,9 @@ Trial merge and checks:
 {merge}
 
 The plans, run reports and latest reviews of approved tasks are in your copy.
+The source changes are not: compare them in these read-only input snapshots, a
+reviewed tip and the base it was approved against for each task.
+{inputs}
 
 TASK
 Edit only these two files and do not commit:
@@ -631,8 +634,16 @@ def cmd_synthesize(wave, args):
         files.update({p: e for p, e in read_tree(wave.root, commit).items() if own.match(p)})
     git_state = staged(wave.synthesis_branch, head, files)
     listing = "\n".join(f"- {t['id']} ({t['branch']}): {loaded[t['id']][0]}" for t in tasks)
-    prompt = SYNTH_PROMPT.format(wave=wave.name, report=report, states=listing, merge=merge)
-    code, export = execute(wave, "synthesizer", "", prompt, files, git_state)
+    inputs = []
+    for tid, commit in approved:
+        start = loaded[tid][1]["tuple"]["base"]
+        inputs += [(tid, commit, read_tree(wave.root, commit)),
+                   (f"{tid}@base", start, read_tree(wave.root, start))]
+    prompt = SYNTH_PROMPT.format(
+        wave=wave.name, report=report, states=listing, merge=merge,
+        inputs="\n".join(f"- {name}: {commit}" for name, commit, _ in inputs) or "- none")
+    code, export = execute(wave, "synthesizer", "", prompt, files, git_state,
+                           inputs=tuple(inputs))
     if code != 0:
         raise FleetError(f"synthesizer exited {code}")
     fleet_paths.check_role_export(
