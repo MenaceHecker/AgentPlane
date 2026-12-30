@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: the P2-T11 B0 fixes for review r5 (R5-1, R5-2, R5-3) are implemented offline on `phase-2/agent-fleet` (tested `e7420fd`, not pushed) and are **ready for Codex re-review**. See [review r5](../agents/reviews/P2-T11-r5.md) and [the run report](../agents/runs/P2-T11.md). Stage B commits 11–18 stay **BLOCKED**; Revision 3 remains DRAFT. Real execution stays disabled; no Docker or provider operation, push or merge occurred.
+Current work: P2-T11 B0 is approved for B0 only in [review r6](../agents/reviews/P2-T11-r6.md) and merged by PR #45 at `a8e35d0`. The owner approved Revision 3 on 2026-12-30 for offline implementation of commits 11a–11c only; see the [plan approval record](../agents/plans/P2-T11.md#owner-approval-of-revision-3-and-commits-11a11c) and [ADR-013](adr/ADR-013-agent-fleet-isolation.md). Claude may propose finite resource limits for owner review and look up public linux/arm64 base-image manifest metadata without pulling the image. Docker/image operations, the probe, commit 11d, commits 12–18 and real runs remain unauthorized.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | APPROVED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (draft) | 2026-12-21 |
-| P2-T11 | `phase-2/agent-fleet` | READY_FOR_REVIEW (B0 r5 fixes; Stage B 11-18 BLOCKED) | [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44) | 2026-12-30 |
+| P2-T11 | `phase-2/agent-fleet` | IN_PROGRESS (owner-approved offline commits 11a–11c; 11d–18 gated) | [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44), [PR #45](https://github.com/MenaceHecker/AgentPlane/pull/45) | 2026-12-30 |
 
 ## Task evidence and notes
 
@@ -356,3 +356,8 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 **P2-T11 B0 r4 fixes (2026-12-29):** Claude fixed the three findings and recorded offline evidence. This is not approval of B0 or Stage B.
 
 **P2-T11 B0 r5 fixes (2026-12-30):** Claude fixed the three findings and recorded offline evidence. This is not approval of B0 or Stage B.
+
+
+**P2-T11 B0 review r6 — APPROVE (B0 only; 2026-12-30):** [Review](../agents/reviews/P2-T11-r6.md) approves B0 after R5-1 through R5-3 fixes. PR #45 passed required CI and merged normally at `a8e35d058542d4fdabf47431b866da5e1dce6ed3`.
+
+**P2-T11 Revision 3 approval and 11a–11c handoff (2026-12-30):** The owner approved the tmpfs-volume/read-only-collector design for offline implementation of 11a–11c only. The [plan](../agents/plans/P2-T11.md#owner-approval-of-revision-3-and-commits-11a11c) and [ADR-013](adr/ADR-013-agent-fleet-isolation.md) record section and combined content digests. Claude proposes finite limits for owner review and may inspect public linux/arm64 image manifest metadata without pulling. The exact 11a–11c file lists and focused offline commands are in the approved plan. Docker operations, image preparation/pull/build/run, the export probe, 11d, commits 12–18, provider calls and real runs remain unauthorized; real execution stays disabled.
