@@ -802,6 +802,70 @@ sys.exit(code)
             self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 128 + signal.SIGTERM)
         self.assertEqual((self.backend.preflights, self.counters()), ([], {}))
 
+    def broken_plan(self, name, prior=None):
+        renewal = ("--renews", prior, "--reason", "r") if prior else ()
+        return self.go("plan", name, "--goal", "g", *renewal, planner=lambda ws: 7)
+
+    def assert_edge_refused(self, name, prior, needle="own predecessor"):
+        links = {n: self.link(n) for n in ("w1", "w3", "w4")}
+        self.assertEqual(self.broken_plan(name, prior), 1)
+        self.assertIn(needle, self.errors.getvalue())
+        self.assertEqual(self.backend.preflights, [])
+        self.assertEqual({n: self.link(n) for n in links}, links)
+
+    def test_planning_refuses_a_direct_or_longer_cycle(self):
+        self.approved()
+        self.assertEqual(self.broken_plan("w3"), 1)
+        self.assertEqual(self.broken_plan("w4"), 1)
+        self.assertEqual(self.renew("w1", "w3"), 0, self.errors.getvalue())
+        self.assert_edge_refused("w3", "w1")
+        self.broken_plan("w3", "w4")
+        self.assertEqual(self.link("w3"), "w4")
+        self.assert_edge_refused("w4", "w1")
+
+    def test_a_concurrent_plan_and_approval_cannot_form_a_cycle(self):
+        self.approved()
+        self.assertEqual(self.broken_plan("w3"), 1)
+        real, errors = agent_fleet.record_renewal, []
+
+        def slow(wave, args):
+            time.sleep(0.5)
+            real(wave, args)
+
+        def call(command, name, prior):
+            args = argparse.Namespace(base="main", yes=True, attempt_limit=None, goal="g",
+                                      width=3, renews=prior, reason="r")
+            wave = agent_fleet.Wave(self.repo, name, Counting(planner=lambda ws: 7))
+            wave.supervisor = agent_fleet.fleet_process.Supervisor(wave.store, 1, 30)
+            try:
+                command(wave, args)
+            except agent_fleet.FleetError as error:
+                errors.append(str(error))
+
+        with mock.patch.object(agent_fleet, "record_renewal", slow), \
+                contextlib.redirect_stdout(io.StringIO()):
+            threads = [
+                threading.Thread(target=call, args=(agent_fleet.cmd_plan, "w3", "w1")),
+                threading.Thread(target=call, args=(agent_fleet.cmd_approve, "w1", "w3"))]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=60)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertEqual([self.link("w1"), self.link("w3")].count(None), 1, errors)
+        self.assertTrue(any("own predecessor" in error for error in errors), errors)
+        self.assert_no_cycle("w1", "w3")
+
+    def test_a_wave_cannot_be_named_twice_by_letter_case(self):
+        self.approved()
+        self.assertEqual(self.broken_plan("w3"), 1)
+        self.assertEqual(self.go("approve", "w1", "--yes", "--renews", "W3",
+                                 "--reason", "r"), 1)
+        self.assertIn("not an earlier wave", self.errors.getvalue())
+        self.assertIsNone(self.link("w1"))
+        self.assertEqual(self.go("status", "W1"), 1)
+        self.assertIn("letter case", self.errors.getvalue())
+
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()
         with self.assertRaises(SystemExit):

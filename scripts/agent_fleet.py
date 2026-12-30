@@ -119,6 +119,11 @@ def read_tree(root, commit):
 
 # --- wave and manifest ------------------------------------------------------
 
+def wave_names(fleet):
+    """Directory entries, spelled exactly; a filesystem may ignore letter case."""
+    return os.listdir(fleet) if fleet.is_dir() else []
+
+
 class Wave:
     def __init__(self, root, name, backend=None):
         if not re.fullmatch(r"[A-Za-z0-9-]+", name):
@@ -127,6 +132,10 @@ class Wave:
         self.name = name
         self.backend = backend
         self.home = root.parent / f"{root.name}-fleet" / name
+        if any(other.lower() == name.lower() and other != name
+               for other in wave_names(self.home.parent)):
+            raise FleetError(f"wave {name!r} differs only in letter case from an "
+                             "existing wave")
         self.plan_branch = f"agents/{name}-plan"
         self.synthesis_branch = f"agents/{name}-synthesis"
         self.manifest_path = f"agents/waves/{name}.json"
@@ -259,7 +268,9 @@ def linked_waves(wave, args=None):
         if link["wave"] == wave.name and found:
             raise FleetError(f"renewing this way would make {wave.name!r} its own "
                              "predecessor")
-        if (link["wave"] == wave.name or not re.fullmatch(r"[A-Za-z0-9-]+", link["wave"])
+        # An exact name, so that one wave cannot appear in the graph under two.
+        if (link["wave"] == wave.name or link["wave"] not in wave_names(wave.home.parent)
+                or not re.fullmatch(r"[A-Za-z0-9-]+", link["wave"])
                 or not (state / "intent.json").is_file()):
             raise FleetError(f"--renews {link['wave']!r} is not an earlier wave")
         found.add(link["wave"])
