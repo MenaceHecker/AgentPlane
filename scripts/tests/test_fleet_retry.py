@@ -985,6 +985,131 @@ sys.exit(code)
                 self.assertEqual(self.backend.preflights, ["planner"])
                 self.assertEqual(self.used("planner"), charged + 1)
 
+    LOCK_CHILD = """import sys
+sys.path[:0] = sys.argv[1:4]
+from test_fleet_retry import Counting
+import agent_fleet
+import fleet_state
+target, argv = sys.argv[4], sys.argv[5:]
+real = fleet_state.Store.lock
+def marked(store, name="wave", *args, **kwargs):
+    if name == target:
+        print("WAITING", flush=True)
+    return real(store, name, *args, **kwargs)
+fleet_state.Store.lock = marked
+backend = Counting()
+code = 1
+try:
+    code = agent_fleet.main([*argv, "--base", "main"], backend=backend)
+finally:
+    print("PREFLIGHTS", len(backend.preflights), "SPECS", len(backend.specs), flush=True)
+sys.exit(code)
+"""
+
+    def journals(self):
+        fleet = self.repo.parent / "repo-fleet"
+        return {str(p.relative_to(fleet)): p.read_bytes() for p in fleet.rglob("*.json")}
+
+    def cancel_waiting_child(self, lock, number, *argv):
+        """Signal an owned controller while it waits on a lock this process holds."""
+        paths = [str(HERE), str(HERE.parent), str(HERE.parent / "lib")]
+        process = None
+        before = self.journals(), self.refs()
+        try:
+            with agent_fleet.Wave(self.repo, "w1").store.lock(lock):
+                process = subprocess.Popen(
+                    [sys.executable, "-I", "-c", self.LOCK_CHILD, *paths, lock, *argv],
+                    cwd=self.repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                self.assertTrue(select.select([process.stdout], [], [], 30)[0])
+                seen = process.stdout.readline()
+                while seen and seen.strip() != "WAITING":
+                    seen = process.stdout.readline()
+                self.assertEqual(seen.strip(), "WAITING")
+                time.sleep(0.2)
+                self.assertIsNone(process.poll())  # it is really waiting
+                process.send_signal(number)
+                output, errors = process.communicate(timeout=15)  # still held
+            self.assertEqual((self.journals(), self.refs()), before)
+            return process.returncode, output, errors
+        finally:
+            if process and process.poll() is None:
+                process.kill()
+                process.communicate(timeout=10)
+
+    def test_a_signal_ends_a_run_or_state_lock_wait(self):
+        self.approved()
+        cases = [("run", ("work", "w1", "--task", "P2-T2")),
+                 ("state", ("work", "w1", "--task", "P2-T2")),
+                 ("run", ("review", "w1"))]
+        for lock, argv in cases:
+            for number in (signal.SIGINT, signal.SIGTERM):
+                with self.subTest(lock=lock, argv=argv, signal=number.name):
+                    code, output, errors = self.cancel_waiting_child(lock, number, *argv)
+                    self.assertEqual(code, 128 + number, errors)
+                    self.assertIn("PREFLIGHTS 0 SPECS 0", output)
+
+    def test_a_signal_ends_a_planners_state_lock_wait(self):
+        for number in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(number.name):
+                code, output, errors = self.cancel_waiting_child(
+                    "state", number, "plan", "w1", "--goal", "g")
+                self.assertEqual(code, 128 + number, errors)
+                self.assertIn("PREFLIGHTS 0 SPECS 0", output)
+
+    def test_a_signal_ends_an_approval_lock_wait(self):
+        self.seed_plan()
+        for number in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(number.name):
+                # approve keeps the default signal handling, so its prompt stays
+                # interruptible: the process ends by the signal itself
+                code, _, errors = self.cancel_waiting_child(
+                    "wave", number, "approve", "w1", "--yes")
+                self.assertEqual(code, -number, errors)
+
+    def test_every_lock_wait_is_bounded(self):
+        self.approved()
+        store = agent_fleet.Wave(self.repo, "w1").store
+        with mock.patch.object(fleet_state, "LOCK_WAIT_SECONDS", 0.3):
+            for lock, argv in (("run", ("work", "w1", "--task", "P2-T2")),
+                               ("state", ("work", "w1", "--task", "P2-T2")),
+                               ("state", ("status", "w1")),
+                               ("wave", ("approve", "w1", "--yes"))):
+                with self.subTest(lock=lock, argv=argv), store.lock(lock):
+                    before = self.journals(), self.refs()
+                    started = time.monotonic()
+                    self.assert_refused(*argv, needle=f"the {lock} lock was not free")
+                    self.assertLess(time.monotonic() - started, 8)
+                    self.assertEqual((self.journals(), self.refs()), before)
+        self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 0, self.errors.getvalue())
+
+    def test_a_signal_while_publishing_waits_leaves_the_journal_intact(self):
+        self.approved()
+        store = agent_fleet.Wave(self.repo, "w1").store
+        held = store.lock("state")
+        timers = []
+
+        def hold(ws):
+            fleet_fake.worker(ws)
+            held.__enter__()  # publication will have to wait for this
+            timers.append(threading.Timer(0.5, os.kill, (os.getpid(), signal.SIGTERM)))
+            timers[0].start()
+
+        tip = self.ref("phase-2/t2")
+        try:
+            started = time.monotonic()
+            self.assertEqual(self.go("work", "w1", "--task", "P2-T2", worker=hold),
+                             128 + signal.SIGTERM, self.errors.getvalue())
+            self.assertLess(time.monotonic() - started, 15)
+        finally:
+            for timer in timers:
+                timer.join()
+                held.__exit__(None, None, None)
+        record = store.read("task-P2-T2")
+        self.assertEqual((record["state"], record["tip"], "pending" in record),
+                         ("PLANNED", tip, False))
+        self.assertEqual(self.ref("phase-2/t2"), tip)
+        self.assertEqual(self.used("worker", "P2-T2"), 1)  # no refund
+
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()
         with self.assertRaises(SystemExit):

@@ -143,7 +143,10 @@ class Wave:
 
     @property
     def store(self):
-        return fleet_state.Store(self.home / "state")
+        store = fleet_state.Store(self.home / "state")
+        if self.supervisor:  # so that no lock wait outlasts a cancellation
+            store.check = self.supervisor.check
+        return store
 
     def snapshot(self):
         """Resolve the plan branch once; everything read later is immutable."""
@@ -309,6 +312,8 @@ def lineage_lock(wave):
     check = wave.supervisor.check if wave.supervisor else None
     try:
         with fleet_state.Store(wave.home.parent).lock("lineage", LINEAGE_WAIT_SECONDS, check):
+            if check:
+                check()  # before anything is read or written under the lock
             yield
     except fleet_state.Busy as error:
         raise FleetError(str(error))
@@ -746,7 +751,10 @@ def record_failure(wave, tid, text):
     """Keep why a task failed; it changes no state and grants nothing."""
     record = wave.store.read(f"task-{tid}")
     if record:
-        note(wave, tid, record, note=text[:500])
+        try:
+            note(wave, tid, record, note=text[:500])
+        except (fleet_state.Busy, fleet_process.Cancelled):
+            pass  # a note grants nothing; do not wait or fail for it
 
 
 def fan_out(wave, tasks, function, args):
@@ -767,8 +775,8 @@ def fan_out(wave, tasks, function, args):
                     succeeded = False
                     record_failure(wave, tid, "cancelled")
                     print(f"{tid}: cancelled", flush=True)
-                except (FleetError, fleet_sandbox.Unavailable,
-                        fleet_process.Failed, fleet_retry.Refused) as error:
+                except (FleetError, fleet_sandbox.Unavailable, fleet_process.Failed,
+                        fleet_retry.Refused, fleet_state.Busy) as error:
                     succeeded = False
                     record_failure(wave, tid, str(error))
                     print(f"{tid}: FAILED: {error}", flush=True)
@@ -937,9 +945,9 @@ def cmd_synthesize(wave, args):
 
 def run_supervised(wave, command, args):
     """Hold the wave's run lock and handle signals while anything executes."""
-    with wave.store.lock("run"):
-        wave.supervisor = fleet_process.Supervisor(wave.store, args.jobs, args.timeout)
-        with wave.supervisor:
+    wave.supervisor = fleet_process.Supervisor(wave.store, args.jobs, args.timeout)
+    with wave.supervisor:  # handlers first: waiting for the lock is cancellable
+        with wave.store.lock("run"):
             if args.command in ("plan", "synthesize") and wave.supervisor.unresolved(""):
                 raise FleetError("an earlier execution was not proved over; inspect "
                                  f"{wave.store.directory} before continuing")
