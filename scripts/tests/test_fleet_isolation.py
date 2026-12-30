@@ -27,7 +27,7 @@ class PolicyTests(unittest.TestCase):
                     "devices": ("/dev/x",), "privileged": True, "host_namespaces": ("pid",),
                     "capabilities": ("CAP_SYS_ADMIN",), "no_new_privileges": False,
                     "read_only_root": False, "non_root": False,
-                    "environment": ("HOME",), "extra": 1}
+                    "environment": ("HOME",), "ipc": "shareable", "extra": 1}
         for key, value in weakened.items():
             with self.assertRaisesRegex(sandbox.Unavailable, key):
                 sandbox.preflight(Backend(**{key: value}), "worker", sandbox.Limit(5))
@@ -36,6 +36,14 @@ class PolicyTests(unittest.TestCase):
         self.assertFalse(sandbox.policy("check")["inference_relay"])
         with self.assertRaises(sandbox.Unavailable):
             sandbox.preflight(Backend(inference_relay=True), "check", sandbox.Limit(5))
+
+    def test_the_only_mount_is_the_private_data_volume(self):
+        for role in sandbox.ROLES:
+            self.assertEqual(sandbox.policy(role)["mounts"], (("volume", "/data", "rw"),))
+        for mounts in ((), (("bind", "/data", "rw"),),
+                       (("volume", "/data", "rw"), ("volume", "/shared", "rw"))):
+            with self.assertRaisesRegex(sandbox.Unavailable, "mounts"):
+                sandbox.preflight(Backend(mounts=mounts), "worker", sandbox.Limit(5))
 
     def test_missing_or_failing_backend_is_refused(self):
         class Broken:
