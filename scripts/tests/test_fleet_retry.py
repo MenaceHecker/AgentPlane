@@ -596,6 +596,34 @@ class CommandTests(FleetRepo):
                 thread.join()
         self.assertEqual((len(claimed), len(refused)), (1, 1))
 
+    def test_a_planner_exhausted_while_waiting_needs_a_linked_wave(self):
+        def broken(ws):
+            return 7
+
+        real = agent_fleet.reserve
+        first, second = Counting(planner=broken), Counting(planner=broken)
+
+        def interleave(wave, limit, *specs):
+            if wave.name == "w3":  # past its first check, not yet charged
+                mine = self.output, self.errors
+                self.assertEqual(self.main("plan", "w1", "--goal", "same",
+                                           "--attempt-limit", "1", backend=first), 1)
+                self.output, self.errors = mine
+            return real(wave, limit, *specs)
+
+        with mock.patch.object(agent_fleet, "reserve", interleave):
+            self.assertEqual(self.main("plan", "w3", "--goal", "same",
+                                       "--attempt-limit", "1", backend=second), 1)
+        self.assertIn("--renews w1", self.errors.getvalue())
+        self.assertEqual((first.preflights, second.preflights), (["planner"], []))
+        self.assertEqual((self.used("planner"), self.used("planner", wave="w3")), (1, 0))
+        self.assertEqual(self.executions("w3"), [])
+        self.assertEqual(self.go("plan", "w3", "--goal", "same", "--attempt-limit", "1",
+                                 "--renews", "w1", "--reason", "planner fixed",
+                                 planner=broken), 1)
+        self.assertEqual(self.backend.preflights, ["planner"])
+        self.assertEqual((self.used("planner"), self.used("planner", wave="w3")), (1, 1))
+
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()
         with self.assertRaises(SystemExit):

@@ -216,7 +216,10 @@ def reserve(wave, limit, *specs):
     if not tasks and specs[0].role != "planner":  # a wave role repeats every task
         tasks = [t["id"] for t in wave.manifest()["tasks"]]
     with lineage_lock(wave):
-        lineage(wave, tasks, linked_waves(wave))
+        linked = linked_waves(wave)
+        lineage(wave, tasks, linked)
+        if specs[0].role == "planner":  # again: it may have been used up since
+            check_planner(wave, wave.store.read("plan-intent")["goal"], linked)
         fleet_retry.reserve(wave.store, [
             (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
             for s in specs], limit)
@@ -328,6 +331,16 @@ def lineage(wave, tasks, linked):
                              f"continuing needs --renews {name} --reason")
 
 
+def check_planner(wave, goal, linked):
+    """An exhausted planner goal returns only in a linked wave."""
+    for name, store in other_waves(wave):
+        intent = store.read("plan-intent")
+        if (intent and intent["goal"] == goal and name not in linked
+                and fleet_retry.exhausted(store, [fleet_retry.counter("planner")])):
+            raise FleetError(f"wave {name!r} exhausted its planner attempts for this goal; "
+                             f"planning it again needs --renews {name} --reason")
+
+
 def check_new_branch(wave, task, linked):
     for name in sorted(linked):
         state = wave.home.parent / name / "state"
@@ -378,12 +391,7 @@ def cmd_plan(wave, args):
     if ref_value(wave.root, wave.plan_branch):
         raise FleetError(f"{wave.plan_branch} already exists")
     linked = linked_waves(wave, args)
-    for name, store in other_waves(wave):
-        intent = store.read("plan-intent")
-        if (intent and intent["goal"] == args.goal and name not in linked
-                and fleet_retry.exhausted(store, [fleet_retry.counter("planner")])):
-            raise FleetError(f"wave {name!r} exhausted its planner attempts for this goal; "
-                             f"planning it again needs --renews {name} --reason")
+    check_planner(wave, args.goal, linked)
     limit = fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
                              args.attempt_limit)["attempt_limit"]
     wanted = {"base": base, "goal": args.goal, "width": args.width}
