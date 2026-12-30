@@ -1,0 +1,13 @@
+$ python3 -I repro.py  (review r4 script; only the R4-2 barrier wait made tolerant)
+R4-1 codes [1] 1 preflights ['planner'] []
+used 1 0 renewal None
+P2-T1 already approved
+P2-T2 already approved
+R4-2 errors ['FleetError("renewing this way would make \'w3\' its own predecessor")']
+w1 renewal {'intent': 'c700c10e1ee3b4bb8f1a68dd69fe49b8ade289a903b7b6cf121262203f906798', 'reason': 'join prior work', 'wave': 'w3'}
+work 0 preflights ['worker'] P2-T2: worker exit 0, now READY_FOR_REVIEW
+w3 renewal None
+work 0 preflights ['worker'] P2-T2: worker exit 0, now READY_FOR_REVIEW
+R4-3 while held 143 used 0
+after release 143 used 0
+exit 0

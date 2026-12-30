@@ -1,0 +1,17 @@
+$ python3 -I probe_r51.py  # scripts as reviewed at 0da6b42
+direct: approve w1 --renews w3 -> 0
+direct: plan w3 --renews w1 -> 1 | fleet: renewing this way would make 'w3' its own predecessor | w3 link None
+longer: w1->w3 0 w3->w4 1 w4
+longer: plan w4 --renews w1 -> 1 | fleet: renewing this way would make 'w4' its own predecessor | w4 link None
+case: approve w1 --renews W3 -> 0 link W3
+case: plan w3 --renews w1 -> 1 | w3 link w1
+exit 0
+
+$ python3 -I probe_r51.py  # fixed, e7420fd266c287e84abbcbae1f7fc7a1afb03fc8
+direct: approve w1 --renews w3 -> 0
+direct: plan w3 --renews w1 -> 1 | fleet: renewing this way would make 'w3' its own predecessor | w3 link None
+longer: w1->w3 0 w3->w4 1 w4
+longer: plan w4 --renews w1 -> 1 | fleet: renewing this way would make 'w4' its own predecessor | w4 link None
+case: approve w1 --renews W3 -> 1 link None
+case: plan w3 --renews w1 -> 1 | w3 link w1
+exit 0

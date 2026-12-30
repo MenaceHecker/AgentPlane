@@ -90,14 +90,29 @@ class Supervisor:
                 if (record := self.store.read(name))["task"] == task
                 and record["status"] != "collected"]
 
+    def register(self, spec):
+        """Record an execution before any backend access, so other waves see it."""
+        self.store.write(f"execution-{spec.execution_id}",
+                         {"task": spec.task, "role": spec.role, "status": "reserved"})
+
+    def abandon(self, spec):
+        """Close a record whose execution this controller never started."""
+        name = f"execution-{spec.execution_id}"
+        record = self.store.read(name)
+        if record and record["status"] == "reserved":
+            self.store.write(name, {**record, "status": "collected", "outcome": "not started"})
+
     def run(self, backend, spec):
         """Return (exit code, export). The export is None unless the role finished."""
-        while not self.slots.acquire(timeout=POLL_SECONDS):
-            self.check()
         try:
-            return self._run(backend, spec)
+            while not self.slots.acquire(timeout=POLL_SECONDS):
+                self.check()
+            try:
+                return self._run(backend, spec)
+            finally:
+                self.slots.release()
         finally:
-            self.slots.release()
+            self.abandon(spec)
 
     def _run(self, backend, spec):
         self.check()

@@ -1,0 +1,185 @@
+$ new tests against the scripts reviewed at 0da6b42 (failures expected)
+EEFFEEFFFF
+======================================================================
+ERROR: test_a_signal_ends_a_planners_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_planners_state_lock_wait) [SIGINT]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1076, in test_a_signal_ends_a_planners_state_lock_wait
+    code, output, errors = self.cancel_waiting_child(
+                           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        "state", number, "plan", "w1", "--goal", "g")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1053, in cancel_waiting_child
+    output, errors = process.communicate(timeout=15)  # still held
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['/opt/homebrew/opt/python@3.14/bin/python3.14', '-I', '-c', 'import sys\nsys.path[:0] = sys.argv[1:4]\nfrom test_fleet_retry import Counting\nimport agent_fleet\nimport fleet_state\ntarget, argv = sys.argv[4], sys.argv[5:]\nreal = fleet_state.Store.lock\ndef marked(store, name="wave", *args, **kwargs):\n    if name == target:\n        print("WAITING", flush=True)\n    return real(store, name, *args, **kwargs)\nfleet_state.Store.lock = marked\nbackend = Counting()\ncode = 1\ntry:\n    code = agent_fleet.main([*argv, "--base", "main"], backend=backend)\nfinally:\n    print("PREFLIGHTS", len(backend.preflights), "SPECS", len(backend.specs), flush=True)\nsys.exit(code)\n', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/lib', 'state', 'plan', 'w1', '--goal', 'g']' timed out after 15 seconds
+
+======================================================================
+ERROR: test_a_signal_ends_a_planners_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_planners_state_lock_wait) [SIGTERM]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1076, in test_a_signal_ends_a_planners_state_lock_wait
+    code, output, errors = self.cancel_waiting_child(
+                           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        "state", number, "plan", "w1", "--goal", "g")
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1053, in cancel_waiting_child
+    output, errors = process.communicate(timeout=15)  # still held
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['/opt/homebrew/opt/python@3.14/bin/python3.14', '-I', '-c', 'import sys\nsys.path[:0] = sys.argv[1:4]\nfrom test_fleet_retry import Counting\nimport agent_fleet\nimport fleet_state\ntarget, argv = sys.argv[4], sys.argv[5:]\nreal = fleet_state.Store.lock\ndef marked(store, name="wave", *args, **kwargs):\n    if name == target:\n        print("WAITING", flush=True)\n    return real(store, name, *args, **kwargs)\nfleet_state.Store.lock = marked\nbackend = Counting()\ncode = 1\ntry:\n    code = agent_fleet.main([*argv, "--base", "main"], backend=backend)\nfinally:\n    print("PREFLIGHTS", len(backend.preflights), "SPECS", len(backend.specs), flush=True)\nsys.exit(code)\n', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/lib', 'state', 'plan', 'w1', '--goal', 'g']' timed out after 15 seconds
+
+======================================================================
+ERROR: test_a_signal_ends_a_run_or_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_run_or_state_lock_wait) (lock='state', argv=('work', 'w1', '--task', 'P2-T2'), signal='SIGINT')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1069, in test_a_signal_ends_a_run_or_state_lock_wait
+    code, output, errors = self.cancel_waiting_child(lock, number, *argv)
+                           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1053, in cancel_waiting_child
+    output, errors = process.communicate(timeout=15)  # still held
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['/opt/homebrew/opt/python@3.14/bin/python3.14', '-I', '-c', 'import sys\nsys.path[:0] = sys.argv[1:4]\nfrom test_fleet_retry import Counting\nimport agent_fleet\nimport fleet_state\ntarget, argv = sys.argv[4], sys.argv[5:]\nreal = fleet_state.Store.lock\ndef marked(store, name="wave", *args, **kwargs):\n    if name == target:\n        print("WAITING", flush=True)\n    return real(store, name, *args, **kwargs)\nfleet_state.Store.lock = marked\nbackend = Counting()\ncode = 1\ntry:\n    code = agent_fleet.main([*argv, "--base", "main"], backend=backend)\nfinally:\n    print("PREFLIGHTS", len(backend.preflights), "SPECS", len(backend.specs), flush=True)\nsys.exit(code)\n', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/lib', 'state', 'work', 'w1', '--task', 'P2-T2']' timed out after 15 seconds
+
+======================================================================
+ERROR: test_a_signal_ends_a_run_or_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_run_or_state_lock_wait) (lock='state', argv=('work', 'w1', '--task', 'P2-T2'), signal='SIGTERM')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1069, in test_a_signal_ends_a_run_or_state_lock_wait
+    code, output, errors = self.cancel_waiting_child(lock, number, *argv)
+                           ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1053, in cancel_waiting_child
+    output, errors = process.communicate(timeout=15)  # still held
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1221, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 2154, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py", line 1268, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['/opt/homebrew/opt/python@3.14/bin/python3.14', '-I', '-c', 'import sys\nsys.path[:0] = sys.argv[1:4]\nfrom test_fleet_retry import Counting\nimport agent_fleet\nimport fleet_state\ntarget, argv = sys.argv[4], sys.argv[5:]\nreal = fleet_state.Store.lock\ndef marked(store, name="wave", *args, **kwargs):\n    if name == target:\n        print("WAITING", flush=True)\n    return real(store, name, *args, **kwargs)\nfleet_state.Store.lock = marked\nbackend = Counting()\ncode = 1\ntry:\n    code = agent_fleet.main([*argv, "--base", "main"], backend=backend)\nfinally:\n    print("PREFLIGHTS", len(backend.preflights), "SPECS", len(backend.specs), flush=True)\nsys.exit(code)\n', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts', '/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/lib', 'state', 'work', 'w1', '--task', 'P2-T2']' timed out after 15 seconds
+
+======================================================================
+FAIL: test_a_signal_ends_a_run_or_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_run_or_state_lock_wait) (lock='run', argv=('work', 'w1', '--task', 'P2-T2'), signal='SIGINT')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1070, in test_a_signal_ends_a_run_or_state_lock_wait
+    self.assertEqual(code, 128 + number, errors)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: -2 != 130 : Traceback (most recent call last):
+  File "<string>", line 16, in <module>
+    code = agent_fleet.main([*argv, "--base", "main"], backend=backend)
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/agent_fleet.py", line 982, in main
+    run_supervised(wave, command, args)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/agent_fleet.py", line 920, in run_supervised
+    with wave.store.lock("run"):
+         ~~~~~~~~~~~~~~~^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/lib/fleet_state.py", line 56, in lock
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
+
+
+======================================================================
+FAIL: test_a_signal_ends_a_run_or_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_run_or_state_lock_wait) (lock='run', argv=('work', 'w1', '--task', 'P2-T2'), signal='SIGTERM')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1070, in test_a_signal_ends_a_run_or_state_lock_wait
+    self.assertEqual(code, 128 + number, errors)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: -15 != 143 : 
+
+======================================================================
+FAIL: test_a_signal_ends_a_run_or_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_run_or_state_lock_wait) (lock='run', argv=('review', 'w1'), signal='SIGINT')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1070, in test_a_signal_ends_a_run_or_state_lock_wait
+    self.assertEqual(code, 128 + number, errors)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: -2 != 130 : Traceback (most recent call last):
+  File "<string>", line 16, in <module>
+    code = agent_fleet.main([*argv, "--base", "main"], backend=backend)
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/agent_fleet.py", line 982, in main
+    run_supervised(wave, command, args)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/agent_fleet.py", line 920, in run_supervised
+    with wave.store.lock("run"):
+         ~~~~~~~~~~~~~~~^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/lib/fleet_state.py", line 56, in lock
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
+
+
+======================================================================
+FAIL: test_a_signal_ends_a_run_or_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_run_or_state_lock_wait) (lock='run', argv=('review', 'w1'), signal='SIGTERM')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 1070, in test_a_signal_ends_a_run_or_state_lock_wait
+    self.assertEqual(code, 128 + number, errors)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: -15 != 143 : 
+
+======================================================================
+FAIL: test_a_wave_cannot_be_named_twice_by_letter_case (test_fleet_retry.CommandTests.test_a_wave_cannot_be_named_twice_by_letter_case)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 865, in test_a_wave_cannot_be_named_twice_by_letter_case
+    self.assertEqual(self.go("approve", "w1", "--yes", "--renews", "W3",
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                             "--reason", "r"), 1)
+                             ^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1
+
+======================================================================
+FAIL: test_the_claim_exists_as_soon_as_the_planner_releases_the_lock (test_fleet_retry.CommandTests.test_the_claim_exists_as_soon_as_the_planner_releases_the_lock)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r5-old/scripts/tests/test_fleet_retry.py", line 949, in test_the_claim_exists_as_soon_as_the_planner_releases_the_lock
+    self.assertIn("not proved over", seen[1])
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 'not proved over' not found in 'fleet: planner exited 7\n'
+
+----------------------------------------------------------------------
+Ran 4 tests in 66.018s
+
+FAILED (failures=6, errors=4)
+exit 1

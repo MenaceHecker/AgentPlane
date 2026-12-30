@@ -11,11 +11,20 @@ import json
 import os
 import secrets
 import stat
+import time
 from pathlib import Path
 
 
 class StateError(Exception):
     pass
+
+
+class Busy(StateError):
+    """A bounded lock wait ran out."""
+
+
+LOCK_POLL_SECONDS = 0.05
+LOCK_WAIT_SECONDS = 30  # an implementation limit on each contended lock wait
 
 
 def digest(value):
@@ -26,6 +35,8 @@ def digest(value):
 
 
 class Store:
+    check = None  # raises to abandon a contended lock wait
+
     def __init__(self, directory):
         self.directory = Path(directory)
         self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -35,11 +46,30 @@ class Store:
         os.chmod(self.directory, 0o700)
 
     @contextlib.contextmanager
-    def lock(self, name="wave"):
+    def lock(self, name="wave", wait=None, check=None):
+        """Hold an exclusive lock, waiting a bounded time for it.
+
+        Raise Busy after `wait` seconds. While someone else holds it, `check` may
+        raise to abandon the wait; a free lock is taken even after cancellation, so
+        that the outcome can still be recorded.
+        """
+        wait = LOCK_WAIT_SECONDS if wait is None else wait
+        check = check or self.check
         flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
         fd = os.open(self.directory / f"{name}.lock", flags, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            deadline = time.monotonic() + wait
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if check:
+                        check()
+                    if time.monotonic() >= deadline:
+                        raise Busy(f"the {name} lock was not free within {wait} "
+                                   "seconds; find the controller holding it")
+                    time.sleep(LOCK_POLL_SECONDS)
             yield
         finally:
             os.close(fd)
