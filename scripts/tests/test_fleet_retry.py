@@ -928,6 +928,28 @@ sys.exit(code)
         self.assertEqual((backends["w3"].preflights, self.used("planner", wave="w3")), ([], 0))
         self.assertIsNone(agent_fleet.Wave(self.repo, "w3").store.read("intent"))
 
+    def test_the_claim_exists_as_soon_as_the_planner_releases_the_lock(self):
+        real = agent_fleet.lineage_lock
+        second = Counting(planner=lambda ws: 7)
+        seen = []
+
+        @contextlib.contextmanager
+        def watched(wave):
+            with real(wave):
+                yield
+            if wave.name == "w1" and not seen:  # w1's first release, nothing started
+                seen.append(True)
+                mine = self.output, self.errors
+                self.assertEqual(self.main("plan", "w3", "--goal", "g", backend=second), 1)
+                seen.append(self.errors.getvalue())
+                self.output, self.errors = mine
+
+        with mock.patch.object(agent_fleet, "lineage_lock", watched):
+            self.assertEqual(self.broken_plan("w1"), 1)
+        self.assertIn("not proved over", seen[1])
+        self.assertEqual((second.preflights, self.used("planner", wave="w3")), ([], 0))
+        self.assertEqual(self.backend.preflights, ["planner"])
+
     def test_the_lock_is_free_during_preflight(self):
         holder = fleet_state.Store(self.repo.parent / "repo-fleet")
         backend = Counting(planner=lambda ws: 7)
