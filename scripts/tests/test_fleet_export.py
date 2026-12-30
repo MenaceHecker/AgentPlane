@@ -1,8 +1,12 @@
 """The bounded export contract, driven against a fake runtime. These prove the
 orchestrator's logic and the requested profile, never Docker enforcement."""
 
+import base64
 import copy
+import hashlib
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +17,9 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS / "lib"))
+sys.path.insert(0, str(SCRIPTS / "fleet"))
+import entrypoint  # noqa: E402
+import exporter  # noqa: E402
 import fleet_sandbox as sandbox  # noqa: E402
 import fleet_state  # noqa: E402
 
@@ -316,6 +323,215 @@ class LifecycleTests(Base):
         self.assertEqual(other.held(), ["bystander"])
 
 
+def entry(path, kind="file", mode=0o644, size=None, data=b""):
+    header = {"path": base64.b64encode(path).decode(), "type": kind, "mode": mode,
+              "size": len(data) if size is None else size}
+    return json.dumps(header).encode() + b"\n" + data
+
+
+def stream(*entries, count=None, **trailer):
+    """A well-formed stream around whatever entries a test supplies."""
+    body = exporter.MAGIC + b"".join(entries)
+    end = {"end": True, "entries": len(entries) if count is None else count,
+           "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest(), **trailer}
+    return body + json.dumps(end).encode() + b"\n"
+
+
+class CollectorBase(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "data"
+        self.root.mkdir()
+        self.limits = sandbox.load_policy(POLICY)[0]
+
+    def put(self, path, data=b"x", mode=0o644):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        target.chmod(mode)
+        return target
+
+    def export(self, **changes):
+        out = io.BytesIO()
+        exporter.write(self.root, out, {**self.limits, **changes})
+        return out.getvalue()
+
+    def parse(self, data, **changes):
+        return exporter.parse(io.BytesIO(data), {**self.limits, **changes})
+
+
+class CollectorTests(CollectorBase):
+    def test_a_complete_tree_round_trips_with_residue(self):
+        self.put("work/a.py", b"print()\n")
+        self.put("work/.git/HEAD", b"ref: refs/heads/t\n")
+        self.put("work/.git/objects/ab/cd", os.urandom(200000))
+        self.put("work/.git/hooks/pre-commit", b"#!/bin/sh\n", 0o755)
+        self.put("home/.cache/residue", b"")
+        (self.root / "scratch").mkdir()
+        snapshot = self.parse(self.export())
+        self.assertEqual(sorted(snapshot["files"]), sorted(
+            os.fsencode(p.relative_to(self.root)) for p in self.root.rglob("*") if p.is_file()))
+        self.assertEqual(snapshot["files"][b"work/.git/hooks/pre-commit"],
+                         (0o755, b"#!/bin/sh\n"))
+        self.assertIn(b"scratch", snapshot["dirs"])
+        self.assertEqual(self.export(), self.export())  # deterministic
+
+    def test_unsupported_entries_fail_the_whole_export(self):
+        outside = self.root.parent / "outside"
+        outside.write_text("secret")
+        cases = {"symlink": lambda p: p.symlink_to(outside),
+                 "directory symlink": lambda p: p.symlink_to(self.root.parent),
+                 "hardlink": lambda p: os.link(outside, p),
+                 "fifo": os.mkfifo,
+                 "setuid": lambda p: (p.write_text("x"), p.chmod(0o4755)),
+                 "unreadable file": lambda p: (p.write_text("x"), p.chmod(0)),
+                 "unreadable directory": lambda p: (p.mkdir(), p.chmod(0))}
+        for name, make in cases.items():
+            if name.startswith("unreadable") and os.getuid() == 0:
+                continue
+            with self.subTest(name):
+                target = self.root / "bad"
+                make(target)
+                try:
+                    with self.assertRaises(exporter.ExportError):
+                        self.export()
+                finally:
+                    if target.is_dir() and not target.is_symlink():
+                        target.chmod(0o755)
+                        target.rmdir()
+                    else:
+                        target.unlink()
+        self.parse(self.export())  # and nothing was left behind
+
+    def test_every_collector_bound_is_enforced(self):
+        self.put("a/b/c", b"0123456789")
+        for name, value in (("max_entries", 2), ("max_blob_bytes", 9),
+                            ("max_archive_bytes", 64), ("max_path_bytes", 4),
+                            ("max_depth", 2), ("max_header_bytes", 16)):
+            with self.subTest(name), self.assertRaises(exporter.ExportError):
+                self.export(**{name: value})
+        with self.assertRaisesRegex(exporter.ExportError, "time"):
+            exporter.write(self.root, io.BytesIO(), self.limits, expired=lambda: True)
+        with self.assertRaises(exporter.ExportError):
+            exporter.write(self.root, io.BytesIO(), {})
+
+
+class ParserTests(CollectorBase):
+    def test_hostile_streams_are_refused(self):
+        good = entry(b"a", data=b"1234")
+        directory = entry(b"d", "dir", 0o755)
+        cases = {
+            "not a stream": b"tar\n",
+            "empty": b"",
+            "no trailer": exporter.MAGIC + good,
+            "truncated data": exporter.MAGIC + entry(b"a", size=10, data=b"12"),
+            "truncated trailer": stream(good)[:-3],
+            "trailing data": stream(good) + b"x",
+            "wrong count": stream(good, count=2),
+            "wrong digest": stream(good, sha256="0" * 64),
+            "wrong length": stream(good, bytes=1),
+            "extra trailer field": stream(good, more=1),
+            "traversal": stream(entry(b"../etc")),
+            "absolute": stream(entry(b"/etc")),
+            "dot component": stream(directory, entry(b"d/./x")),
+            "nul": stream(entry(b"a\0b")),
+            "no parent": stream(entry(b"d/x")),
+            "file as parent": stream(good, entry(b"a/x")),
+            "duplicate": stream(good, good),
+            "symlink type": stream(entry(b"l", "symlink")),
+            "setuid mode": stream(entry(b"a", mode=0o4755)),
+            "negative size": stream(entry(b"a", size=-1)),
+            "boolean size": stream(entry(b"a", size=True, data=b"1")),
+            "sized directory": stream(entry(b"d", "dir", size=1, data=b"1")),
+            "duplicate key": exporter.MAGIC + b'{"path": "YQ==", "path": "Yg=="}\n',
+            "not json": exporter.MAGIC + b"{\n",
+            "not an object": exporter.MAGIC + b"[]\n",
+            "deep json": exporter.MAGIC + b"[" * 4000 + b"\n",
+        }
+        for name, data in cases.items():
+            with self.subTest(name), self.assertRaises(exporter.ExportError):
+                self.parse(data)
+
+    def test_every_parser_bound_is_enforced_independently(self):
+        data = stream(entry(b"d", "dir", 0o755), entry(b"d/e", "dir", 0o755),
+                      entry(b"d/e/f", data=b"0123456789"))
+        self.parse(data)
+        for name, value in (("max_entries", 2), ("max_blob_bytes", 9),
+                            ("max_archive_bytes", 64), ("max_path_bytes", 4),
+                            ("max_depth", 2), ("max_header_bytes", 32)):
+            with self.subTest(name), self.assertRaises(exporter.ExportError):
+                self.parse(data, **{name: value})
+        with self.assertRaisesRegex(exporter.ExportError, "time"):
+            exporter.parse(io.BytesIO(data), self.limits, expired=lambda: True)
+
+    def test_an_oversized_claim_is_refused_before_it_is_read(self):
+        class Source(io.BytesIO):
+            asked = 0
+
+            def read(self, size=-1):
+                Source.asked += 1
+                return super().read(size)
+
+        claim = exporter.MAGIC + entry(b"a", size=10**12)
+        with self.assertRaisesRegex(exporter.ExportError, "blob"):
+            exporter.parse(Source(claim), self.limits)
+        self.assertEqual(Source.asked, 0)
+
+    def test_non_utf8_names_stay_bytes(self):
+        snapshot = self.parse(stream(entry(b"\xff\n", data=b"x")))
+        self.assertEqual(list(snapshot["files"]), [b"\xff\n"])
+
+
+class EntrypointTests(CollectorBase):
+    def request(self, **changes):
+        return json.dumps({"command": "export", "limits": self.limits, **changes}).encode() + b"\n"
+
+    def serve(self, data):
+        out = io.BytesIO()
+        return entrypoint.serve(io.BytesIO(data), out, self.root), out.getvalue()
+
+    def test_nothing_is_read_until_asked(self):
+        self.assertEqual(self.serve(b""), (0, b""))
+        self.put("a")
+        code, out = self.serve(self.request())
+        self.assertEqual((code, list(self.parse(out)["files"])), (0, [b"a"]))
+
+    def test_other_requests_are_refused(self):
+        for data in (b"nonsense\n", b"[]\n", self.request(command="shell"),
+                     self.request(extra=1), self.request(limits={}), self.request()[:-1]):
+            with self.subTest(data[:30]):
+                self.assertEqual(self.serve(data)[0], 1)
+
+    def test_the_lease_ends_the_process(self):
+        script = str(SCRIPTS / "fleet/entrypoint.py")
+        for argv in ((), ("0",), ("-1",), ("forever",)):
+            with self.subTest(argv):
+                run = subprocess.run([sys.executable, "-I", script, *argv],
+                                     input=b"", capture_output=True, timeout=30)
+                self.assertEqual(run.returncode, 2)
+        process = subprocess.Popen([sys.executable, "-I", script, "1"],
+                                   stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+        try:
+            self.assertEqual(process.wait(timeout=30), 124)
+        finally:
+            process.stdin.close()
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+
+class ImageTests(unittest.TestCase):
+    def test_the_image_is_pinned_and_holds_only_the_collector(self):
+        versions = json.loads((SCRIPTS / "fleet/versions.json").read_text())
+        lines = [line for line in (SCRIPTS / "fleet/Dockerfile").read_text().splitlines()
+                 if line and not line.startswith("#")]
+        self.assertRegex(versions["base"]["digest"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(lines[0], "FROM docker.io/library/python@" + versions["base"]["digest"])
+        self.assertEqual([line.split()[0] for line in lines[1:]], ["COPY", "USER", "ENTRYPOINT"])
+        self.assertIsNone(versions["collector_image"])  # recorded only when built
+
+
 # Each protection is removed from a disposable copy; its targeted case must fail.
 CONTROLS = [
     ("writer-dead gate", "lib/fleet_sandbox.py",
@@ -328,6 +544,9 @@ CONTROLS = [
     ("unknown cleanup refusal", "lib/fleet_sandbox.py",
      'if evidence != {"volume": "absent", "writer": "absent", "collector": "absent"}:',
      "if False:", "unproved_cleanup"),
+    ("parser bounds", "fleet/exporter.py",
+     '        if size > limits["max_blob_bytes"]:\n', "        if False:\n",
+     "oversized_claim"),
 ]
 
 
