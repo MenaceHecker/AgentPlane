@@ -1,5 +1,8 @@
 """Owner-sealed attempt allowances: reserved before preflight, never refunded."""
 
+import argparse
+import contextlib
+import io
 import json
 import os
 import signal
@@ -623,6 +626,100 @@ class CommandTests(FleetRepo):
                                  planner=broken), 1)
         self.assertEqual(self.backend.preflights, ["planner"])
         self.assertEqual((self.used("planner"), self.used("planner", wave="w3")), (1, 1))
+
+    def link(self, wave):
+        record = agent_fleet.Wave(self.repo, wave).store.read("renewal")
+        return record and record["wave"]
+
+    def approvals(self, wave):
+        store = agent_fleet.Wave(self.repo, wave).store
+        return {name: store.read(name) for name in store.names("approval-")}
+
+    def renew(self, name, prior):
+        return self.go("approve", name, "--yes", "--renews", prior, "--reason", "r")
+
+    def three_waves(self):
+        self.approved()
+        for name, branch, first in (("w3", "new", 7), ("w4", "later", 9)):
+            self.newer(name, branch=branch, ids=(f"P2-T{first}", f"P2-T{first + 1}"))
+            self.assertEqual(self.go("approve", name, "--yes"), 0, self.errors.getvalue())
+
+    def assert_no_cycle(self, *names):
+        for name in names:
+            agent_fleet.linked_waves(agent_fleet.Wave(self.repo, name))
+
+    def together(self, *calls):
+        """Run controller calls at once, holding open the window before a link lands."""
+        real = agent_fleet.record_renewal
+        errors = []
+
+        def slow(wave, args):
+            time.sleep(0.5)
+            real(wave, args)
+
+        def approve(name, prior):
+            args = argparse.Namespace(base="main", yes=True, attempt_limit=None,
+                                      renews=prior, reason="join prior work")
+            try:
+                agent_fleet.cmd_approve(agent_fleet.Wave(self.repo, name), args)
+            except agent_fleet.FleetError as error:
+                errors.append(str(error))
+
+        with mock.patch.object(agent_fleet, "record_renewal", slow), \
+                contextlib.redirect_stdout(io.StringIO()):
+            threads = [threading.Thread(target=approve, args=call) for call in calls]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=60)
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        return errors
+
+    def test_concurrent_opposite_links_cannot_form_a_cycle(self):
+        self.approved()
+        self.newer("w3")
+        self.assertEqual(self.go("approve", "w3", "--yes"), 0, self.errors.getvalue())
+        before = self.approvals("w1"), self.approvals("w3"), self.refs()
+        errors = self.together(("w1", "w3"), ("w3", "w1"))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("own predecessor", errors[0])
+        self.assertEqual(sorted([self.link("w1"), self.link("w3")], key=str),
+                         sorted([None, "w3" if self.link("w1") else "w1"], key=str))
+        self.assert_no_cycle("w1", "w3")
+        self.assertEqual((self.approvals("w1"), self.approvals("w3"), self.refs()), before)
+        self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 0, self.errors.getvalue())
+
+    def test_a_longer_cycle_is_refused_before_it_is_written(self):
+        self.three_waves()
+        self.assertEqual(self.renew("w1", "w3"), 0, self.errors.getvalue())
+        self.assertEqual(self.renew("w3", "w4"), 0, self.errors.getvalue())
+        self.assertEqual(self.renew("w4", "w1"), 1)
+        self.assertIn("own predecessor", self.errors.getvalue())
+        self.assertEqual([self.link(n) for n in ("w1", "w3", "w4")], ["w3", "w4", None])
+        self.assertEqual(self.renew("w3", "w1"), 1)  # an existing link is immutable
+        self.assertEqual(self.link("w3"), "w4")
+
+    def test_concurrent_links_cannot_close_a_longer_cycle(self):
+        self.three_waves()
+        self.assertEqual(self.renew("w1", "w3"), 0, self.errors.getvalue())
+        errors = self.together(("w3", "w4"), ("w4", "w1"))
+        self.assertEqual(len(errors), 1, errors)
+        self.assertEqual(self.link("w1"), "w3")
+        self.assertEqual([self.link("w3"), self.link("w4")].count(None), 1)
+        self.assert_no_cycle("w1", "w3", "w4")
+
+    def test_planning_cannot_close_a_cycle(self):
+        def broken(ws):
+            return 7
+
+        self.approved()
+        self.assertEqual(self.go("plan", "w3", "--goal", "g", planner=broken), 1)
+        self.assertEqual(self.renew("w1", "w3"), 0, self.errors.getvalue())
+        self.assertEqual(self.go("plan", "w3", "--goal", "g", "--renews", "w1",
+                                 "--reason", "r", planner=broken), 1)
+        self.assertIn("own predecessor", self.errors.getvalue())
+        self.assertEqual((self.backend.preflights, self.link("w3")), ([], None))
+        self.assertEqual(self.used("planner", wave="w3"), 1)
 
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()

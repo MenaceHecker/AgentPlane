@@ -253,6 +253,9 @@ def linked_waves(wave, args=None):
     found = set()
     while link and link["wave"] not in found:
         state = wave.home.parent / link["wave"] / "state"
+        if link["wave"] == wave.name and found:
+            raise FleetError(f"renewing this way would make {wave.name!r} its own "
+                             "predecessor")
         if (link["wave"] == wave.name or not re.fullmatch(r"[A-Za-z0-9-]+", link["wave"])
                 or not (state / "intent.json").is_file()):
             raise FleetError(f"--renews {link['wave']!r} is not an earlier wave")
@@ -268,6 +271,7 @@ def other_waves(wave):
 
 
 def record_renewal(wave, args):
+    """Persist the link. The caller holds the lineage lock since linked_waves()."""
     if getattr(args, "renews", None) and not wave.store.read("renewal"):
         prior = fleet_state.Store(wave.home.parent / args.renews / "state")
         with fleet_state.transaction(wave.store):
@@ -390,20 +394,21 @@ def cmd_plan(wave, args):
     base = git(wave.root, "rev-parse", "--verify", f"{args.base}^{{commit}}")
     if ref_value(wave.root, wave.plan_branch):
         raise FleetError(f"{wave.plan_branch} already exists")
-    linked = linked_waves(wave, args)
-    check_planner(wave, args.goal, linked)
-    limit = fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
-                             args.attempt_limit)["attempt_limit"]
     wanted = {"base": base, "goal": args.goal, "width": args.width}
-    with fleet_state.transaction(wave.store):
-        sealed = wave.store.read("plan-intent")
-        if sealed is None:
-            wave.store.write("plan-intent", wanted)
-        elif sealed != wanted:
-            changed = sorted(k for k in wanted if sealed.get(k) != wanted[k])
-            raise FleetError(f"planning intent is sealed and differs in {changed}; "
-                             "use a new wave")
-    record_renewal(wave, args)
+    with lineage_lock(wave):  # no link can appear between the check and the write
+        linked = linked_waves(wave, args)
+        check_planner(wave, args.goal, linked)
+        limit = fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
+                                 args.attempt_limit)["attempt_limit"]
+        with fleet_state.transaction(wave.store):
+            sealed = wave.store.read("plan-intent")
+            if sealed is None:
+                wave.store.write("plan-intent", wanted)
+            elif sealed != wanted:
+                changed = sorted(k for k in wanted if sealed.get(k) != wanted[k])
+                raise FleetError(f"planning intent is sealed and differs in {changed}; "
+                                 "use a new wave")
+        record_renewal(wave, args)
     print(f"attempt limit {limit} sealed for wave {wave.name}")
     files = read_tree(wave.root, base)
     state = staged(wave.plan_branch, base, files)
@@ -491,15 +496,15 @@ def cmd_approve(wave, args):
     """Owner gate: record each approval and create its task branch."""
     with wave.store.lock():
         snapshot = wave.snapshot()
-        linked = linked_waves(wave, args)
-        with lineage_lock(wave):
+        with lineage_lock(wave):  # no link can appear between the check and the write
+            linked = linked_waves(wave, args)
             lineage(wave, [t["id"] for t in snapshot.manifest["tasks"]], linked)
-        for task in snapshot.manifest["tasks"]:
-            if not wave.store.read(f"approval-{task['id']}"):
-                check_new_branch(wave, task, linked)
-        fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
-                         getattr(args, "attempt_limit", None))
-        record_renewal(wave, args)
+            for task in snapshot.manifest["tasks"]:
+                if not wave.store.read(f"approval-{task['id']}"):
+                    check_new_branch(wave, task, linked)
+            fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
+                             getattr(args, "attempt_limit", None))
+            record_renewal(wave, args)
         for task in snapshot.manifest["tasks"]:
             print(approve_task(wave, snapshot, task, args))
 
