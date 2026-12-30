@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: the P2-T11 B0 fixes for review r4 (R4-1, R4-2, R4-3) are implemented offline on `phase-2/agent-fleet` (tested `c0dae54`, not pushed) and are **ready for Codex re-review**. See [review r4](../agents/reviews/P2-T11-r4.md) and [the run report](../agents/runs/P2-T11.md). Stage B commits 11–18 stay **BLOCKED**; Revision 3 remains DRAFT. Real execution stays disabled; no Docker or provider operation, push or merge occurred.
+Current work: the P2-T11 B0 fixes for review r5 (R5-1, R5-2, R5-3) are implemented offline on `phase-2/agent-fleet` (tested `e7420fd`, not pushed) and are **ready for Codex re-review**. See [review r5](../agents/reviews/P2-T11-r5.md) and [the run report](../agents/runs/P2-T11.md). Stage B commits 11–18 stay **BLOCKED**; Revision 3 remains DRAFT. Real execution stays disabled; no Docker or provider operation, push or merge occurred.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | APPROVED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (draft) | 2026-12-21 |
-| P2-T11 | `phase-2/agent-fleet` | READY_FOR_REVIEW (B0 r4 fixes; Stage B 11-18 BLOCKED) | [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44) | 2026-12-29 |
+| P2-T11 | `phase-2/agent-fleet` | READY_FOR_REVIEW (B0 r5 fixes; Stage B 11-18 BLOCKED) | [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44) | 2026-12-30 |
 
 ## Task evidence and notes
 
@@ -354,3 +354,5 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 **P2-T11 B0 review r4 — CHANGES_REQUESTED (2026-12-29):** [Review](../agents/reviews/P2-T11-r4.md), inspected `8ebd61a..0b387d3`, tested source `b60f2db`. The original r3 check/synthesizer exhaustion and predecessor-UNKNOWN reproductions now refuse, but three majors remain: planner exhaustion is not rechecked under the cross-wave claim lock, concurrent renewal writes can persist a cycle, and blocking lineage-lock acquisition prevents prompt signal cancellation. Independent fleet tests pass (5 + 112), and all 29 mutation controls are caught; controlled throwaway interleavings reproduce the gaps. SIGKILL probes preserve charged counters and conservatively retain claimed executions as UNKNOWN. Only review/progress docs changed. B0 is not approved; Revision 3 is still DRAFT and commits 11–18 remain blocked.
 
 **P2-T11 B0 r4 fixes (2026-12-29):** Claude fixed the three findings and recorded offline evidence. This is not approval of B0 or Stage B.
+
+**P2-T11 B0 r5 fixes (2026-12-30):** Claude fixed the three findings and recorded offline evidence. This is not approval of B0 or Stage B.
