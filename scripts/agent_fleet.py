@@ -238,8 +238,6 @@ def claim(wave, limit, *specs):
         tasks = [t["id"] for t in wave.manifest()["tasks"]]
     linked = linked_waves(wave)
     lineage(wave, tasks, linked)
-    if planner:  # again: it may have been used up since
-        check_planner(wave, wave.store.read("plan-intent")["goal"], linked)
     wave.supervisor.check()  # the last point where cancelling costs nothing
     fleet_retry.reserve(wave.store, [
         (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
