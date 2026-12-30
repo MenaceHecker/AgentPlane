@@ -9,6 +9,7 @@ pushes, merges into main, or opens PRs. See agents/FLEET.md.
 
 import argparse
 import concurrent.futures
+import contextlib
 import dataclasses
 import json
 import os
@@ -42,6 +43,7 @@ EXECUTING = ("plan", "work", "review", "run", "synthesize")
 POLICY_REVISION = "p2-t11-2"  # 2: approvals seal an attempt limit
 ZERO = "0" * 40
 MAX_MESSAGE = 4096
+LINEAGE_WAIT_SECONDS = 30  # holders only read records and write a few
 
 
 class FleetError(Exception):
@@ -220,6 +222,7 @@ def reserve(wave, limit, *specs):
         lineage(wave, tasks, linked)
         if specs[0].role == "planner":  # again: it may have been used up since
             check_planner(wave, wave.store.read("plan-intent")["goal"], linked)
+        wave.supervisor.check()  # the last point where cancelling costs nothing
         fleet_retry.reserve(wave.store, [
             (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
             for s in specs], limit)
@@ -280,9 +283,18 @@ def record_renewal(wave, args):
                 "intent": fleet_state.digest(prior.read("intent"))})
 
 
+@contextlib.contextmanager
 def lineage_lock(wave):
-    """One lock across all waves, around every lineage check and reservation."""
-    return fleet_state.Store(wave.home.parent).lock("lineage")
+    """One lock across all waves, around lineage checks, links and reservations.
+
+    The wait ends on cancellation or after a bound; nothing is written first.
+    """
+    check = wave.supervisor.check if wave.supervisor else None
+    try:
+        with fleet_state.Store(wave.home.parent).lock("lineage", LINEAGE_WAIT_SECONDS, check):
+            yield
+    except fleet_state.Busy as error:
+        raise FleetError(str(error))
 
 
 def check_collected(wave, tasks, linked):

@@ -117,7 +117,9 @@ remove its `execution-*.json` record. An interrupted controller can also leave a
 `reserved` record, which is treated the same way. Until it is gone, other waves
 cannot approve or run that task, run their wave roles over it, or renew the wave.
 Executions are claimed under one lock across waves, so two waves never run the
-same task at once. To redo a task, start a new wave with a new
+same task at once. Renewal links are checked and written under the same lock, so
+they cannot form a cycle. Waiting for it ends on a signal, and gives up after 30
+seconds, before anything is charged. To redo a task, start a new wave with a new
 branch name. A failed worker (nonzero exit) keeps its state and can be rerun
 while it has attempts left.
 

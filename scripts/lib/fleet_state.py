@@ -11,11 +11,19 @@ import json
 import os
 import secrets
 import stat
+import time
 from pathlib import Path
 
 
 class StateError(Exception):
     pass
+
+
+class Busy(StateError):
+    """A bounded lock wait ran out."""
+
+
+LOCK_POLL_SECONDS = 0.05
 
 
 def digest(value):
@@ -35,11 +43,32 @@ class Store:
         os.chmod(self.directory, 0o700)
 
     @contextlib.contextmanager
-    def lock(self, name="wave"):
+    def lock(self, name="wave", wait=None, check=None):
+        """Hold an exclusive lock.
+
+        With `wait`, poll and raise Busy after that many seconds. `check` raises to
+        abandon the wait, and is called again once the lock is held.
+        """
         flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
         fd = os.open(self.directory / f"{name}.lock", flags, 0o600)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            if wait is None:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+            else:
+                deadline = time.monotonic() + wait
+                while True:
+                    if check:
+                        check()
+                    try:
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            raise Busy(f"the {name} lock was not free within {wait} "
+                                       "seconds; find the controller holding it")
+                        time.sleep(LOCK_POLL_SECONDS)
+                if check:
+                    check()
             yield
         finally:
             os.close(fd)

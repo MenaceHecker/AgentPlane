@@ -5,7 +5,9 @@ import contextlib
 import io
 import json
 import os
+import select
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -720,6 +722,82 @@ class CommandTests(FleetRepo):
         self.assertIn("own predecessor", self.errors.getvalue())
         self.assertEqual((self.backend.preflights, self.link("w3")), ([], None))
         self.assertEqual(self.used("planner", wave="w3"), 1)
+
+    CHILD = """import sys
+from unittest import mock
+sys.path[:0] = sys.argv[1:4]
+from test_fleet_retry import Counting
+import agent_fleet
+real = agent_fleet.lineage_lock
+def marked(wave):
+    print("WAITING", flush=True)
+    return real(wave)
+backend = Counting()
+with mock.patch.object(agent_fleet, "lineage_lock", marked):
+    code = agent_fleet.main([*sys.argv[4:], "--base", "main"], backend=backend)
+print("PREFLIGHTS", len(backend.preflights), "SPECS", len(backend.specs))
+sys.exit(code)
+"""
+
+    def cancelled_while_locked(self, number, *argv):
+        """Signal an owned controller process that is waiting for the held lock."""
+        paths = [str(HERE), str(HERE.parent), str(HERE.parent / "lib")]
+        process = None
+        try:
+            with agent_fleet.lineage_lock(agent_fleet.Wave(self.repo, "w1")):
+                process = subprocess.Popen(
+                    [sys.executable, "-I", "-c", self.CHILD, *paths, *argv], cwd=self.repo,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                self.assertTrue(select.select([process.stdout], [], [], 30)[0])
+                seen = process.stdout.readline()
+                while seen and seen.strip() != "WAITING":
+                    seen = process.stdout.readline()
+                self.assertEqual(seen.strip(), "WAITING")
+                time.sleep(0.2)
+                self.assertIsNone(process.poll())  # it is really waiting
+                process.send_signal(number)
+                # it must finish while this process still holds the lock
+                output, errors = process.communicate(timeout=20)
+            self.assertEqual(process.returncode, 128 + number, errors)
+            self.assertIn("PREFLIGHTS 0 SPECS 0", output)
+        finally:
+            if process and process.poll() is None:
+                process.kill()
+                process.communicate(timeout=10)
+
+    def test_a_signal_ends_the_lock_wait_without_charging(self):
+        self.approved()
+        for number in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(number.name):
+                self.cancelled_while_locked(number, "work", "w1", "--task", "P2-T2")
+                self.assertEqual(self.counters(), {})
+                self.assertEqual(self.executions(), [])
+                self.cancelled_while_locked(number, "plan", "w3", "--goal", "g")
+                self.assertEqual(self.counters("w3"), {})
+                self.assertIsNone(agent_fleet.Wave(self.repo, "w3").store.read("intent"))
+
+    def test_the_lock_wait_is_bounded(self):
+        self.approved()
+        with mock.patch.object(agent_fleet, "LINEAGE_WAIT_SECONDS", 0.3):
+            holder = fleet_state.Store(self.repo.parent / "repo-fleet")
+            with holder.lock("lineage"):
+                self.assert_refused("work", "w1", "--task", "P2-T2", needle="not free")
+                self.assert_refused("approve", "w1", "--yes", needle="not free")
+        self.assertEqual((self.counters(), self.executions()), ({}, []))
+        self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 0, self.errors.getvalue())
+
+    def test_cancellation_is_rechecked_after_the_lineage_check(self):
+        self.approved()
+        real = agent_fleet.lineage
+
+        def interrupted(*args):
+            real(*args)
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.2)
+
+        with mock.patch.object(agent_fleet, "lineage", interrupted):
+            self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 128 + signal.SIGTERM)
+        self.assertEqual((self.backend.preflights, self.counters()), ([], {}))
 
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()
