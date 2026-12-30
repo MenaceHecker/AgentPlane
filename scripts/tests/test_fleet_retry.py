@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent), str(HERE.parent / "lib")]
 import agent_fleet  # noqa: E402
 import fleet_fake  # noqa: E402
+import fleet_process  # noqa: E402
 import fleet_retry  # noqa: E402
 import fleet_state  # noqa: E402
 from fleet_repo import FleetRepo  # noqa: E402
@@ -605,18 +606,20 @@ class CommandTests(FleetRepo):
         def broken(ws):
             return 7
 
-        real = agent_fleet.reserve
+        real = agent_fleet.lineage_lock
         first, second = Counting(planner=broken), Counting(planner=broken)
+        done = []
 
-        def interleave(wave, limit, *specs):
-            if wave.name == "w3":  # past its first check, not yet charged
+        def interleave(wave):
+            if wave.name == "w3" and not done:  # set up, about to take the lock
+                done.append(True)
                 mine = self.output, self.errors
                 self.assertEqual(self.main("plan", "w1", "--goal", "same",
                                            "--attempt-limit", "1", backend=first), 1)
                 self.output, self.errors = mine
-            return real(wave, limit, *specs)
+            return real(wave)
 
-        with mock.patch.object(agent_fleet, "reserve", interleave):
+        with mock.patch.object(agent_fleet, "lineage_lock", interleave):
             self.assertEqual(self.main("plan", "w3", "--goal", "same",
                                        "--attempt-limit", "1", backend=second), 1)
         self.assertIn("--renews w1", self.errors.getvalue())
@@ -865,6 +868,122 @@ sys.exit(code)
         self.assertIsNone(self.link("w1"))
         self.assertEqual(self.go("status", "W1"), 1)
         self.assertIn("letter case", self.errors.getvalue())
+
+    def planner_wave(self, name, backend):
+        wave = agent_fleet.Wave(self.repo, name, backend)
+        wave.supervisor = agent_fleet.fleet_process.Supervisor(wave.store, 1, 30)
+        return wave
+
+    def planner_args(self, renews=None):
+        return argparse.Namespace(base="main", yes=True, attempt_limit=None, goal="g",
+                                  width=3, renews=renews, reason=renews and "r")
+
+    def test_related_planners_cannot_overlap(self):
+        """Hold w1 between planner setup and its charge while w3 tries the same goal."""
+        entered, release = threading.Barrier(2), threading.Event()
+        real = agent_fleet.claim
+        backends = {name: Counting(planner=lambda ws: 7) for name in ("w1", "w3")}
+        running, overlapped, errors = [], [], {}
+        finish = threading.Event()
+
+        def role(ws):
+            overlapped.extend(running)
+            running.append(ws.spec.execution_id)
+            finish.wait(10)
+            running.pop()
+            return 7
+
+        def paused(wave, limit, *specs):
+            if wave.name == "w1":
+                entered.wait(timeout=10)  # intent sealed, nothing charged yet
+                release.wait(timeout=10)
+            return real(wave, limit, *specs)
+
+        def plan(name):
+            backends[name].roles["planner"] = role
+            try:
+                agent_fleet.cmd_plan(self.planner_wave(name, backends[name]),
+                                     self.planner_args())
+            except agent_fleet.FleetError as error:
+                errors[name] = str(error)
+
+        with mock.patch.object(agent_fleet, "claim", paused), \
+                contextlib.redirect_stdout(io.StringIO()):
+            first = threading.Thread(target=plan, args=("w1",))
+            second = threading.Thread(target=plan, args=("w3",))
+            first.start()
+            entered.wait(timeout=10)
+            second.start()
+            second.join(timeout=1)
+            self.assertTrue(second.is_alive())  # it cannot pass w1's setup
+            self.assertEqual(backends["w3"].preflights, [])
+            release.set()
+            second.join(timeout=20)  # refused while w1 is still running
+            refused_while_running = dict(errors)
+            finish.set()
+            first.join(timeout=20)
+        self.assertFalse(first.is_alive() or second.is_alive())
+        self.assertIn("not proved over", refused_while_running["w3"])
+        self.assertEqual(overlapped, [])
+        self.assertEqual((backends["w3"].preflights, self.used("planner", wave="w3")), ([], 0))
+        self.assertIsNone(agent_fleet.Wave(self.repo, "w3").store.read("intent"))
+
+    def test_the_lock_is_free_during_preflight(self):
+        holder = fleet_state.Store(self.repo.parent / "repo-fleet")
+        backend = Counting(planner=lambda ws: 7)
+
+        def preflight(role, limit):
+            with holder.lock("lineage", wait=0):
+                backend.preflights.append(role)
+            return fleet_fake.sandbox.policy(role)
+
+        backend.preflight = preflight
+        self.assertEqual(self.main("plan", "w1", "--goal", "g", backend=backend), 1)
+        self.assertEqual(backend.preflights, ["planner"])
+
+    def crash_planning(self, at, *prior):
+        """A simulated crash on the write of one record: locks drop, no cleanup."""
+        real = fleet_state.Store.write
+
+        def crash(store, name, record):
+            if name.startswith(at):
+                raise KeyboardInterrupt(name)
+            return real(store, name, record)
+
+        with mock.patch.object(fleet_state.Store, "write", crash), \
+                mock.patch.object(fleet_process.Supervisor, "abandon", lambda *a: None), \
+                self.assertRaises(KeyboardInterrupt):
+            self.main("plan", "w1", "--goal", "g", "--attempt-limit", "2", *prior,
+                      backend=Counting())
+
+    def test_a_crash_during_planner_setup_cannot_skip_the_claim(self):
+        cases = {"intent": 0, "plan-intent": 0, "renewal": 0, "attempts-planner": 0,
+                 "execution-": 1}  # record whose write dies -> attempts already charged
+        for at, charged in cases.items():
+            with self.subTest(at):
+                self.reset()
+                prior = ()
+                if at == "renewal":
+                    self.assertEqual(self.broken_plan("w0"), 1)
+                    prior = ("--renews", "w0", "--reason", "r")
+                self.crash_planning(at, *prior)
+                self.assertEqual(self.used("planner"), charged)
+                self.assertEqual(self.executions(), [])
+                # a related wave may go first: w1 started nothing
+                self.assertEqual(self.broken_plan("w3"), 1)
+                self.assertEqual(self.backend.preflights, ["planner"])
+                self.lose("", "planner", wave="w3")
+                before = self.used("planner")
+                # resuming w1 goes through the claim again and sees w3
+                self.assertEqual(self.go("plan", "w1", "--goal", "g", "--attempt-limit", "2",
+                                         *prior), 1)
+                self.assertIn("not proved over", self.errors.getvalue())
+                self.assertEqual((self.backend.preflights, self.used("planner")), ([], before))
+                self.collect("w3")
+                self.assertEqual(self.go("plan", "w1", "--goal", "g", "--attempt-limit", "2",
+                                         *prior, planner=lambda ws: 7), 1)
+                self.assertEqual(self.backend.preflights, ["planner"])
+                self.assertEqual(self.used("planner"), charged + 1)
 
     def test_renewal_needs_a_reason_and_a_real_wave(self):
         self.seed_plan()

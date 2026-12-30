@@ -223,25 +223,31 @@ def input_digest(spec):
 def reserve(wave, limit, *specs):
     """Charge every spec one attempt before any of them reaches the backend."""
     wave.supervisor.check()
-    tasks = sorted({s.task for s in specs if s.task})
-    if not tasks and specs[0].role != "planner":  # a wave role repeats every task
-        tasks = [t["id"] for t in wave.manifest()["tasks"]]
     with lineage_lock(wave):
-        linked = linked_waves(wave)
-        lineage(wave, tasks, linked)
-        if specs[0].role == "planner":  # again: it may have been used up since
-            check_planner(wave, wave.store.read("plan-intent")["goal"], linked)
-        wave.supervisor.check()  # the last point where cancelling costs nothing
-        fleet_retry.reserve(wave.store, [
-            (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
-            for s in specs], limit)
-        try:  # visible to other waves before the lock is released
-            for spec in specs:
-                wave.supervisor.register(spec)
-        except BaseException:
-            for spec in specs:
-                wave.supervisor.abandon(spec)
-            raise
+        claim(wave, limit, *specs)
+
+
+def claim(wave, limit, *specs):
+    """Validate lineage, charge and record the executions. Needs the lineage lock."""
+    tasks = sorted({s.task for s in specs if s.task})
+    planner = specs[0].role == "planner"
+    if not tasks and not planner:  # a wave role repeats every task
+        tasks = [t["id"] for t in wave.manifest()["tasks"]]
+    linked = linked_waves(wave)
+    lineage(wave, tasks, linked)
+    if planner:  # again: it may have been used up since
+        check_planner(wave, wave.store.read("plan-intent")["goal"], linked)
+    wave.supervisor.check()  # the last point where cancelling costs nothing
+    fleet_retry.reserve(wave.store, [
+        (fleet_retry.counter(s.role, s.task, s.lens), s.execution_id, input_digest(s))
+        for s in specs], limit)
+    try:  # visible to other waves before the lock is released
+        for spec in specs:
+            wave.supervisor.register(spec)
+    except BaseException:
+        for spec in specs:
+            wave.supervisor.abandon(spec)
+        raise
 
 
 def execute(wave, spec):
@@ -308,14 +314,14 @@ def lineage_lock(wave):
         raise FleetError(str(error))
 
 
-def check_collected(wave, tasks, linked):
+def check_collected(wave, tasks, linked, goal=None):
     """Refuse to repeat work while another wave may still be running it.
 
     A linked wave blocks on any uncollected execution. Another wave blocks on one
     for these tasks, or on a wave role if it approved one of them or planned the
     same goal. Nothing here clears a record.
     """
-    goal = (wave.store.read("plan-intent") or {}).get("goal")
+    goal = goal or (wave.store.read("plan-intent") or {}).get("goal")
     for state in sorted(wave.home.parent.glob("*/state")):
         name = state.parent.name
         if name == wave.name:
@@ -333,7 +339,7 @@ def check_collected(wave, tasks, linked):
                                  f"({execution}); inspect it before continuing")
 
 
-def lineage(wave, tasks, linked):
+def lineage(wave, tasks, linked, goal=None):
     """Refuse to repeat another wave's work unless its records allow it.
 
     First, nothing it may still be running. Then, exhausted work needs the
@@ -342,7 +348,7 @@ def lineage(wave, tasks, linked):
     A task's own counters follow it. The trial check and synthesizer counters of
     a wave follow every task that wave approved.
     """
-    check_collected(wave, tasks, linked)
+    check_collected(wave, tasks, linked, goal)
     wave_roles = [fleet_retry.counter("check"), fleet_retry.counter("synthesizer")]
     for name, store in other_waves(wave):
         if name in linked:
@@ -418,8 +424,16 @@ def cmd_plan(wave, args):
     if ref_value(wave.root, wave.plan_branch):
         raise FleetError(f"{wave.plan_branch} already exists")
     wanted = {"base": base, "goal": args.goal, "width": args.width}
-    with lineage_lock(wave):  # no link can appear between the check and the write
+    files = read_tree(wave.root, base)
+    state = staged(wave.plan_branch, base, files)
+    prompt = PLAN_PROMPT.format(goal=args.goal, wave=wave.name, width=args.width,
+                                base=base, manifest=wave.manifest_path)
+    spec = make_spec("planner", "", prompt, files, state)
+    # One hold from the first check to the durable claim, so no related wave can
+    # act in between. Nothing is written if a check refuses.
+    with lineage_lock(wave):
         linked = linked_waves(wave, args)
+        lineage(wave, [], linked, args.goal)
         check_planner(wave, args.goal, linked)
         limit = fleet_retry.seal(wave.store, wave.name, POLICY_REVISION,
                                  args.attempt_limit)["attempt_limit"]
@@ -432,14 +446,9 @@ def cmd_plan(wave, args):
                 raise FleetError(f"planning intent is sealed and differs in {changed}; "
                                  "use a new wave")
         record_renewal(wave, args)
+        claim(wave, limit, spec)
     print(f"attempt limit {limit} sealed for wave {wave.name}")
-    files = read_tree(wave.root, base)
-    state = staged(wave.plan_branch, base, files)
-    prompt = PLAN_PROMPT.format(goal=args.goal, wave=wave.name, width=args.width,
-                                base=base, manifest=wave.manifest_path)
-    spec = make_spec("planner", "", prompt, files, state)
-    reserve(wave, limit, spec)
-    code, export = execute(wave, spec)
+    code, export = execute(wave, spec)  # job slot and preflight are outside the lock
     if code != 0:
         raise FleetError(f"planner exited {code}")
     changed = fleet_paths.check_role_export(
