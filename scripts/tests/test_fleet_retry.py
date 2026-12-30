@@ -781,8 +781,11 @@ sys.exit(code)
         with mock.patch.object(agent_fleet, "LINEAGE_WAIT_SECONDS", 0.3):
             holder = fleet_state.Store(self.repo.parent / "repo-fleet")
             with holder.lock("lineage"):
-                self.assert_refused("work", "w1", "--task", "P2-T2", needle="not free")
-                self.assert_refused("approve", "w1", "--yes", needle="not free")
+                for argv in (("work", "w1", "--task", "P2-T2"), ("approve", "w1", "--yes")):
+                    started = time.monotonic()
+                    self.assert_refused(*argv, needle="not free")
+                    # far above the 0.3s bound, far below a bound that was ignored
+                    self.assertLess(time.monotonic() - started, 8, argv)
         self.assertEqual((self.counters(), self.executions()), ({}, []))
         self.assertEqual(self.go("work", "w1", "--task", "P2-T2"), 0, self.errors.getvalue())
 
