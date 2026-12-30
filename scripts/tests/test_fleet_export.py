@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -427,7 +428,6 @@ class ParserTests(CollectorBase):
             "no trailer": exporter.MAGIC + good,
             "truncated data": exporter.MAGIC + entry(b"a", size=10, data=b"12"),
             "truncated trailer": stream(good)[:-3],
-            "trailing data": stream(good) + b"x",
             "wrong count": stream(good, count=2),
             "wrong digest": stream(good, sha256="0" * 64),
             "wrong length": stream(good, bytes=1),
@@ -478,6 +478,12 @@ class ParserTests(CollectorBase):
             exporter.parse(Source(claim), self.limits)
         self.assertEqual(Source.asked, 0)
 
+    def test_data_after_the_trailer_is_refused_at_release(self):
+        source = io.BytesIO(stream(entry(b"a")) + b"x")
+        exporter.parse(source, self.limits)
+        with self.assertRaises(exporter.ExportError):
+            exporter.end_of_stream(source)
+
     def test_non_utf8_names_stay_bytes(self):
         snapshot = self.parse(stream(entry(b"\xff\n", data=b"x")))
         self.assertEqual(list(snapshot["files"]), [b"\xff\n"])
@@ -490,6 +496,32 @@ class EntrypointTests(CollectorBase):
     def serve(self, data):
         out = io.BytesIO()
         return entrypoint.serve(io.BytesIO(data), out, self.root), out.getvalue()
+
+    def test_a_capture_completes_while_the_collector_stays_mounted(self):
+        self.put("a", b"1234")
+        wrapper = ("import sys;sys.path.insert(0,sys.argv[1]);import entrypoint;"
+                   "sys.exit(entrypoint.main(['60'], root=sys.argv[2]))")
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-c", wrapper, str(SCRIPTS / "fleet"), str(self.root)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        watchdog = threading.Timer(20, process.kill)
+        watchdog.start()
+        try:
+            process.stdin.write(self.request())
+            process.stdin.flush()
+            started = time.monotonic()
+            snapshot = exporter.parse(process.stdout, self.limits)
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertEqual(snapshot["files"][b"a"][1], b"1234")
+            self.assertIsNone(process.poll())  # still holding the volume
+            process.stdin.close()
+            exporter.end_of_stream(process.stdout)
+            self.assertEqual(process.wait(timeout=20), 0)
+        finally:
+            watchdog.cancel()
+            process.kill()
+            process.wait()
+            process.stdout.close()
 
     def test_nothing_is_read_until_asked(self):
         self.assertEqual(self.serve(b""), (0, b""))

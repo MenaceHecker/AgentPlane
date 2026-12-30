@@ -6,7 +6,9 @@ snapshot in memory and never creates a host path. Standard library only, so the
 collector image holds nothing else.
 
 Stream: a magic line; per entry one JSON header line and `size` raw bytes; one
-JSON trailer line with the counts and the SHA-256 of everything before it; EOF.
+JSON trailer line with the counts and the SHA-256 of everything before it. The
+collector stays mounted afterwards, so the end of the stream is checked only when
+it is released.
 """
 
 import base64
@@ -170,6 +172,9 @@ def _path(encoded, limits):
 def parse(stream, limits, expired=lambda: False):
     """Return {"files": {path: (mode, bytes)}, "dirs": {path: mode}, "sha256": hex}.
 
+    Stops at the trailer. Nothing may be published until `end_of_stream` has
+    also passed, after the collector is gone.
+
     `expired` is checked between reads. A read that never returns is the
     caller's to interrupt, by ending the process that feeds the stream.
     """
@@ -241,6 +246,10 @@ def parse(stream, limits, expired=lambda: False):
               "sha256": digest.hexdigest()}
     if header != wanted or header["end"] is not True:
         raise ExportError("trailer does not match the stream")
+    return {"files": files, "dirs": dirs, "sha256": digest.hexdigest()}
+
+
+def end_of_stream(stream):
+    """Refuse anything the collector wrote after its trailer."""
     if stream.read(1):
         raise ExportError("data after the trailer")
-    return {"files": files, "dirs": dirs, "sha256": digest.hexdigest()}
