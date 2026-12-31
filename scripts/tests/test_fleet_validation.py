@@ -562,7 +562,9 @@ def drive(text):
     sys.exit(fleet_validate.main(spec["argv"], lambda: Persisted(spec)))
 
 
-class InterruptionTests(Base):
+class ProcessBase(Base):
+    """Runs the probe and recovery as real processes over a persisted fake."""
+
     def command(self, name, at=None, faults=None, policy=None, recover=False):
         directory = self.tmp / f"fake-{name}"
         directory.mkdir(exist_ok=True)
@@ -605,6 +607,8 @@ class InterruptionTests(Base):
     def result(self, name):
         return json.loads((self.tmp / f"evidence-{name}/result.json").read_text())
 
+
+class InterruptionTests(ProcessBase):
     # Each boundary of the first probe case; the first occurrence of a create or
     # start belongs to the probe's own bystander fixture.
     BOUNDARIES = (("volume-create", 2), ("create", 2), ("start", 2), ("capture", 1),
@@ -786,6 +790,163 @@ class InterruptionTests(Base):
                              text=True, timeout=60)
         self.assertEqual(run.returncode, 2, run.stderr)
         self.assertEqual(len(self.daemon("refuse")["history"]), calls)
+
+
+class ReconciliationTests(ProcessBase):
+    """Review r8: what the journal says was removed is not proof of absence."""
+
+    def killed_at(self, name, verb="capture", nth=1):
+        self.plant_bystander(name)
+        when = "after" if verb.endswith("create") else "before"
+        self.process(name, at=[verb, when, nth, "SIGKILL"])
+        return self.tmp / f"evidence-{name}" / "journal.jsonl"
+
+    def lines(self, journal):
+        return [json.loads(line) for line in journal.read_text().splitlines()]
+
+    def append(self, journal, *records):
+        with open(journal, "a") as out:
+            for record in records:
+                out.write((record if isinstance(record, str) else json.dumps(record)) + "\n")
+
+    def resources(self, name):
+        """The run's resources the fake daemon holds, containers then volumes."""
+        state = self.daemon(name)
+        return ([c["name"] for k, c in state["containers"].items() if k != "other"],
+                [v for v in state["volumes"] if v != "theirs"])
+
+    def forge_removed(self, name, journal):
+        containers, volumes = self.resources(name)
+        self.assertTrue(containers and volumes, "nothing left to hide")
+        gone = {r["removed"] for r in self.lines(journal) if "removed" in r}
+        held = [n for n in containers + volumes if n not in gone]
+        self.append(journal, *({"removed": n} for n in held))
+        self.assertEqual(fleet_validate.journaled(journal.parent), {})  # the journal looks clean
+        return containers, volumes
+
+    def removals(self, name):
+        return [v for v in self.daemon(name)["history"] if v in ("rm", "volume-rm")]
+
+    def test_a_forged_removal_does_not_hide_a_resource(self):
+        journal = self.killed_at("forged")
+        self.forge_removed("forged", journal)
+        run = self.process("forged", recover=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assert_only_the_bystander_is_left("forged")  # found and removed, not forgotten
+        done = self.removals("forged")
+        again = self.process("forged", recover=True)
+        self.assertEqual((again.returncode, self.removals("forged")), (0, done), again.stderr)
+
+    def test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported(self):
+        for label, change in (("labels", "agentplane.fleet.execution"), ("id", None)):
+            name = f"forged-{label}"
+            with self.subTest(label):
+                journal = self.killed_at(name)
+                containers, _ = self.forge_removed(name, journal)
+                state = self.daemon(name)
+                key = next(k for k, c in state["containers"].items() if c["name"] == containers[-1])
+                if change:
+                    state["containers"][key]["labels"][change] = "someone-else"
+                else:
+                    state["containers"]["idX"] = state["containers"].pop(key)
+                    key = "idX"
+                (self.tmp / f"fake-{name}/state.pickle").write_bytes(pickle.dumps(state))
+                for _ in range(2):
+                    run = self.process(name, recover=True)
+                    self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+                    self.assertIn(containers[-1], run.stdout)
+                    self.assertIn(key, self.daemon(name)["containers"])
+
+    def test_a_forged_removal_with_an_unreadable_daemon_is_not_success(self):
+        journal = self.killed_at("forged-down")
+        containers, volumes = self.forge_removed("forged-down", journal)
+        run = self.process("forged-down", recover=True, faults={"down_after_context": True})
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertEqual(self.resources("forged-down"), (containers, volumes))
+        for name in containers + volumes:
+            self.assertIn(name, run.stdout)
+        run = self.process("forged-down", recover=True)  # the daemon is back
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assert_only_the_bystander_is_left("forged-down")
+
+    def test_removal_before_any_create_reply_is_refused(self):
+        for when in ("create", "volume-create"):  # the resource exists, unanswered
+            name = f"unanswered-{when}"
+            with self.subTest(when):
+                journal = self.killed_at(name, when, 2)
+                intent = [r for r in self.lines(journal) if "creating" in r][-1]["name"]
+                before = self.daemon(name)["history"]
+                self.append(journal, {"removed": intent})
+                run = self.process(name, recover=True)
+                self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+                self.assertIn(intent, run.stderr)
+                self.assertEqual(self.daemon(name)["history"], before)
+
+    def test_impossible_and_malformed_sequences_refuse_before_docker(self):
+        journal = self.killed_at("shapes")
+        original = journal.read_text()
+        records = self.lines(journal)
+        made = [r for r in records if "created" in r and r["id"] != r["created"]]
+        volume = next(r["name"] for r in records if r.get("creating") == "volume")
+        first, second = made[0], made[1]
+        unanswered = {"creating": "writer", "label": "export", "execution": "a" * 12 + "-x",
+                      "name": "agentplane-probe-" + "a" * 12 + "-1"}
+        removed = {"removed": first["created"]}
+        cases = {
+            "removed unknown": [{"removed": "agentplane-probe-" + "b" * 12 + "-1"}],
+            "removed twice": [removed, removed],
+            "created after removed": [removed, first],
+            "created twice": [first],
+            "created unknown": [{"created": "nothing", "id": "i1"}],
+            "created after refused": [unanswered, {"refused": unanswered["name"]},
+                                      {"created": unanswered["name"], "id": "i1"}],
+            "refused after created": [{"refused": first["created"]}],
+            "reused id": [unanswered, {"created": unanswered["name"], "id": second["id"]}],
+            "volume with another id": [dict(unanswered, creating="volume", label="export",
+                                            name="agentplane-export-" + "c" * 32),
+                                       {"created": "agentplane-export-" + "c" * 32, "id": volume}],
+            "id that is not an id": [unanswered, {"created": unanswered["name"], "id": "a b"}],
+            "retained unknown": [{"retained": "nothing", "reason": "x"}],
+            "unknown event": [{"vanished": first["created"]}],
+            "two events": [{"removed": first["created"], "refused": first["created"]}],
+            "extra field": [dict(removed, note="x")],
+            "not an object": ["[]"],
+            "duplicate key": ['{"removed": "a", "removed": "b"}'],
+            "blank": [""],
+        }
+        before = self.daemon("shapes")["history"]
+        for label, extra in cases.items():
+            journal.write_text(original)
+            self.append(journal, *extra)
+            with self.subTest(label):
+                run = self.process("shapes", recover=True)
+                self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+                self.assertIn("refused:", run.stderr)
+        self.assertEqual(self.daemon("shapes")["history"], before)
+
+    def test_recovery_after_a_torn_line_can_be_repeated(self):
+        journal = self.killed_at("torn")
+        torn = '{"creating": "writer", "name": "agentplane-probe-theirs'
+        with open(journal, "a") as out:
+            out.write(torn)
+        for attempt in range(2):
+            run = self.process("torn", recover=True)
+            self.assertEqual(run.returncode, 0, f"{attempt}: {run.stdout}{run.stderr}")
+        self.assert_only_the_bystander_is_left("torn")  # nothing guessed from the fragment
+        self.assertIn(torn, (journal.parent / "journal.torn").read_text())
+
+    def test_a_completed_run_reconciles_every_intent_and_removes_nothing(self):
+        self.plant_bystander("complete")
+        run = self.process("complete")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        start, done = len(self.daemon("complete")["history"]), self.removals("complete")
+        run = self.process("complete", recover=True)
+        self.assertEqual((run.returncode, self.removals("complete")), (0, done), run.stderr)
+        journal = self.tmp / "evidence-complete/journal.jsonl"
+        intents = [r for r in self.lines(journal) if "creating" in r]
+        inspected = [v for v in self.daemon("complete")["history"][start:]
+                     if v in ("inspect", "volume-inspect")]
+        self.assertEqual(len(inspected), len(intents))
 
 
 if __name__ == "__main__":

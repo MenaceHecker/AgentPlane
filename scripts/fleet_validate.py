@@ -9,8 +9,9 @@ Passing it validates these primitives on the recorded versions, nothing else.
 It does not enable the fleet.
 
 An interrupted probe cleans up before it exits. If it could not (it was killed,
-or the daemon failed), `export-probe-recover --evidence DIR` removes what that
-run's journal records and Docker confirms, and reports the rest. A create that
+or the daemon failed), `export-probe-recover --evidence DIR` checks with Docker
+every resource that run's journal asked for, including those it records as
+removed, removes what is provably the run's, and reports the rest. A create that
 never got a reply and is not listed stays reported: it may still appear.
 """
 
@@ -327,10 +328,14 @@ class Ledger:
                 record["id"] = found["Id"]  # recovers a lost create reply
                 if found["State"]["Running"]:
                     self.stop(found["Id"])
+            if record["pending"]:  # it exists, so record that before removing it
+                self.log("journal.jsonl", {"created": name, "id": record["id"]})
+                record["pending"] = False
             code, _ = self.call(*(["volume", "rm"] if volume else ["rm"]), record["id"])
             if code:
                 return "removal failed"
-        self.log("journal.jsonl", {"removed": name})
+        if not record.get("removed"):  # recovery may be confirming an earlier removal
+            self.log("journal.jsonl", {"removed": name})
         del self.owned[name]
         return ""
 
@@ -753,52 +758,119 @@ class Probe(Ledger):
         self.remove(list(self.owned))
 
 
-def journaled(evidence):
-    """The resources a run recorded and did not record as removed."""
+# Every journal line is exactly one of these; the last is an export session phase.
+EVENTS = (
+    {"creating", "name", "execution", "label"},
+    {"created", "id"},
+    {"refused"},
+    {"removed"},
+    {"retained", "reason"},
+    {"channel"},
+    {"execution", "phase", "failed", "volume", "writer", "collector"},
+)
+
+
+def intents(evidence):
+    """Every create a run asked for, with what its journal says happened since.
+
+    The journal is checked as a history: an event that this program could not
+    have written, in that order, refuses the whole journal. What it records as
+    removed is still to be confirmed with Docker.
+    """
     try:
         text = (Path(evidence) / "journal.jsonl").read_text()
     except (OSError, UnicodeDecodeError) as error:
         raise Refused(f"no readable journal: {error}")
-    owned, seen = {}, set()
+    found, ids = {}, set()
+
+    def require(condition, why):
+        if not condition:
+            raise Refused(f"the journal is damaged: {why}")
+
+    def known(name):
+        require(isinstance(name, str) and name in found, f"event for unknown {name!r}")
+        return found[name]
+
     for line in text.split("\n")[:-1]:  # an unterminated last line was never complete
         try:
-            record = json.loads(line)
-            if "creating" in record:
-                kind, name = record["creating"], record["name"]
-                run = EXECUTION.fullmatch(record["execution"])
-                if kind == "volume":
-                    named = VOLUME_NAME.fullmatch(name) and record["label"] == "export"
-                else:
-                    match = CONTAINER_NAME.fullmatch(name)
-                    named = (kind in ("writer", "collector") and match and run
-                             and match[1] == run[1]
-                             and record["label"] in ("export", "bystander"))
-                if not named or not run or name in seen:
-                    raise Refused(f"the journal is ambiguous about {name!r}")
-                seen.add(name)
-                owned[name] = {"kind": "volume" if kind == "volume" else "container",
-                               "id": name if kind == "volume" else None,
-                               "execution": record["execution"], "label": record["label"],
-                               "pending": True}
-            elif "created" in record and record["created"] in owned:
-                owned[record["created"]].update(id=record["id"], pending=False)
-            elif "refused" in record and record["refused"] in owned:
-                owned[record["refused"]]["pending"] = False
-            elif "removed" in record:
-                owned.pop(record["removed"], None)
-        except (ValueError, KeyError, TypeError) as error:
-            raise Refused(f"the journal is damaged: {type(error).__name__}")
-    return owned
+            record = json.loads(line, object_pairs_hook=exporter._pairs)
+        except (ValueError, RecursionError, exporter.ExportError) as error:
+            require(False, type(error).__name__)
+        require(isinstance(record, dict) and set(record) in EVENTS, "unknown event")
+        if "creating" in record:
+            kind, name, execution, label = (record[k] for k in
+                                            ("creating", "name", "execution", "label"))
+            require(all(isinstance(v, str) for v in (kind, name, execution, label)),
+                    "a create intent is not text")
+            run = EXECUTION.fullmatch(execution)
+            if kind == "volume":
+                named = VOLUME_NAME.fullmatch(name) and label == "export"
+            else:
+                match = CONTAINER_NAME.fullmatch(name)
+                named = (kind in ("writer", "collector") and match and run
+                         and match[1] == run[1] and label in ("export", "bystander"))
+            require(named and run and name not in found, f"ambiguous about {name!r}")
+            found[name] = {"kind": "volume" if kind == "volume" else "container",
+                           "id": name if kind == "volume" else None, "execution": execution,
+                           "label": label, "pending": True, "removed": False}
+        elif "created" in record:
+            name, identity = record["created"], record["id"]
+            entry = known(name)
+            require(entry["pending"] and not entry["removed"], f"second reply for {name!r}")
+            require(isinstance(identity, str) and re.fullmatch(r"[A-Za-z0-9_.-]+", identity)
+                    and identity not in ids, f"impossible id for {name!r}")
+            require(entry["kind"] != "volume" or identity == name, f"another id for {name!r}")
+            ids.add(identity)
+            entry.update(id=identity, pending=False)
+        elif "refused" in record:
+            entry = known(record["refused"])
+            require(entry["pending"] and not entry["removed"],
+                    f"second reply for {record['refused']!r}")
+            entry["pending"] = False
+        elif "removed" in record:
+            entry = known(record["removed"])
+            require(not entry["pending"],
+                    f"{record['removed']!r} is marked removed before any create reply; "
+                    "check Docker for it")
+            require(not entry["removed"], f"{record['removed']!r} is removed twice")
+            entry["removed"] = True
+        elif "retained" in record:
+            known(record["retained"])
+    return found
+
+
+def journaled(evidence):
+    """The resources a run's journal does not record as removed."""
+    return {name: entry for name, entry in intents(evidence).items() if not entry["removed"]}
+
+
+def drop_torn_line(evidence):
+    """Set aside an unterminated last line, so that appending cannot join it."""
+    path = Path(evidence) / "journal.jsonl"
+    data = path.read_bytes()
+    whole = data.rfind(b"\n") + 1
+    if whole == len(data):
+        return
+    with open(path.with_name("journal.torn"), "ab") as out:
+        out.write(data[whole:] + b"\n")
+        out.flush()
+        os.fsync(out.fileno())
+    with open(path, "r+b") as out:
+        out.truncate(whole)
+        os.fsync(out.fileno())
 
 
 def recover(arguments, docker, signals):
+    """Reconcile every create intent with Docker, whatever the journal says
+    happened to it. Success means each was confirmed absent or removed."""
     if not arguments.ack_owner_docker:
         raise Refused("recovery runs Docker: the owner must pass --ack-owner-docker")
-    journaled(arguments.evidence)  # refuse before looking for Docker
+    intents(arguments.evidence)  # refuse before looking for Docker
     signals.closing = True  # this is cleanup; let it finish
     ledger = Ledger(docker(), arguments.evidence, signals)
     ledger.lock()
-    ledger.owned = journaled(arguments.evidence)
+    ledger.owned = intents(arguments.evidence)
+    drop_torn_line(arguments.evidence)
     if ledger.owned:
         ledger.local_context()
         ledger.remove(list(ledger.owned))
