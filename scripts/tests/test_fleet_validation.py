@@ -691,6 +691,22 @@ class InterruptionTests(Base):
                     self.assertEqual((second.returncode, removals()),
                                      (first.returncode, done), second.stderr)
 
+    def test_a_kill_late_in_the_run_is_still_recovered(self):
+        """Names must stay unique after removals, or the journal is ambiguous."""
+        for verb, nth in (("create", 6), ("start", 12), ("capture", 3)):
+            name = f"late-{verb}"
+            with self.subTest(name):
+                self.plant_bystander(name)
+                run = self.process(name, at=[verb, "after", nth, "SIGKILL"])
+                self.assertEqual(run.returncode, -signal.SIGKILL, run.stderr)
+                journal = (self.tmp / f"evidence-{name}/journal.jsonl").read_text()
+                made = [r["name"] for r in map(json.loads, journal.splitlines())
+                        if r.get("creating") in ("writer", "collector")]
+                self.assertEqual(len(made), len(set(made)))
+                run = self.process(name, recover=True)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assert_only_the_bystander_is_left(name)
+
     def test_recovery_interrupted_or_killed_can_be_run_again(self):
         for number, code in (("SIGTERM", 0), ("SIGKILL", -signal.SIGKILL)):
             for verb in ("rm", "volume-rm"):

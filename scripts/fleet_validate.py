@@ -18,6 +18,7 @@ import argparse
 import contextlib
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -358,6 +359,7 @@ class Probe(Ledger):
         self.run = os.urandom(6).hex()
         self.checks = []
         self.channels = []
+        self.numbers = itertools.count()  # a name is never used twice in a run
         self.image_env = None
 
     # --- evidence ------------------------------------------------------------
@@ -409,7 +411,7 @@ class Probe(Ledger):
                 "options": found["Options"], "labels": found["Labels"]}
 
     def container(self, kind, execution, volume, limits, command=(), label="export"):
-        name = f"agentplane-probe-{self.run}-{len(self.owned)}"
+        name = f"agentplane-probe-{self.run}-{next(self.numbers)}"
         readonly = "" if kind == "writer" else ",readonly"
         args = ["create", "--pull", "never", "--name", name,
                 "--label", f"{sandbox.LABEL}={label}",
