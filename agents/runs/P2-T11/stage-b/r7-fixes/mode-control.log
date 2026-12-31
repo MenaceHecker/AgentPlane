@@ -1,0 +1,15 @@
+control: special-mode rule removed from a copy
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o4000', on='file')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o4000', on='directory')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o4000', on='volume root')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o2000', on='file')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o2000', on='directory')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o2000', on='volume root')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o1000', on='file')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o1000', on='directory')
+FAIL: test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) (bit='0o1000', on='volume root')
+FAIL: test_special_mode_bits_set_on_disk_are_refused (test_fleet_export.CollectorTests.test_special_mode_bits_set_on_disk_are_refused) [0o4000]
+FAIL: test_special_mode_bits_set_on_disk_are_refused (test_fleet_export.CollectorTests.test_special_mode_bits_set_on_disk_are_refused) [0o2000]
+FAIL: test_special_mode_bits_set_on_disk_are_refused (test_fleet_export.CollectorTests.test_special_mode_bits_set_on_disk_are_refused) [0o1000]
+Ran 2 tests in 0.006s
+FAILED (failures=12)

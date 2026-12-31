@@ -1,0 +1,10 @@
+signal handlers installed: DETECTED exit=1 ['Ran 1 test in 2.966s']
+creation defers signals (lost reply becomes unconfirmed): DETECTED exit=1 ['Ran 1 test in 3.164s']
+cleanup ignores further signals: DETECTED exit=1 ['Ran 1 test in 0.215s']
+label check: DETECTED exit=1 ['Ran 1 test in 0.603s']
+unlisted is not assumed when listing fails: DETECTED exit=1 ['Ran 1 test in 0.197s']
+unanswered create is retained: DETECTED exit=1 ['Ran 1 test in 3.928s']
+duplicate journal entries refused: DETECTED exit=1 ['Ran 1 test in 0.581s']
+one run at a time: DETECTED exit=1 ['Ran 1 test in 0.491s']
+capture deadline: DETECTED (did not finish in 300 s)
+abort kills the group: DETECTED exit=1 ['Ran 1 test in 60.078s']

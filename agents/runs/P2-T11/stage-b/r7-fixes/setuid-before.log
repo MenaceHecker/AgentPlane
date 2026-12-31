@@ -1,0 +1,16 @@
+$ python3 -I .../drop-setuid.py  (tree at 4a23780)
+F
+======================================================================
+FAIL: test_unsupported_entries_fail_the_whole_export (test_fleet_export.CollectorTests.test_unsupported_entries_fail_the_whole_export) [setuid]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_export.py", line 399, in test_unsupported_entries_fail_the_whole_export
+    with self.assertRaises(exporter.ExportError):
+         ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ExportError not raised
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (failures=1)
+exit 1

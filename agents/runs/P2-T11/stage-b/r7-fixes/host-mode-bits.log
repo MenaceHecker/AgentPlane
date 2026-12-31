@@ -1,0 +1,14 @@
+host chmod behaviour, 2026-12-31T12:56:23Z
+TMPDIR /var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/ -> /var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T
+['var', 'folders'] file 0o4000 -> 0o4755 gid 20 in groups True
+['var', 'folders'] file 0o2000 -> 0o2755 gid 20 in groups True
+['var', 'folders'] file 0o1000 -> 0o1755 gid 20 in groups True
+['var', 'folders'] dir 0o4000 -> 0o4755 gid 20 in groups True
+['var', 'folders'] dir 0o2000 -> 0o2755 gid 20 in groups True
+['var', 'folders'] dir 0o1000 -> 0o1755 gid 20 in groups True
+['Users', '~'] file 0o4000 -> 0o4755 gid 20 in groups True
+['Users', '~'] file 0o2000 -> 0o2755 gid 20 in groups True
+['Users', '~'] file 0o1000 -> 0o1755 gid 20 in groups True
+['Users', '~'] dir 0o4000 -> 0o4755 gid 20 in groups True
+['Users', '~'] dir 0o2000 -> 0o2755 gid 20 in groups True
+['Users', '~'] dir 0o1000 -> 0o1755 gid 20 in groups True

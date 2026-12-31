@@ -1,0 +1,21 @@
+test_a_blocked_client_process_and_its_children_are_ended (test_fleet_validation.CaptureDeadlineTests.test_a_blocked_client_process_and_its_children_are_ended) ... ok
+test_a_response_that_stalls_midway_is_ended_at_the_capture_limit (test_fleet_validation.CaptureDeadlineTests.test_a_response_that_stalls_midway_is_ended_at_the_capture_limit) ... ok
+test_a_stream_that_never_ends_publishes_nothing (test_fleet_validation.CaptureDeadlineTests.test_a_stream_that_never_ends_publishes_nothing) ... ok
+test_a_daemon_failure_at_any_call_never_passes_or_leaks_silently (test_fleet_validation.ProbeTests.test_a_daemon_failure_at_any_call_never_passes_or_leaks_silently) ... ok
+test_a_failed_expectation_fails_the_probe_and_cleans_up (test_fleet_validation.ProbeTests.test_a_failed_expectation_fails_the_probe_and_cleans_up) ... ok
+test_a_leftover_fails_a_run_whose_checks_all_passed (test_fleet_validation.ProbeTests.test_a_leftover_fails_a_run_whose_checks_all_passed) ... ok
+test_a_lost_create_reply_is_reconciled (test_fleet_validation.ProbeTests.test_a_lost_create_reply_is_reconciled) ... ok
+test_a_resource_that_is_not_provably_ours_is_never_removed (test_fleet_validation.ProbeTests.test_a_resource_that_is_not_provably_ours_is_never_removed) ... ok
+test_an_unstoppable_writer_is_retained_and_reported (test_fleet_validation.ProbeTests.test_an_unstoppable_writer_is_retained_and_reported) ... ok
+test_every_case_passes_and_only_owned_resources_are_removed (test_fleet_validation.ProbeTests.test_every_case_passes_and_only_owned_resources_are_removed) ... ok
+test_a_remote_context_or_other_runtime_creates_nothing (test_fleet_validation.RefusalTests.test_a_remote_context_or_other_runtime_creates_nothing) ... ok
+test_evidence_is_never_overwritten (test_fleet_validation.RefusalTests.test_evidence_is_never_overwritten) ... ok
+test_the_committed_proposal_and_pins_refuse (test_fleet_validation.RefusalTests.test_the_committed_proposal_and_pins_refuse) ... ok
+test_the_default_command_cannot_reach_docker (test_fleet_validation.RefusalTests.test_the_default_command_cannot_reach_docker) ... ok
+test_without_the_acknowledgment_nothing_happens (test_fleet_validation.RefusalTests.test_without_the_acknowledgment_nothing_happens) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 26.407s
+
+OK
+exit 0
