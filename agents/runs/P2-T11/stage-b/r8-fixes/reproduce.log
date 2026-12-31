@@ -1,0 +1,6 @@
+$ reproduce.py, 212d812
+journaled() returns {}
+exit 0
+$ reproduce.py, this tree
+refused: the journal is damaged: 'agentplane-probe-0123456789ab-1' is marked removed before any create reply; check Docker for it
+exit 0
