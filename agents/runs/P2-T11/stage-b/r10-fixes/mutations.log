@@ -1,0 +1,108 @@
+$ python3 -I agents/runs/P2-T11/stage-b/r10-fixes/mutations.py . /private/tmp/claude-501/s/022449975108/scratchpad/r10-mut
+--- digest read again at execute time: exit 1
+..F
+======================================================================
+FAIL: test_the_digest_is_of_the_bytes_that_were_parsed (test_fleet_validation.FixtureBindingTests.test_the_digest_is_of_the_bytes_that_were_parsed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m0/scripts/tests/test_fleet_validation.py", line 465, in test_the_digest_is_of_the_bytes_that_were_parsed
+    self.assertEqual(recorded["sha256"], hashlib.sha256(parsed).hexdigest())
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a' != 'e3d5db7fd7ad6b91296c0b759cbc3cfd2ffb661532b49e280e1abcca0581470e'
+- 44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a
++ e3d5db7fd7ad6b91296c0b759cbc3cfd2ffb661532b49e280e1abcca0581470e
+
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.275s
+
+FAILED (failures=1)
+
+--- no fixture identity recorded: exit 1
+EEE
+======================================================================
+ERROR: test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.FixtureBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m1/scripts/tests/test_fleet_validation.py", line 451, in test_changed_contents_change_the_digest_and_leak_no_host_path
+    one = self.recorded("one", fixtures=first)
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m1/scripts/tests/test_fleet_validation.py", line 436, in recorded
+    return result["fixtures"]
+           ~~~~~~^^^^^^^^^^^^
+KeyError: 'fixtures'
+
+======================================================================
+ERROR: test_the_committed_fixture_is_named_by_digest_and_repository_path (test_fleet_validation.FixtureBindingTests.test_the_committed_fixture_is_named_by_digest_and_repository_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m1/scripts/tests/test_fleet_validation.py", line 443, in test_the_committed_fixture_is_named_by_digest_and_repository_path
+    self.assertEqual(self.recorded("committed"), {
+                     ~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m1/scripts/tests/test_fleet_validation.py", line 436, in recorded
+    return result["fixtures"]
+           ~~~~~~^^^^^^^^^^^^
+KeyError: 'fixtures'
+
+======================================================================
+ERROR: test_the_digest_is_of_the_bytes_that_were_parsed (test_fleet_validation.FixtureBindingTests.test_the_digest_is_of_the_bytes_that_were_parsed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m1/scripts/tests/test_fleet_validation.py", line 462, in test_the_digest_is_of_the_bytes_that_were_parsed
+    recorded = self.recorded("edited", fixtures=fixtures,
+                             started=lambda: fixtures.write_text("{}"))
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m1/scripts/tests/test_fleet_validation.py", line 436, in recorded
+    return result["fixtures"]
+           ~~~~~~^^^^^^^^^^^^
+KeyError: 'fixtures'
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.234s
+
+FAILED (errors=3)
+
+--- host path recorded outside the repository: exit 1
+F..
+======================================================================
+FAIL: test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.FixtureBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m2/scripts/tests/test_fleet_validation.py", line 453, in test_changed_contents_change_the_digest_and_leak_no_host_path
+    self.assertEqual(one, {"sha256": hashlib.sha256(first.read_bytes()).hexdigest(),
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                           "path": None})
+                           ^^^^^^^^^^^^^^
+AssertionError: {'path': '/private/var/folders/rs/w080hsd90[121 chars]70e'} != {'sha256': 'e3d5db7fd7ad6b91296c0b759cbc3cf[44 chars]None}
+- {'path': '/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp7q_iai5o/first.json',
++ {'path': None,
+   'sha256': 'e3d5db7fd7ad6b91296c0b759cbc3cfd2ffb661532b49e280e1abcca0581470e'}
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.302s
+
+FAILED (failures=1)
+
+--- digest of the parsed document, not the bytes: exit 1
+.F.
+======================================================================
+FAIL: test_the_committed_fixture_is_named_by_digest_and_repository_path (test_fleet_validation.FixtureBindingTests.test_the_committed_fixture_is_named_by_digest_and_repository_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r10-mut/m3/scripts/tests/test_fleet_validation.py", line 443, in test_the_committed_fixture_is_named_by_digest_and_repository_path
+    self.assertEqual(self.recorded("committed"), {
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        "sha256": hashlib.sha256(FIXTURES.read_bytes()).hexdigest(),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        "path": "scripts/fleet/fixtures/export.json"})
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'path': 'scripts/fleet/fixtures/export.jso[76 chars]70e'} != {'sha256': 'd280daed37257e446b9d13b356a8ed7[76 chars]son'}
+  {'path': 'scripts/fleet/fixtures/export.json',
+-  'sha256': 'e3d5db7fd7ad6b91296c0b759cbc3cfd2ffb661532b49e280e1abcca0581470e'}
++  'sha256': 'd280daed37257e446b9d13b356a8ed7fbe214869aaf749b4cf60294146290885'}
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.257s
+
+FAILED (failures=1)
+
+survived: []
+[exit 0]
