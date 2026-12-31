@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """Owner-gated Docker feasibility probe of the Revision 3 volume export.
 
-`export-probe` is the only mode. It refuses, before it looks for Docker, unless
-the owner acknowledges it, the limits are owner approved and the image and
+`export-probe` refuses, before it looks for Docker, unless the owner
+acknowledges it, the limits are owner approved and the image and
 runtime versions are pinned. It never pulls, builds, prunes or force-removes,
 uses no CLI, credential or provider, and removes only what it created.
 Passing it validates these primitives on the recorded versions, nothing else.
 It does not enable the fleet.
+
+An interrupted probe cleans up before it exits. If it could not (it was killed,
+or the daemon failed), `export-probe-recover --evidence DIR` removes what that
+run's journal records and Docker confirms, and reports the rest. A create that
+never got a reply and is not listed stays reported: it may still appear.
 """
 
 import argparse
 import contextlib
+import fcntl
 import hashlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -33,6 +40,9 @@ SOURCES = ("fleet_validate.py", "lib/fleet_sandbox.py", "fleet/exporter.py",
            "fleet/entrypoint.py", "fleet/Dockerfile", "fleet/runtime-policy.json")
 OUTPUT_BYTES = 1 << 20
 CALL_SECONDS = 60
+VOLUME_NAME = re.compile(r"agentplane-export-[0-9a-f]{32}")
+CONTAINER_NAME = re.compile(r"agentplane-probe-([0-9a-f]{12})-[0-9]+")
+EXECUTION = re.compile(r"([0-9a-f]{12})-[a-z][a-z-]*")
 
 
 class Refused(Exception):
@@ -43,6 +53,48 @@ class Failed(Exception):
     """A probe expectation did not hold."""
 
 
+class Interrupted(BaseException):
+    """A termination signal. Not an Exception: no case may absorb it."""
+
+
+class Signals:
+    """Turn the first termination signal into Interrupted, except while a
+    resource is being created or the run is already cleaning up."""
+
+    CAUGHT = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+    def __init__(self):
+        self.received, self.depth, self.closing = None, 0, False
+
+    def handle(self, number, frame):
+        first = self.received is None
+        self.received = self.received or signal.Signals(number).name
+        if first:
+            self.poll()
+
+    def poll(self):
+        if self.received and not self.depth and not self.closing:
+            raise Interrupted(self.received)
+
+    @contextlib.contextmanager
+    def deferred(self):
+        self.depth += 1
+        try:
+            yield
+        finally:
+            self.depth -= 1
+        self.poll()
+
+    @contextlib.contextmanager
+    def installed(self):
+        previous = {number: signal.signal(number, self.handle) for number in self.CAUGHT}
+        try:
+            yield self
+        finally:
+            for number, handler in previous.items():
+                signal.signal(number, handler)
+
+
 class Docker:
     """The local Desktop CLI. Tests replace this object."""
 
@@ -51,8 +103,9 @@ class Docker:
         self.env = {key: os.environ[key] for key in ("PATH", "HOME") if key in os.environ}
 
     def call(self, args, timeout=CALL_SECONDS):
+        # Its own session: a terminal interrupt must not end a create in flight.
         done = subprocess.run(self.base + args, env=self.env, capture_output=True,
-                              timeout=timeout)
+                              timeout=timeout, start_new_session=True)
         return done.returncode, done.stdout[:OUTPUT_BYTES], done.stderr[:2000]
 
     def attach(self, container, seconds):
@@ -142,30 +195,44 @@ def preconditions(arguments):
     return versions, fixtures, limits, small
 
 
-class Probe:
-    def __init__(self, docker, versions, fixtures, limits, small, evidence):
-        self.docker, self.versions, self.fixtures = docker, versions, fixtures
-        self.limits, self.small = limits, small
-        self.evidence = Path(evidence)
-        self.evidence.mkdir(parents=True)
-        self.store = fleet_state.Store(self.evidence / "state")
-        self.run = os.urandom(6).hex()
-        self.owned = {}       # name -> {"kind", "id", "execution"}
-        self.checks = []
-        self.image_env = None
+class Ledger:
+    """The resources one run owns, journaled so that another process can finish
+    removing them. Used by the probe and by recovery."""
+
+    def __init__(self, docker, evidence, signals):
+        self.docker, self.evidence, self.signals = docker, Path(evidence), signals
+        self.owned = {}  # name -> {"kind", "id", "execution", "label", "pending"}
         self.expiry = None  # set while a capture is bounded
+        self.held = None
+
+    def lock(self):
+        """One process at a time may act on one run's resources."""
+        self.held = open(self.evidence / "probe.lock", "a")
+        try:
+            fcntl.flock(self.held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Refused("this run is still active in another process")
 
     # --- evidence and primitive calls --------------------------------------
 
     def log(self, name, record):
+        """One durable line, written whole."""
         home = os.environ.get("HOME") or "\0"
-        line = json.dumps(record, sort_keys=True).replace(home, "~")
-        with open(self.evidence / name, "a") as out:
-            out.write(line + "\n")
+        line = json.dumps(record, sort_keys=True).replace(home, "~") + "\n"
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT
+        fd = os.open(self.evidence / name, flags, 0o600)
+        try:
+            data = line.encode()
+            while data:
+                data = data[os.write(fd, data):]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
 
     def call(self, *args, timeout=CALL_SECONDS):
         shown = [f"<{hashlib.sha256(a.encode()).hexdigest()[:12]}>" if "\n" in a else a
                  for a in args]
+        self.signals.poll()
         if self.expiry:
             self.expiry.check()
             timeout = min(timeout, self.expiry.remaining())
@@ -183,6 +250,118 @@ class Probe:
     def inspect(self, *args):
         return json.loads(self.output(*args))[0]
 
+    def local_context(self):
+        context = json.loads(self.output("context", "inspect", CONTEXT))[0]
+        if not context["Endpoints"]["docker"]["Host"].startswith("unix://"):
+            raise Refused("the Docker context is not a local socket")
+
+    def stop(self, identity):
+        self.call("kill", identity)  # fails harmlessly if already stopped
+        self.call("wait", identity)
+
+    # --- ownership and removal ---------------------------------------------
+
+    def intend(self, kind, name, execution, label="export"):
+        """Journal a resource before asking for it."""
+        self.owned[name] = {"kind": "volume" if kind == "volume" else "container",
+                            "id": name if kind == "volume" else None,
+                            "execution": execution, "label": label, "pending": True}
+        self.log("journal.jsonl", {"creating": kind, "name": name, "execution": execution,
+                                   "label": label})
+
+    def create(self, name, args):
+        code, out = self.call(*args)
+        self.owned[name]["pending"] = False  # the daemon replied
+        if code:
+            self.log("journal.jsonl", {"refused": name})
+            raise Failed(f"creating {name} failed")
+        if self.owned[name]["kind"] == "container":
+            self.owned[name]["id"] = out.strip()
+        self.log("journal.jsonl", {"created": name, "id": self.owned[name]["id"]})
+        return out.strip()
+
+    def find(self, name, record):
+        """("found", inspect data), ("absent", None) or ("unknown", None)."""
+        volume = record["kind"] == "volume"
+        code, out = self.call(*(["volume"] if volume else []), "inspect",
+                              record["id"] or name)
+        if not code:
+            return "found", json.loads(out)[0]
+        listing = (["volume", "ls", "--format", "{{.Name}}"] if volume
+                   else ["ps", "-a", "--no-trunc", "--format", "{{.ID}} {{.Names}}"])
+        code, out = self.call(*listing, "--filter", f"name={name}")
+        wanted = {name, record["id"]} - {None}
+        if code or any(wanted & set(line.split()) for line in out.splitlines()):
+            return "unknown", None
+        return "absent", None
+
+    def mismatch(self, name, record, found):
+        """Why this is not provably the journaled resource; empty if it is."""
+        volume = record["kind"] == "volume"
+        labels = (found["Labels"] if volume else found["Config"]["Labels"]) or {}
+        if found["Name"].lstrip("/") != name:
+            return "another name"
+        if labels.get(sandbox.LABEL) != record["label"] \
+                or labels.get(f"{sandbox.LABEL}.execution") != record["execution"]:
+            return "labels do not match this run"
+        if not volume and record["id"] not in (None, found["Id"]):
+            return "another container id"
+        return ""
+
+    def release(self, name):
+        """Remove one owned resource; return why it must be kept, or nothing."""
+        record = self.owned[name]
+        state, found = self.find(name, record)
+        if state == "unknown":
+            return "its state cannot be established"
+        if state == "absent":
+            if record["pending"]:
+                return "its create was never answered; it may still appear"
+        else:
+            reason = self.mismatch(name, record, found)
+            if reason:
+                return reason
+            volume = record["kind"] == "volume"
+            if not volume:
+                record["id"] = found["Id"]  # recovers a lost create reply
+                if found["State"]["Running"]:
+                    self.stop(found["Id"])
+            code, _ = self.call(*(["volume", "rm"] if volume else ["rm"]), record["id"])
+            if code:
+                return "removal failed"
+        self.log("journal.jsonl", {"removed": name})
+        del self.owned[name]
+        return ""
+
+    def remove(self, names):
+        """Containers first. One failure never stops the rest."""
+        clean = True
+        for name in sorted(names, key=lambda n: self.owned[n]["kind"] == "volume"):
+            try:
+                reason = self.release(name)
+            except Exception as error:
+                reason = f"{type(error).__name__}: {error}"[:200]
+            if reason:
+                clean = False
+                self.log("journal.jsonl", {"retained": name, "reason": reason})
+        return clean
+
+
+class Probe(Ledger):
+    def __init__(self, docker, versions, fixtures, limits, small, evidence, signals=None):
+        super().__init__(docker, evidence, signals or Signals())
+        self.versions, self.fixtures = versions, fixtures
+        self.limits, self.small = limits, small
+        self.evidence.mkdir(parents=True)
+        self.lock()
+        self.store = fleet_state.Store(self.evidence / "state")
+        self.run = os.urandom(6).hex()
+        self.checks = []
+        self.channels = []
+        self.image_env = None
+
+    # --- evidence ------------------------------------------------------------
+
     def check(self, name, passed, observed="", simulated=False):
         self.checks.append({"check": name, "passed": bool(passed),
                             "observed": str(observed)[:500], "simulated": simulated})
@@ -199,10 +378,7 @@ class Probe:
     # --- the runtime -------------------------------------------------------
 
     def runtime(self):
-        context = json.loads(self.output("context", "inspect", CONTEXT))[0]
-        host = context["Endpoints"]["docker"]["Host"]
-        if not host.startswith("unix://"):
-            raise Refused("the Docker context is not a local socket")
+        self.local_context()
         version = json.loads(self.output("version", "--format", "{{json .}}"))
         server = version["Server"]
         observed = {"desktop": server["Platform"]["Name"], "engine": server["Version"],
@@ -218,14 +394,14 @@ class Probe:
         return observed
 
     def volume(self, name, spec, execution):
-        self.owned[name] = {"kind": "volume", "id": name, "execution": execution}
-        self.log("journal.jsonl", {"creating": "volume", "name": name})
         args = ["volume", "create", "--driver", spec["driver"]]
         for key, value in spec["options"].items():
             args += ["--opt", f"{key}={value}"]
         for key, value in spec["labels"].items():
             args += ["--label", f"{key}={value}"]
-        self.output(*args, name)
+        with self.signals.deferred():
+            self.intend("volume", name, execution)
+            self.create(name, [*args, name])
 
     def volume_effective(self, name):
         found = self.inspect("volume", "inspect", name)
@@ -234,8 +410,6 @@ class Probe:
 
     def container(self, kind, execution, volume, limits, command=(), label="export"):
         name = f"agentplane-probe-{self.run}-{len(self.owned)}"
-        self.owned[name] = {"kind": "container", "id": None, "execution": execution}
-        self.log("journal.jsonl", {"creating": kind, "name": name})
         readonly = "" if kind == "writer" else ",readonly"
         args = ["create", "--pull", "never", "--name", name,
                 "--label", f"{sandbox.LABEL}={label}",
@@ -253,10 +427,9 @@ class Probe:
                      "-I", "-c", *command]
         else:
             args += ["-i", self.versions["collector_image"], str(limits["lease_seconds"])]
-        identity = self.output(*args)
-        self.owned[name]["id"] = identity
-        self.log("journal.jsonl", {"created": kind, "name": name, "id": identity})
-        return identity
+        with self.signals.deferred():
+            self.intend(kind, name, execution, label)
+            return self.create(name, args)
 
     def effective(self, identity):
         found = self.inspect("inspect", identity)
@@ -301,9 +474,9 @@ class Probe:
                 "collector": self.state("collector", session.collector),
                 "volume_users": self.users(session.volume["name"])}
 
-    def stop(self, identity):
-        self.call("kill", identity)  # fails harmlessly if already stopped
-        self.call("wait", identity)
+    def start(self, *args):
+        with self.signals.deferred():
+            return self.output("start", *args)
 
     def report(self, identity, seconds=CALL_SECONDS):
         end = time.monotonic() + seconds
@@ -336,14 +509,16 @@ class Probe:
                      "users": self.users(spec["name"])}
         self.log("effective.jsonl", {"execution": execution, **effective})
         session.attest(self.versions["collector_image"], *effective.values())
-        channel = self.docker.attach(collector, limits["lease_seconds"])
+        with self.signals.deferred():
+            channel = self.docker.attach(collector, limits["lease_seconds"])
+            self.channels.append(channel)
         try:
             end = time.monotonic() + CALL_SECONDS
             while not self.state("collector", collector)["running"]:
                 if time.monotonic() > end:
                     raise Failed("the collector did not start")
                 time.sleep(0.2)
-            self.output("start", identity)
+            self.start(identity)
         except BaseException:
             channel.close()
             raise
@@ -397,39 +572,6 @@ class Probe:
                               if r["execution"] == session.execution_id])
         session.disposed({key: "absent" if absent else "unknown"
                           for key in ("volume", "writer", "collector")})
-
-    def remove(self, names):
-        """Remove owned resources by id. Anything doubtful is kept and reported."""
-        clean = True
-        order = sorted(names, key=lambda n: self.owned[n]["kind"] == "volume")
-        for name in order:
-            record = self.owned[name]
-            volume = record["kind"] == "volume"
-            code, out = self.call(*(["volume"] if volume else []), "inspect",
-                                  record["id"] or name)
-            if code:
-                code, out = self.call(*(["volume", "ls", "-q"] if volume
-                                        else ["ps", "-a", "-q"]), "--filter", f"name={name}")
-                if not code and not out.strip():
-                    del self.owned[name]  # listed successfully and absent
-                else:
-                    clean = False
-                continue
-            found = json.loads(out)[0]
-            labels = found["Labels"] if volume else found["Config"]["Labels"]
-            if (labels or {}).get(f"{sandbox.LABEL}.execution") != record["execution"]:
-                clean = False  # not provably ours: never touched
-                continue
-            if not volume:
-                record["id"] = found["Id"]  # recovers a lost create reply
-                if found["State"]["Running"]:
-                    self.stop(found["Id"])
-            code, _ = self.call(*(["volume", "rm"] if volume else ["rm"]), record["id"])
-            if code:
-                clean = False
-            else:
-                del self.owned[name]
-        return clean
 
     # --- the cases ---------------------------------------------------------
 
@@ -547,10 +689,10 @@ class Probe:
         self.volume(spec["name"], spec, execution)
         write = self.container("writer", execution, spec["name"], self.limits,
                                ("open('/data/left','w').write('x')",))
-        self.output("start", "-a", write)
+        self.start("-a", write)
         read = self.container("writer", execution, spec["name"], self.limits,
                               ("import os;print(len(os.listdir('/data')))",))
-        left = self.output("start", "-a", read)
+        left = self.start("-a", read)
         self.check("tmpfs contents are dropped with the last user", left == "0", left)
         names = [n for n, r in self.owned.items() if r["execution"] == execution]
         self.check("lifetime fixtures removed", self.remove(names))
@@ -562,7 +704,7 @@ class Probe:
         self.volume(spec["name"], spec, execution)
         identity = self.container("writer", execution, spec["name"], self.limits,
                                   ("import time;time.sleep(3600)",), label="bystander")
-        self.output("start", identity)
+        self.start(identity)
         return identity, self.state("writer", identity)
 
     def execute(self):
@@ -581,17 +723,86 @@ class Probe:
             self.fault_cases()
             self.lease_and_lifetime_cases()
             self.check("bystander unchanged", self.state("writer", identity) == before)
-        except Exception as failure:  # any surprise is a failed probe
+        except Interrupted as received:
+            error = f"interrupted by {received}"
+        except BaseException as failure:  # any surprise is a failed probe
             error = f"{type(failure).__name__}: {failure}"[:500]
-        try:
-            self.remove(list(self.owned))
-        except Exception as failure:
-            error = error or f"cleanup: {type(failure).__name__}: {failure}"[:500]
+        finally:
+            try:
+                self.shut_down()
+            except Interrupted:  # a first signal that landed before cleanup began
+                self.shut_down()
+        if self.signals.received and not error.startswith("interrupted"):
+            error = f"interrupted by {self.signals.received}; {error}".rstrip("; ")
         result.update(error=error, checks=self.checks, retained=self.owned,
                       passed=not error and not self.owned and bool(self.checks)
                       and all(c["passed"] for c in self.checks))
         self.log("result.json", result)
         return result
+
+    def shut_down(self):
+        """Always runs; a further signal no longer interrupts it."""
+        self.signals.closing = True
+        for channel in self.channels:
+            try:
+                channel.close()
+            except Exception as error:
+                self.log("journal.jsonl", {"channel": f"{type(error).__name__}"})
+        self.remove(list(self.owned))
+
+
+def journaled(evidence):
+    """The resources a run recorded and did not record as removed."""
+    try:
+        text = (Path(evidence) / "journal.jsonl").read_text()
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f"no readable journal: {error}")
+    owned, seen = {}, set()
+    for line in text.split("\n")[:-1]:  # an unterminated last line was never complete
+        try:
+            record = json.loads(line)
+            if "creating" in record:
+                kind, name = record["creating"], record["name"]
+                run = EXECUTION.fullmatch(record["execution"])
+                if kind == "volume":
+                    named = VOLUME_NAME.fullmatch(name) and record["label"] == "export"
+                else:
+                    match = CONTAINER_NAME.fullmatch(name)
+                    named = (kind in ("writer", "collector") and match and run
+                             and match[1] == run[1]
+                             and record["label"] in ("export", "bystander"))
+                if not named or not run or name in seen:
+                    raise Refused(f"the journal is ambiguous about {name!r}")
+                seen.add(name)
+                owned[name] = {"kind": "volume" if kind == "volume" else "container",
+                               "id": name if kind == "volume" else None,
+                               "execution": record["execution"], "label": record["label"],
+                               "pending": True}
+            elif "created" in record and record["created"] in owned:
+                owned[record["created"]].update(id=record["id"], pending=False)
+            elif "refused" in record and record["refused"] in owned:
+                owned[record["refused"]]["pending"] = False
+            elif "removed" in record:
+                owned.pop(record["removed"], None)
+        except (ValueError, KeyError, TypeError) as error:
+            raise Refused(f"the journal is damaged: {type(error).__name__}")
+    return owned
+
+
+def recover(arguments, docker, signals):
+    if not arguments.ack_owner_docker:
+        raise Refused("recovery runs Docker: the owner must pass --ack-owner-docker")
+    journaled(arguments.evidence)  # refuse before looking for Docker
+    signals.closing = True  # this is cleanup; let it finish
+    ledger = Ledger(docker(), arguments.evidence, signals)
+    ledger.lock()
+    ledger.owned = journaled(arguments.evidence)
+    if ledger.owned:
+        ledger.local_context()
+        ledger.remove(list(ledger.owned))
+    ledger.log("recovery.jsonl", {"retained": ledger.owned})
+    print(f"export-probe-recover: retained {sorted(ledger.owned)}")
+    return 1 if ledger.owned else 0
 
 
 def main(argv=None, docker=Docker):
@@ -602,11 +813,22 @@ def main(argv=None, docker=Docker):
     for name in ("--fixtures", "--versions", "--evidence"):
         probe.add_argument(name, required=True)
     probe.add_argument("--policy", default=str(ROOT / "fleet/runtime-policy.json"))
+    again = modes.add_parser("export-probe-recover")
+    again.add_argument("--ack-owner-docker", action="store_true")
+    again.add_argument("--evidence", required=True)
     arguments = parser.parse_args(argv)
+    signals = Signals()
     try:
-        versions, fixtures, limits, small = preconditions(arguments)
-        result = Probe(docker(), versions, fixtures, limits, small,
-                       arguments.evidence).execute()
+        with signals.installed():
+            if arguments.mode == "export-probe-recover":
+                return recover(arguments, docker, signals)
+            versions, fixtures, limits, small = preconditions(arguments)
+            result = Probe(docker(), versions, fixtures, limits, small,
+                           arguments.evidence, signals).execute()
+    except Interrupted as received:
+        print(f"export-probe: interrupted by {received} before any resource existed",
+              file=sys.stderr)
+        return 1
     except Refused as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
         return 2
