@@ -10,9 +10,11 @@ It does not enable the fleet.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -57,18 +59,28 @@ class Docker:
         return Attached(subprocess.Popen(self.base + ["start", "-a", "-i", container],
                                          env=self.env, stdin=subprocess.PIPE,
                                          stdout=subprocess.PIPE,
-                                         stderr=subprocess.DEVNULL), seconds)
+                                         stderr=subprocess.DEVNULL,
+                                         start_new_session=True), seconds)
 
 
 class Attached:
-    """The collector's channel. The timer ends the client, unblocking any read."""
+    """The collector's channel. `abort` ends the client, unblocking any read or
+    write; the lease timer is only the outer bound."""
 
     def __init__(self, process, seconds):
         self.process = process
-        self.timer = threading.Timer(seconds, process.kill)
+        self.timer = threading.Timer(seconds, self.abort)
         self.timer.daemon = True
         self.timer.start()
         self.stream = process.stdout
+
+    def abort(self):
+        if self.process.returncode is None:  # unreaped, so the group is still ours
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+        self.process.kill()
 
     def send(self, data):
         self.process.stdin.write(data)
@@ -76,13 +88,34 @@ class Attached:
 
     def close(self):
         self.timer.cancel()
-        self.process.kill()
+        self.abort()
         self.process.wait()
         for pipe in (self.process.stdin, self.process.stdout):
             try:
                 pipe.close()
             except OSError:
                 pass
+
+
+class Expiry:
+    """One deadline for a whole capture. When it passes, the channel is aborted
+    so that nothing blocked on it can outlast it."""
+
+    def __init__(self, seconds, abort):
+        self.end = time.monotonic() + seconds
+        self.timer = threading.Timer(seconds, abort)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def remaining(self):
+        return self.end - time.monotonic()
+
+    def expired(self):
+        return self.remaining() <= 0
+
+    def check(self):
+        if self.expired():
+            raise exporter.ExportError("capture time limit reached")
 
 
 def preconditions(arguments):
@@ -120,6 +153,7 @@ class Probe:
         self.owned = {}       # name -> {"kind", "id", "execution"}
         self.checks = []
         self.image_env = None
+        self.expiry = None  # set while a capture is bounded
 
     # --- evidence and primitive calls --------------------------------------
 
@@ -132,6 +166,9 @@ class Probe:
     def call(self, *args, timeout=CALL_SECONDS):
         shown = [f"<{hashlib.sha256(a.encode()).hexdigest()[:12]}>" if "\n" in a else a
                  for a in args]
+        if self.expiry:
+            self.expiry.check()
+            timeout = min(timeout, self.expiry.remaining())
         code, out, err = self.docker.call(list(args), timeout)
         self.log("commands.jsonl", {"args": shown, "exit": code,
                                     "stderr": err.decode(errors="replace")[:500]})
@@ -312,13 +349,33 @@ class Probe:
             raise
         return session, channel
 
+    @contextlib.contextmanager
+    def bounded(self, seconds, channel):
+        """Everything inside ends within `seconds` or fails for that reason."""
+        expiry = self.expiry = Expiry(seconds, channel.abort)
+        try:
+            yield
+            expiry.check()
+        except Exception as error:
+            if expiry.expired():
+                raise exporter.ExportError("capture time limit reached") from error
+            raise
+        finally:
+            expiry.timer.cancel()
+            self.expiry = None
+
     def capture(self, session, channel):
         def read():
             limits = session.limits
             channel.send(json.dumps({"command": "export", "limits": limits}).encode() + b"\n")
-            return exporter.parse(channel.stream, limits)
+            return exporter.parse(channel.stream, limits, expired=self.expiry.expired)
 
-        session.capture(read, lambda: self.observe(session))
+        try:
+            with self.bounded(session.limits["capture_seconds"], channel):
+                session.capture(read, lambda: self.observe(session))
+        except BaseException as error:
+            session.fail(f"capture: {error}")  # also when the deadline passed last
+            raise
         return session
 
     def finish(self, session, channel):
@@ -327,7 +384,8 @@ class Probe:
         self.stop(session.collector)
         try:
             if session.phase == "snapshot_ready":
-                exporter.end_of_stream(channel.stream)
+                with self.bounded(session.limits["capture_seconds"], channel):
+                    exporter.end_of_stream(channel.stream)
         except exporter.ExportError as error:
             session.fail(str(error))
         finally:

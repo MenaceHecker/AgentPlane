@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,6 +19,7 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import fleet_validate  # noqa: E402
 
+exporter = fleet_validate.exporter
 sandbox = fleet_validate.sandbox
 entrypoint = sys.modules.get("entrypoint") or __import__("entrypoint")
 FIXTURES = SCRIPTS / "fleet/fixtures/export.json"
@@ -29,6 +31,7 @@ class Channel:
     def __init__(self, docker, container):
         self.docker, self.container, self.stream = docker, container, io.BytesIO()
         self.closed = False
+        self.writer = None
 
     def send(self, data):
         if not data.endswith(b"\n"):
@@ -36,10 +39,29 @@ class Channel:
             return
         out = io.BytesIO()
         entrypoint.serve(io.BytesIO(data), out, self.docker.data(self.container))
-        self.stream = io.BytesIO(out.getvalue() + self.docker.after_trailer)
+        stall, data = self.docker.faults.get("stall"), out.getvalue()
+        if not stall:
+            self.stream = io.BytesIO(data + self.docker.after_trailer)
+            return
+        # A real pipe left open: "header" and "data" stop mid-response, and
+        # "release" completes it but never reaches end of stream.
+        cut = {"header": len(exporter.MAGIC) + 5, "data": data.index(b"}\n") + 3,
+               "release": len(data)}[stall]
+        read, self.writer = os.pipe()
+        os.write(self.writer, data[:cut])
+        self.stream = os.fdopen(read, "rb")
+
+    def abort(self):
+        self.docker.aborted += 1
+        if self.writer is not None:
+            os.close(self.writer)
+            self.writer = None
 
     def close(self):
         self.closed = True
+        if self.writer is not None:
+            os.close(self.writer)
+            self.writer = None
 
 
 class FakeDocker:
@@ -48,6 +70,7 @@ class FakeDocker:
         self.volumes, self.containers, self.calls = {}, {}, []
         self.after_trailer = faults.get("after_trailer", b"")
         self.counter = 0
+        self.aborted = 0
 
     def data(self, container):
         return self.volumes[container["volume"]]["path"]
@@ -391,6 +414,83 @@ class ProbeTests(Base):
                 undetected.append(call[0])
         # Calls whose own failure is an expected or harmless outcome.
         self.assertLessEqual(set(undetected), {"kill", "wait", "exec"}, undetected)
+
+
+class CaptureDeadlineTests(Base):
+    def short_policy(self):
+        policy = json.loads(self.policy.read_text())
+        policy["limits"]["capture_seconds"] = 1
+        return self.write("short.json", policy)
+
+    def held_and_phases(self, name):
+        evidence = self.tmp / f"evidence-{name}"
+        held = fleet_validate.fleet_state.Store(evidence / "state").read("admission")["held"]
+        journal = [json.loads(line) for line in (evidence / "journal.jsonl").read_text().splitlines()]
+        return held, {r["execution"]: r for r in journal if "phase" in r}
+
+    def test_a_response_that_stalls_midway_is_ended_at_the_capture_limit(self):
+        for stall in ("header", "data"):
+            with self.subTest(stall):
+                started = time.monotonic()
+                code, result, out = self.run_probe(stall, policy=self.short_policy(), stall=stall)
+                self.assertLess(time.monotonic() - started, 30)
+                self.assertEqual((code, result["passed"]), (1, False), out)
+                self.assertIn("capture time limit", result["error"])
+                self.assertEqual(self.dockers[-1].aborted, 1)
+                self.assertEqual(([*self.dockers[-1].volumes], [*self.dockers[-1].containers]),
+                                 ([], []))  # cleaned up, evidence kept
+                held, sessions = self.held_and_phases(stall)
+                execution = next(e for e in sessions if e.endswith("-snapshot"))
+                self.assertIn(execution, held)  # incomplete: never released
+                self.assertEqual(sessions[execution]["phase"], "writer_quiesced")
+                self.assertIn("capture", sessions[execution]["failed"])
+
+    def test_a_stream_that_never_ends_publishes_nothing(self):
+        code, result, out = self.run_probe(policy=self.short_policy(), stall="release")
+        self.assertEqual((code, result["passed"]), (1, False), out)
+        self.assertGreaterEqual(self.dockers[-1].aborted, 1)
+        self.assertFalse(any(c["check"].startswith("snapshot holds") and c["passed"]
+                             for c in result["checks"]), out)
+
+    def test_a_blocked_client_process_and_its_children_are_ended(self):
+        directory = self.tmp / "fake-process"
+        directory.mkdir()
+        docker = FakeDocker(directory)
+        limits, _ = sandbox.load_policy(self.short_policy())
+        probe = fleet_validate.Probe(docker, json.loads(self.versions.read_text()),
+                                     json.loads(FIXTURES.read_text()), limits, limits,
+                                     self.tmp / "evidence-process")
+        probe.image_env = ENV
+        session, fake = probe.begin("blocked", "marker", limits)
+        probe.stop(session.writer)
+        session.quiesced(probe.observe(session))
+        pid_file = self.tmp / "grandchild"
+        script = ("import subprocess,sys,time;"
+                  "c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);"
+                  "open(sys.argv[1],'w').write(str(c.pid));"
+                  "sys.stdout.buffer.write(b'AGENTPLANE-EXPORT 1\\n{\"pa');"
+                  "sys.stdout.flush();time.sleep(60)")
+        channel = fleet_validate.Attached(subprocess.Popen(
+            [sys.executable, "-I", "-c", script, str(pid_file)], stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, start_new_session=True), 60)  # the lease stays longer
+        self.addCleanup(channel.close)
+        started = time.monotonic()
+        with self.assertRaisesRegex(exporter.ExportError, "capture time limit"):
+            probe.capture(session, channel)
+        self.assertLess(time.monotonic() - started, 20)
+        channel.close()
+        self.assertIsNotNone(channel.process.returncode)
+        grandchild = int(pid_file.read_text())
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            if subprocess.run(["ps", "-o", "stat=", "-p", str(grandchild)],
+                              capture_output=True, text=True).stdout.strip()[:1] in ("", "Z"):
+                break
+        else:
+            self.fail("the client's child survived")
+        with self.assertRaises(sandbox.Unavailable):
+            session.result()
+        self.assertEqual(session.admission.held(), [session.execution_id])
 
 
 if __name__ == "__main__":
