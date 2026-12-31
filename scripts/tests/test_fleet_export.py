@@ -15,6 +15,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS / "lib"))
@@ -404,6 +405,38 @@ class CollectorTests(CollectorBase):
                     else:
                         target.unlink()
         self.parse(self.export())  # and nothing was left behind
+
+    def test_extended_attributes_are_refused(self):
+        self.put("a")
+        # macOS Python has no os.listxattr; the collector runs on Linux, which does.
+        with mock.patch.object(exporter.os, "listxattr", create=True,
+                               return_value=["user.note"]):
+            with self.assertRaisesRegex(exporter.ExportError, "extended attributes"):
+                self.export()
+
+    def test_a_mount_crossing_is_refused(self):
+        self.put("sub/a")
+        real = os.fstat
+        inner = (self.root / "sub").stat().st_ino
+
+        def fstat(fd):
+            info = list(real(fd))
+            if info[1] == inner:
+                info[2] += 1  # as if another filesystem were mounted there
+            return os.stat_result(info)
+
+        real_stat = os.stat
+
+        def lookup(path, *args, **kwargs):
+            info = list(real_stat(path, *args, **kwargs))
+            if info[1] == inner:
+                info[2] += 1
+            return os.stat_result(info)
+
+        with mock.patch.object(exporter.os, "fstat", fstat), \
+                mock.patch.object(exporter.os, "stat", lookup):
+            with self.assertRaisesRegex(exporter.ExportError, "mount crossing"):
+                self.export()
 
     def test_every_collector_bound_is_enforced(self):
         self.put("a/b/c", b"0123456789")
