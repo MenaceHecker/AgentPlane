@@ -179,7 +179,8 @@ def preconditions(arguments):
         raise Refused("export-probe runs Docker: the owner must pass --ack-owner-docker")
     try:
         versions = json.loads(Path(arguments.versions).read_text())
-        fixtures = json.loads(Path(arguments.fixtures).read_text())
+        source = Path(arguments.fixtures).read_bytes()  # one read: hashed and parsed
+        fixtures = json.loads(source)
         limits, approved = sandbox.load_policy(arguments.policy)
         small = sandbox.parse_limits({**limits, **fixtures["small_limits"]})
     except (OSError, ValueError, KeyError, TypeError, sandbox.Unavailable) as error:
@@ -194,7 +195,17 @@ def preconditions(arguments):
         raise Refused("collector_image must be an immutable sha256 image id")
     if Path(arguments.evidence).exists():
         raise Refused("the evidence directory exists; evidence is never overwritten")
-    return versions, fixtures, limits, small
+    return versions, fixtures, limits, small, fixture_identity(arguments.fixtures, source)
+
+
+def fixture_identity(path, source):
+    """Which fixture a result belongs to. A path outside the repository is not
+    recorded: it would put host directory names into committed evidence."""
+    try:
+        name = Path(path).resolve().relative_to(ROOT.parent).as_posix()
+    except ValueError:
+        name = None
+    return {"sha256": hashlib.sha256(source).hexdigest(), "path": name}
 
 
 class Ledger:
@@ -354,9 +365,11 @@ class Ledger:
 
 
 class Probe(Ledger):
-    def __init__(self, docker, versions, fixtures, limits, small, evidence, signals=None):
+    def __init__(self, docker, versions, fixtures, limits, small, evidence, signals=None,
+                 fixtures_read=None):
         super().__init__(docker, evidence, signals or Signals())
         self.versions, self.fixtures = versions, fixtures
+        self.fixtures_read = fixtures_read  # identity of the bytes behind fixtures
         self.limits, self.small = limits, small
         self.evidence.mkdir(parents=True)
         self.lock()
@@ -717,6 +730,7 @@ class Probe(Ledger):
     def execute(self):
         result = {"run": self.run, "passed": False, "limits": self.limits,
                   "small_limits": self.small, "versions": self.versions,
+                  "fixtures": self.fixtures_read,
                   "sources": {s: hashlib.sha256((ROOT / s).read_bytes()).hexdigest()
                               for s in SOURCES}}
         error = ""
@@ -896,9 +910,9 @@ def main(argv=None, docker=Docker):
         with signals.installed():
             if arguments.mode == "export-probe-recover":
                 return recover(arguments, docker, signals)
-            versions, fixtures, limits, small = preconditions(arguments)
+            versions, fixtures, limits, small, read = preconditions(arguments)
             result = Probe(docker(), versions, fixtures, limits, small,
-                           arguments.evidence, signals).execute()
+                           arguments.evidence, signals, read).execute()
     except Interrupted as received:
         print(f"export-probe: interrupted by {received} before any resource existed",
               file=sys.stderr)

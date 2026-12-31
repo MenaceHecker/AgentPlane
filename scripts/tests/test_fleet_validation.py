@@ -4,6 +4,7 @@ about Docker, and no test here runs it."""
 
 import contextlib
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -273,16 +274,19 @@ class Base(unittest.TestCase):
         path.write_text(json.dumps(document))
         return path
 
-    def run_probe(self, name="run", ack=True, versions=None, policy=None, **faults):
+    def run_probe(self, name="run", ack=True, versions=None, policy=None,
+                  fixtures=FIXTURES, started=None, **faults):
         directory = self.tmp / f"fake-{name}"
         directory.mkdir()
 
         def factory():
+            if started:  # runs after the inputs were read, before any case
+                started()
             self.dockers.append(FakeDocker(directory, **faults))
             return self.dockers[-1]
 
         evidence = self.tmp / f"evidence-{name}"
-        argv = ["export-probe", "--fixtures", str(FIXTURES), "--evidence", str(evidence),
+        argv = ["export-probe", "--fixtures", str(fixtures), "--evidence", str(evidence),
                 "--versions", str(versions or self.versions),
                 "--policy", str(policy or self.policy)]
         out = io.StringIO()
@@ -421,6 +425,44 @@ class ProbeTests(Base):
                 undetected.append(call[0])
         # Calls whose own failure is an expected or harmless outcome.
         self.assertLessEqual(set(undetected), {"kill", "wait", "exec"}, undetected)
+
+
+class FixtureBindingTests(Base):
+    """result.json names the exact fixture bytes the run used (r10 R10-4)."""
+
+    def recorded(self, name, **kwargs):
+        code, result, out = self.run_probe(name, **kwargs)
+        self.assertEqual((code, result["passed"]), (0, True), out)
+        return result["fixtures"]
+
+    def copy(self, name, **changes):
+        document = {**json.loads(FIXTURES.read_text()), **changes}
+        return self.write(name, document)
+
+    def test_the_committed_fixture_is_named_by_digest_and_repository_path(self):
+        self.assertEqual(self.recorded("committed"), {
+            "sha256": hashlib.sha256(FIXTURES.read_bytes()).hexdigest(),
+            "path": "scripts/fleet/fixtures/export.json"})
+
+    def test_changed_contents_change_the_digest_and_leak_no_host_path(self):
+        # short_lease_seconds changes what is exercised and is recorded nowhere else
+        first = self.copy("first.json")
+        second = self.copy("second.json", short_lease_seconds=6)
+        one = self.recorded("one", fixtures=first)
+        two = self.recorded("two", fixtures=second)
+        self.assertEqual(one, {"sha256": hashlib.sha256(first.read_bytes()).hexdigest(),
+                               "path": None})
+        self.assertEqual(two, {"sha256": hashlib.sha256(second.read_bytes()).hexdigest(),
+                               "path": None})
+        self.assertNotEqual(one["sha256"], two["sha256"])
+
+    def test_the_digest_is_of_the_bytes_that_were_parsed(self):
+        fixtures = self.copy("edited.json")
+        parsed = fixtures.read_bytes()
+        recorded = self.recorded("edited", fixtures=fixtures,
+                                 started=lambda: fixtures.write_text("{}"))
+        self.assertEqual(fixtures.read_text(), "{}")  # the file did change mid-run
+        self.assertEqual(recorded["sha256"], hashlib.sha256(parsed).hexdigest())
 
 
 class CaptureDeadlineTests(Base):
