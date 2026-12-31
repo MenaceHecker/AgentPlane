@@ -367,3 +367,5 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 **P2-T11 review r7 fixes implemented (2026-12-31):** R7-1 to R7-3 fixed offline at `ca2a3b9`; evidence is in [the run report](../agents/runs/P2-T11.md). Status stays CHANGES_REQUESTED until Codex reviews them. The Docker probe has not run.
 
 **P2-T11 review r8 fix implemented (2026-12-31):** R8-1, and a probe container naming defect found while fixing it, are fixed offline at `b9e6913`; evidence is in [the run report](../agents/runs/P2-T11.md). Status stays CHANGES_REQUESTED until Codex reviews them. The Docker probe has not run.
+
+**P2-T11 review r10 (2026-12-31):** R10-4 (probe results did not identify the fixture) is fixed offline at `fc01c51` and awaits review; see [the run report](../agents/runs/P2-T11.md). R10-1 to R10-3 need a plan revision, and 11d stays blocked. The task row above is unchanged.
