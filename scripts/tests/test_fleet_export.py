@@ -2,12 +2,14 @@
 orchestrator's logic and the requested profile, never Docker enforcement."""
 
 import base64
+import contextlib
 import copy
 import hashlib
 import io
 import json
 import os
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -386,7 +388,6 @@ class CollectorTests(CollectorBase):
                  "directory symlink": lambda p: p.symlink_to(self.root.parent),
                  "hardlink": lambda p: os.link(outside, p),
                  "fifo": os.mkfifo,
-                 "setuid": lambda p: (p.write_text("x"), p.chmod(0o4755)),
                  "unreadable file": lambda p: (p.write_text("x"), p.chmod(0)),
                  "unreadable directory": lambda p: (p.mkdir(), p.chmod(0))}
         for name, make in cases.items():
@@ -405,6 +406,49 @@ class CollectorTests(CollectorBase):
                     else:
                         target.unlink()
         self.parse(self.export())  # and nothing was left behind
+
+    @contextlib.contextmanager
+    def reported_mode(self, target, bits):
+        """Report `bits` on one inode, whatever this filesystem would keep."""
+        inode = target.stat().st_ino
+        real_stat, real_fstat = os.stat, os.fstat
+
+        def altered(info):
+            fields = list(info)
+            if fields[1] == inode:
+                fields[0] |= bits
+            return os.stat_result(fields)
+
+        with mock.patch.object(exporter.os, "fstat", lambda fd: altered(real_fstat(fd))), \
+                mock.patch.object(exporter.os, "stat",
+                                  lambda *a, **k: altered(real_stat(*a, **k))):
+            yield
+
+    def test_every_special_mode_bit_is_refused(self):
+        targets = {"file": self.put("sub/a"), "directory": self.root / "sub",
+                   "volume root": self.root}
+        for bits in (stat.S_ISUID, stat.S_ISGID, stat.S_ISVTX):
+            for name, target in targets.items():
+                with self.subTest(bit=oct(bits), on=name), self.reported_mode(target, bits):
+                    with self.assertRaisesRegex(exporter.ExportError, "special mode bits"):
+                        self.export()
+        with self.reported_mode(targets["file"], 0):
+            self.parse(self.export())  # the alteration itself breaks nothing
+
+    def test_special_mode_bits_set_on_disk_are_refused(self):
+        """The same rule against real metadata, for each bit this host keeps."""
+        kept = []
+        for bits in (stat.S_ISUID, stat.S_ISGID, stat.S_ISVTX):
+            target = self.put("special")
+            target.chmod(bits | 0o755)
+            if target.stat().st_mode & bits:
+                kept.append(bits)
+                with self.subTest(oct(bits)), \
+                        self.assertRaisesRegex(exporter.ExportError, "special mode bits"):
+                    self.export()
+            target.unlink()
+        if not kept:
+            self.skipTest("this filesystem keeps no special mode bit")
 
     def test_extended_attributes_are_refused(self):
         self.put("a")
