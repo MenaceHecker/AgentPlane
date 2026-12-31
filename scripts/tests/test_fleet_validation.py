@@ -1,0 +1,397 @@
+"""The probe's own logic against a fake Docker. The fake runs the real collector
+code over a temporary directory and acts out the writers; it proves nothing
+about Docker, and no test here runs it."""
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+import fleet_validate  # noqa: E402
+
+sandbox = fleet_validate.sandbox
+entrypoint = sys.modules.get("entrypoint") or __import__("entrypoint")
+FIXTURES = SCRIPTS / "fleet/fixtures/export.json"
+IMAGE = "sha256:" + "c" * 64
+ENV = ["PATH=/usr/local/bin"]
+
+
+class Channel:
+    def __init__(self, docker, container):
+        self.docker, self.container, self.stream = docker, container, io.BytesIO()
+        self.closed = False
+
+    def send(self, data):
+        if not data.endswith(b"\n"):
+            self.container["stalled"] = True
+            return
+        out = io.BytesIO()
+        entrypoint.serve(io.BytesIO(data), out, self.docker.data(self.container))
+        self.stream = io.BytesIO(out.getvalue() + self.docker.after_trailer)
+
+    def close(self):
+        self.closed = True
+
+
+class FakeDocker:
+    def __init__(self, directory, **faults):
+        self.directory, self.faults = Path(directory), faults
+        self.volumes, self.containers, self.calls = {}, {}, []
+        self.after_trailer = faults.get("after_trailer", b"")
+        self.counter = 0
+
+    def data(self, container):
+        return self.volumes[container["volume"]]["path"]
+
+    def find(self, key):
+        for identity, container in self.containers.items():
+            if key in (identity, container["name"]):
+                return identity, container
+        raise KeyError(key)
+
+    def unmount(self):
+        """tmpfs goes with its last running user."""
+        for name, volume in self.volumes.items():
+            if not any(c["running"] and c["volume"] == name for c in self.containers.values()):
+                shutil.rmtree(volume["path"])
+                volume["path"].mkdir()
+
+    def call(self, args, timeout=60):
+        self.calls.append(args)
+        if self.faults.get("break_at") == len(self.calls):
+            return 1, b"", b"injected daemon failure"
+        try:
+            out = self.handle(args)
+        except (KeyError, OSError) as error:
+            return 1, b"", repr(error).encode()
+        if isinstance(out, int):
+            return out, b"", b""
+        return 0, (out if isinstance(out, str) else json.dumps(out)).encode(), b""
+
+    def handle(self, args):
+        verb = args[0]
+        if verb == "context":
+            return [{"Endpoints": {"docker": {"Host": self.faults.get("host", "unix:///x")}}}]
+        if verb == "version":
+            return {"Server": {"Platform": {"Name": "Docker Desktop 9.9.9 (1)"},
+                               "Version": "1.0.0", "Os": "linux", "Arch": "arm64"}}
+        if verb == "image":
+            return [{"Id": IMAGE, "Architecture": "arm64", "Config": {"Env": ENV}}]
+        if verb == "volume":
+            return self.volume(args[1:])
+        if verb == "create":
+            return self.create(args[1:])
+        if verb == "ps":
+            kind, _, value = args[args.index("--filter") + 1].partition("=")
+            return "\n".join(i for i, c in self.containers.items()
+                             if value in (c["volume"] if kind == "volume" else c["name"]))
+        identity, container = self.find(args[-1] if verb in ("start", "logs", "inspect",
+                                                            "kill", "wait", "rm") else args[1])
+        if verb == "inspect":
+            return self.inspect(identity, container)
+        if verb == "start":
+            return self.start(container, attached="-a" in args)
+        if verb == "logs":
+            return container["log"]
+        if verb in ("kill", "wait"):
+            if verb == "kill" and not (self.faults.get("immortal") == container["kind"]):
+                container["running"] = False
+                self.unmount()
+            return ""
+        if verb == "rm":
+            if container["running"] or self.faults.get("sticky") == container["labels"]["agentplane.fleet"]:
+                return 1
+            del self.containers[identity]
+            return ""
+        if verb == "exec":
+            if "hashlib" not in args[-1]:
+                return 0 if self.faults.get("writable_collector") else 1
+            source = args[-1].split("/opt/fleet/")[1].split("'")[0]
+            import hashlib
+            return hashlib.sha256((SCRIPTS / "fleet" / source).read_bytes()).hexdigest()
+        raise KeyError(verb)
+
+    def volume(self, args):
+        if args[0] == "create":
+            pairs = lambda flag: dict(args[i + 1].split("=", 1)
+                                      for i, a in enumerate(args) if a == flag)
+            path = self.directory / args[-1]
+            path.mkdir()
+            self.volumes[args[-1]] = {"path": path, "options": pairs("--opt"),
+                                      "labels": {**pairs("--label"),
+                                                 **self.faults.get("volume_labels", {})}}
+            return args[-1]
+        if args[0] == "ls":
+            return "\n".join(v for v in self.volumes if args[-1].split("=")[1] in v)
+        volume = self.volumes[args[-1]]
+        if args[0] == "inspect":
+            return [{"Name": args[-1], "Driver": "local", "Options": volume["options"],
+                     "Labels": volume["labels"]}]
+        if any(c["volume"] == args[-1] for c in self.containers.values()):
+            return 1
+        shutil.rmtree(volume["path"])
+        del self.volumes[args[-1]]
+        return ""
+
+    def create(self, args):
+        flag = lambda name: args[args.index(name) + 1]
+        mount = dict(part.partition("=")[::2] for part in flag("--mount").split(","))
+        kind = "collector" if "readonly" in mount else "writer"
+        self.counter += 1
+        identity = f"id{self.counter:04d}"
+        labels = dict(args[i + 1].split("=", 1) for i, a in enumerate(args) if a == "--label")
+        self.containers[identity] = {
+            "name": flag("--name"), "kind": kind, "volume": mount["src"], "labels": labels,
+            "running": False, "status": "created", "log": "", "stalled": False,
+            "command": args[args.index("-c") + 1:] if kind == "writer" else [],
+            "rw": kind == "writer", "memory": int(flag("--memory")),
+            "cpus": int(flag("--cpus")), "pids": int(flag("--pids-limit")),
+            "lease": int(args[-1]) if kind == "collector" else 0, "args": args}
+        if self.faults.get("lost_reply") == len(self.containers):
+            return 1
+        return identity
+
+    def inspect(self, identity, c):
+        if c["kind"] == "collector" and c["running"] and (c["stalled"] or c["lease"] < 60) \
+                and not self.faults.get("no_lease"):
+            c["polls"] = c.get("polls", 0) + 1
+            if c["polls"] > 2:
+                c["running"] = False
+        return [{"Id": identity, "Image": IMAGE,
+                 "Config": {"User": "10001:10001", "Env": ENV, "Labels": c["labels"]},
+                 "State": {"Status": "running" if c["running"] else "exited",
+                           "Running": c["running"], "Paused": False, "Restarting": False,
+                           "Pid": 5 if c["running"] else 0},
+                 "ExecIDs": None,
+                 "HostConfig": {
+                     "NetworkMode": self.faults.get("network", "none"),
+                     "ReadonlyRootfs": True, "Privileged": False, "CapAdd": None,
+                     "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"], "PidMode": "",
+                     "IpcMode": "none", "Devices": [], "Binds": None, "PortBindings": {},
+                     "RestartPolicy": {"Name": "no"}, "Memory": c["memory"],
+                     "MemorySwap": c["memory"], "NanoCpus": c["cpus"] * 10**9,
+                     "PidsLimit": c["pids"],
+                     "Mounts": [{"Target": "/data", "VolumeOptions": {"NoCopy": True}}]},
+                 "Mounts": [{"Type": "volume", "Name": c["volume"], "Destination": "/data",
+                             "RW": c["rw"]}]}]
+
+    def start(self, container, attached):
+        container["running"] = True
+        if container["kind"] == "collector":
+            return ""
+        data, command = self.volumes[container["volume"]]["path"], container["command"]
+        fixtures = json.loads(FIXTURES.read_text())
+        case = command[-1] if len(command) > 1 else ""
+        report = None
+        if case == "snapshot":
+            for name, text in {**fixtures["expected_files"], "scratch/heartbeat": "."}.items():
+                (data / name).parent.mkdir(parents=True, exist_ok=True)
+                (data / name).write_text(text)
+            report = dict.fromkeys(("root_read_only", "loopback_only", "no_network",
+                                    "no_host_paths"), True)
+        elif case == "size":
+            report = {"errno": self.faults.get("errno", 28), "bytes": 16777216}
+        elif case == "inodes":
+            report = {"errno": self.faults.get("errno", 28), "files": 250}
+        elif case:
+            (data / f"marker-{case}").write_text("marker")
+            report = {"others": []}
+        elif "left" in command[0] and "write" in command[0]:
+            (data / "left").write_text("x")
+        if report is not None:
+            container["log"] = "REPORT " + json.dumps(report)
+        if attached:  # the lifetime fixtures run to completion
+            out = str(len(os.listdir(data))) if "listdir" in command[0] else ""
+            container["running"] = False
+            self.unmount()
+            return out
+        return ""
+
+    def attach(self, identity, seconds):
+        _, container = self.find(identity)
+        container["running"] = True
+        return Channel(self, container)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        pause = mock.patch.object(fleet_validate.time, "sleep")  # poll without waiting
+        pause.start()
+        self.addCleanup(pause.stop)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        policy = json.loads((SCRIPTS / "fleet/runtime-policy.json").read_text())
+        self.policy = self.write("policy.json", {**policy, "status": "approved"})
+        versions = json.loads((SCRIPTS / "fleet/versions.json").read_text())
+        self.versions = self.write("versions.json", {
+            **versions, "collector_image": IMAGE, "docker_desktop": "9.9.9",
+            "docker_engine": "1.0.0"})
+        self.dockers = []
+
+    def write(self, name, document):
+        path = self.tmp / name
+        path.write_text(json.dumps(document))
+        return path
+
+    def run_probe(self, name="run", ack=True, versions=None, policy=None, **faults):
+        directory = self.tmp / f"fake-{name}"
+        directory.mkdir()
+
+        def factory():
+            self.dockers.append(FakeDocker(directory, **faults))
+            return self.dockers[-1]
+
+        evidence = self.tmp / f"evidence-{name}"
+        argv = ["export-probe", "--fixtures", str(FIXTURES), "--evidence", str(evidence),
+                "--versions", str(versions or self.versions),
+                "--policy", str(policy or self.policy)]
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = fleet_validate.main(argv + (["--ack-owner-docker"] if ack else []), factory)
+        result = evidence / "result.json"
+        return code, json.loads(result.read_text()) if result.exists() else None, out.getvalue()
+
+
+class RefusalTests(Base):
+    def assert_refused(self, message, **kwargs):
+        code, result, out = self.run_probe(**kwargs)
+        self.assertEqual((code, result), (2, None), out)
+        self.assertEqual(self.dockers, [])  # Docker was never even looked for
+        self.assertIn(message, out)
+
+    def test_without_the_acknowledgment_nothing_happens(self):
+        self.assert_refused("--ack-owner-docker", ack=False)
+
+    def test_the_committed_proposal_and_pins_refuse(self):
+        self.assert_refused("not approved", name="a", policy=SCRIPTS / "fleet/runtime-policy.json")
+        self.assert_refused("does not pin", name="b", versions=SCRIPTS / "fleet/versions.json")
+
+    def test_the_default_command_cannot_reach_docker(self):
+        stub = self.tmp / "bin"
+        stub.mkdir()
+        (stub / "docker").write_text("#!/bin/sh\ntouch \"$0.called\"\n")
+        (stub / "docker").chmod(0o755)
+        run = subprocess.run(
+            [sys.executable, "-I", str(SCRIPTS / "fleet_validate.py"), "export-probe",
+             "--ack-owner-docker", "--fixtures", str(FIXTURES), "--versions",
+             str(SCRIPTS / "fleet/versions.json"), "--evidence", str(self.tmp / "e")],
+            env={"PATH": str(stub)}, capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertFalse((stub / "docker.called").exists())
+        self.assertFalse((self.tmp / "e").exists())
+
+    def test_evidence_is_never_overwritten(self):
+        (self.tmp / "evidence-run").mkdir()
+        code, _, out = self.run_probe()
+        self.assertEqual((code, self.dockers), (2, []), out)
+
+    def test_a_remote_context_or_other_runtime_creates_nothing(self):
+        old = self.write("old.json", {**json.loads(self.versions.read_text()),
+                                      "docker_engine": "0.0.1"})
+        for name, kwargs in (("remote", {"host": "ssh://elsewhere"}),
+                             ("engine", {"versions": old})):
+            code, result, out = self.run_probe(name, **kwargs)
+            self.assertEqual((code, result["passed"]), (1, False), out)
+            self.assertFalse(any(c[0] == "create" or c[:2] == ["volume", "create"]
+                                 for c in self.dockers[-1].calls))
+
+
+class ProbeTests(Base):
+    def assert_no_forbidden_calls(self):
+        """No forbidden verb or forced removal was ever issued."""
+        for call in self.dockers[-1].calls:
+            self.assertNotIn(call[0], ("pull", "build", "system", "run"))
+            self.assertNotIn("prune", call)
+            self.assertNotIn("-f", call)
+            self.assertNotIn("--force", call)
+
+    def left(self):
+        """Resources other than the bystander fixture, which is removed too."""
+        docker = self.dockers[-1]
+        return sorted([*docker.volumes, *(c["name"] for c in docker.containers.values())])
+
+    def test_every_case_passes_and_only_owned_resources_are_removed(self):
+        code, result, out = self.run_probe()
+        self.assertEqual(code, 0, out + json.dumps(result, indent=1))
+        self.assertTrue(result["passed"])
+        self.assertEqual((self.left(), result["retained"]), ([], {}))
+        self.assert_no_forbidden_calls()
+        names = {c["check"] for c in result["checks"]}
+        self.assertLessEqual({"tmpfs size limit enforced", "tmpfs inodes limit enforced",
+                              "collector write denied", "bystander unchanged",
+                              "no capture while the writer lives", "a stalled channel is bounded",
+                              "tmpfs contents are dropped with the last user"}, names)
+        self.assertTrue(any(c["simulated"] for c in result["checks"]))
+        kept = "".join(p.read_text() for p in (self.tmp / "evidence-run").glob("*.json*"))
+        self.assertNotIn(os.environ.get("HOME", "/nonexistent"), kept)
+        self.assertNotIn("socket.create_connection", kept)  # scripts are hashed
+
+    def test_a_failed_expectation_fails_the_probe_and_cleans_up(self):
+        for name, faults in (("net", {"network": "bridge"}),
+                             ("write", {"writable_collector": True}),
+                             ("limit", {"errno": 0}),
+                             ("lease", {"no_lease": True}),
+                             ("tail", {"after_trailer": b"x"})):
+            fleet_validate.CALL_SECONDS = 1
+            self.addCleanup(setattr, fleet_validate, "CALL_SECONDS", 60)
+            with self.subTest(name):
+                code, result, out = self.run_probe(name, **faults)
+                self.assertEqual((code, result["passed"]), (1, False), out)
+                self.assertEqual(self.left(), [], out)
+                self.assert_no_forbidden_calls()
+
+    def test_an_unstoppable_writer_is_retained_and_reported(self):
+        code, result, out = self.run_probe(immortal="writer")
+        self.assertEqual((code, result["passed"]), (1, False), out)
+        self.assertTrue(result["retained"])
+        self.assertTrue(set(result["retained"]) <= set(self.left()))
+        self.assert_no_forbidden_calls()
+
+    def test_a_leftover_fails_a_run_whose_checks_all_passed(self):
+        code, result, out = self.run_probe(sticky="bystander")
+        self.assertEqual((code, result["passed"], result["error"]), (1, False, ""), out)
+        self.assertTrue(all(c["passed"] for c in result["checks"]), out)
+        self.assertEqual(set(result["retained"]), set(self.left()))
+
+    def test_a_resource_that_is_not_provably_ours_is_never_removed(self):
+        code, result, out = self.run_probe(
+            volume_labels={"agentplane.fleet.execution": "someone-else"})
+        self.assertEqual(code, 1, out)
+        self.assertTrue(self.dockers[-1].volumes)
+        self.assertFalse(any(c[:2] == ["volume", "rm"] for c in self.dockers[-1].calls))
+
+    def test_a_lost_create_reply_is_reconciled(self):
+        code, result, out = self.run_probe(lost_reply=2)
+        self.assertEqual((code, result["passed"]), (1, False), out)
+        self.assertEqual((self.left(), result["retained"]), ([], {}))
+
+    def test_a_daemon_failure_at_any_call_never_passes_or_leaks_silently(self):
+        self.run_probe("count")
+        total = len(self.dockers[-1].calls)
+        fleet_validate.CALL_SECONDS = 1
+        self.addCleanup(setattr, fleet_validate, "CALL_SECONDS", 60)
+        undetected = []
+        for index in range(1, total + 1):
+            code, result, out = self.run_probe(f"b{index}", break_at=index)
+            call = self.dockers[-1].calls[index - 1]
+            left = set(self.left())
+            self.assertLessEqual(left, set(result["retained"]), f"{index} {call}")
+            self.assert_no_forbidden_calls()
+            if code == 0:
+                undetected.append(call[0])
+        # Calls whose own failure is an expected or harmless outcome.
+        self.assertLessEqual(set(undetected), {"kill", "wait", "exec"}, undetected)
+
+
+if __name__ == "__main__":
+    unittest.main()
