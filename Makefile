@@ -166,6 +166,10 @@ fleet-test: ## Offline agent fleet tests (temporary git repo, stub agents)
 	@python3 -I -m unittest discover -s scripts/tests -p 'test_agent_fleet.py' -v
 	@python3 -I -m unittest discover -s scripts/tests -p 'test_fleet_*.py' -v
 
+.PHONY: fleet-export-probe-test
+fleet-export-probe-test: ## Offline tests of the owner-gated export probe (fake Docker only; the live probe has no make target)
+	@python3 -I -m unittest discover -s scripts/tests -p 'test_fleet_validation.py' -v
+
 .PHONY: drift-harness-test
 drift-harness-test: ## Offline tests of the drift harness: stub tools only, no Docker, kind, cluster, network, cloud or provider
 	@python3 -I -m unittest discover -s scripts/tests -p 'test_drift.py' -v

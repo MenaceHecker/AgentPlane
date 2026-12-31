@@ -1,0 +1,6 @@
+acknowledgment: DETECTED exit=1 ['Ran 1 test in 0.053s']
+owner approval of limits: DETECTED exit=1 ['Ran 1 test in 0.054s']
+release-time end of stream: DETECTED exit=1 ['Ran 1 test in 12.343s']
+ownership label on removal: DETECTED exit=1 ['Ran 1 test in 0.007s']
+local context: DETECTED exit=1 ['Ran 1 test in 0.053s']
+retained reported as pass: DETECTED exit=1 ['Ran 1 test in 0.054s']

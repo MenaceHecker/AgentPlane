@@ -1,0 +1,4 @@
+$ python3 -I agents/runs/P2-T11/stage-b/r8-fixes/sweep.py
+boundary counts: {"capture": 3, "context": 1, "create": 25, "exec": 3, "image": 1, "inspect": 112, "kill": 28, "logs": 9, "ps": 23, "rm": 25, "start": 14, "version": 1, "volume-create": 13, "volume-inspect": 24, "volume-rm": 13, "wait": 28}
+804 trials, 0 failed
+exit 0

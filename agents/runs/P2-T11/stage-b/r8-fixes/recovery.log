@@ -1,0 +1,42 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_validation.py -v
+test_a_blocked_client_process_and_its_children_are_ended (test_fleet_validation.CaptureDeadlineTests.test_a_blocked_client_process_and_its_children_are_ended) ... /opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpunhwgf6u/evidence-process/probe.lock' mode='a' encoding='UTF-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_a_response_that_stalls_midway_is_ended_at_the_capture_limit (test_fleet_validation.CaptureDeadlineTests.test_a_response_that_stalls_midway_is_ended_at_the_capture_limit) ... ok
+test_a_stream_that_never_ends_publishes_nothing (test_fleet_validation.CaptureDeadlineTests.test_a_stream_that_never_ends_publishes_nothing) ... ok
+test_a_kill_late_in_the_run_is_still_recovered (test_fleet_validation.InterruptionTests.test_a_kill_late_in_the_run_is_still_recovered)
+Names must stay unique after removals, or the journal is ambiguous. ... ok
+test_a_killed_probe_is_recovered_by_recorded_identity (test_fleet_validation.InterruptionTests.test_a_killed_probe_is_recovered_by_recorded_identity) ... ok
+test_a_termination_signal_at_any_boundary_cleans_up_and_reports (test_fleet_validation.InterruptionTests.test_a_termination_signal_at_any_boundary_cleans_up_and_reports) ... ok
+test_an_outside_signal_ends_a_probe_blocked_on_the_stream (test_fleet_validation.InterruptionTests.test_an_outside_signal_ends_a_probe_blocked_on_the_stream) ... ok
+test_an_unreadable_daemon_keeps_everything (test_fleet_validation.InterruptionTests.test_an_unreadable_daemon_keeps_everything) ... ok
+test_further_signals_do_not_interrupt_cleanup (test_fleet_validation.InterruptionTests.test_further_signals_do_not_interrupt_cleanup) ... ok
+test_recovery_interrupted_or_killed_can_be_run_again (test_fleet_validation.InterruptionTests.test_recovery_interrupted_or_killed_can_be_run_again) ... ok
+test_recovery_never_removes_what_it_cannot_prove_is_its_own (test_fleet_validation.InterruptionTests.test_recovery_never_removes_what_it_cannot_prove_is_its_own) ... ok
+test_recovery_refuses_before_docker_when_it_cannot_be_trusted (test_fleet_validation.InterruptionTests.test_recovery_refuses_before_docker_when_it_cannot_be_trusted) ... ok
+test_a_daemon_failure_at_any_call_never_passes_or_leaks_silently (test_fleet_validation.ProbeTests.test_a_daemon_failure_at_any_call_never_passes_or_leaks_silently) ... ok
+test_a_failed_expectation_fails_the_probe_and_cleans_up (test_fleet_validation.ProbeTests.test_a_failed_expectation_fails_the_probe_and_cleans_up) ... ok
+test_a_leftover_fails_a_run_whose_checks_all_passed (test_fleet_validation.ProbeTests.test_a_leftover_fails_a_run_whose_checks_all_passed) ... ok
+test_a_lost_create_reply_is_reconciled (test_fleet_validation.ProbeTests.test_a_lost_create_reply_is_reconciled) ... ok
+test_a_resource_that_is_not_provably_ours_is_never_removed (test_fleet_validation.ProbeTests.test_a_resource_that_is_not_provably_ours_is_never_removed) ... ok
+test_an_unstoppable_writer_is_retained_and_reported (test_fleet_validation.ProbeTests.test_an_unstoppable_writer_is_retained_and_reported) ... ok
+test_every_case_passes_and_only_owned_resources_are_removed (test_fleet_validation.ProbeTests.test_every_case_passes_and_only_owned_resources_are_removed) ... ok
+test_a_completed_run_reconciles_every_intent_and_removes_nothing (test_fleet_validation.ReconciliationTests.test_a_completed_run_reconciles_every_intent_and_removes_nothing) ... ok
+test_a_forged_removal_does_not_hide_a_resource (test_fleet_validation.ReconciliationTests.test_a_forged_removal_does_not_hide_a_resource) ... ok
+test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported (test_fleet_validation.ReconciliationTests.test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported) ... ok
+test_a_forged_removal_with_an_unreadable_daemon_is_not_success (test_fleet_validation.ReconciliationTests.test_a_forged_removal_with_an_unreadable_daemon_is_not_success) ... ok
+test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) ... ok
+test_recovery_after_a_torn_line_can_be_repeated (test_fleet_validation.ReconciliationTests.test_recovery_after_a_torn_line_can_be_repeated) ... ok
+test_removal_before_any_create_reply_is_refused (test_fleet_validation.ReconciliationTests.test_removal_before_any_create_reply_is_refused) ... ok
+test_a_remote_context_or_other_runtime_creates_nothing (test_fleet_validation.RefusalTests.test_a_remote_context_or_other_runtime_creates_nothing) ... ok
+test_evidence_is_never_overwritten (test_fleet_validation.RefusalTests.test_evidence_is_never_overwritten) ... ok
+test_the_committed_proposal_and_pins_refuse (test_fleet_validation.RefusalTests.test_the_committed_proposal_and_pins_refuse) ... ok
+test_the_default_command_cannot_reach_docker (test_fleet_validation.RefusalTests.test_the_default_command_cannot_reach_docker) ... ok
+test_without_the_acknowledgment_nothing_happens (test_fleet_validation.RefusalTests.test_without_the_acknowledgment_nothing_happens) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 45.834s
+
+OK
+exit 0

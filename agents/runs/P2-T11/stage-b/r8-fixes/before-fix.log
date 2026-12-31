@@ -1,0 +1,353 @@
+test_a_completed_run_reconciles_every_intent_and_removes_nothing (test_fleet_validation.ReconciliationTests.test_a_completed_run_reconciles_every_intent_and_removes_nothing) ... FAIL
+test_a_forged_removal_does_not_hide_a_resource (test_fleet_validation.ReconciliationTests.test_a_forged_removal_does_not_hide_a_resource) ... FAIL
+test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported (test_fleet_validation.ReconciliationTests.test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported) ... 
+  test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported (test_fleet_validation.ReconciliationTests.test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported) [labels] ... FAIL
+  test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported (test_fleet_validation.ReconciliationTests.test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported) [id] ... FAIL
+test_a_forged_removal_with_an_unreadable_daemon_is_not_success (test_fleet_validation.ReconciliationTests.test_a_forged_removal_with_an_unreadable_daemon_is_not_success) ... FAIL
+test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) ... 
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [removed unknown] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [removed twice] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created after removed] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created twice] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created unknown] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created after refused] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [refused after created] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [reused id] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [volume with another id] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [id that is not an id] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [retained unknown] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [unknown event] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [two events] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [extra field] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [not an object] ... FAIL
+  test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [duplicate key] ... FAIL
+test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) ... FAIL
+test_recovery_after_a_torn_line_can_be_repeated (test_fleet_validation.ReconciliationTests.test_recovery_after_a_torn_line_can_be_repeated) ... FAIL
+test_removal_before_any_create_reply_is_refused (test_fleet_validation.ReconciliationTests.test_removal_before_any_create_reply_is_refused) ... 
+  test_removal_before_any_create_reply_is_refused (test_fleet_validation.ReconciliationTests.test_removal_before_any_create_reply_is_refused) [create] ... FAIL
+  test_removal_before_any_create_reply_is_refused (test_fleet_validation.ReconciliationTests.test_removal_before_any_create_reply_is_refused) [volume-create] ... FAIL
+
+======================================================================
+FAIL: test_a_completed_run_reconciles_every_intent_and_removes_nothing (test_fleet_validation.ReconciliationTests.test_a_completed_run_reconciles_every_intent_and_removes_nothing)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 928, in test_a_completed_run_reconciles_every_intent_and_removes_nothing
+    self.assertEqual((run.returncode, self.removals("complete")), (0, done), run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (2, ['rm', 'rm', 'volume-rm', 'rm', 'rm', [277 chars]rm']) != (0, ['rm', 'rm', 'volume-rm', 'rm', 'rm', [277 chars]rm'])
+
+First differing element 0:
+2
+0
+
+- (2,
++ (0,
+   ['rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'rm',
+    'volume-rm',
+    'rm',
+    'volume-rm']) : refused: the journal is ambiguous about 'agentplane-probe-4a4b6fa46ca0-3'
+
+
+======================================================================
+FAIL: test_a_forged_removal_does_not_hide_a_resource (test_fleet_validation.ReconciliationTests.test_a_forged_removal_does_not_hide_a_resource)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 819, in test_a_forged_removal_does_not_hide_a_resource
+    self.assert_only_the_bystander_is_left("forged")  # found and removed, not forgotten
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 603, in assert_only_the_bystander_is_left
+    self.assertEqual(sorted(state["volumes"]), sorted(["theirs", *also]))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['agentplane-export-1f615e255e38549cc596228[70 chars]irs'] != ['theirs']
+
+First differing element 0:
+'agentplane-export-1f615e255e38549cc59622848cf0942f'
+'theirs'
+
+First list contains 2 additional elements.
+First extra element 1:
+'agentplane-export-fbd8edb02804287086ce1200b7e8ff7b'
+
+- ['agentplane-export-1f615e255e38549cc59622848cf0942f',
+-  'agentplane-export-fbd8edb02804287086ce1200b7e8ff7b',
+-  'theirs']
+? ^
+
++ ['theirs']
+? ^
+
+
+======================================================================
+FAIL: test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported (test_fleet_validation.ReconciliationTests.test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported) [labels]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 840, in test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported
+    self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported (test_fleet_validation.ReconciliationTests.test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported) [id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 840, in test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported
+    self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_a_forged_removal_with_an_unreadable_daemon_is_not_success (test_fleet_validation.ReconciliationTests.test_a_forged_removal_with_an_unreadable_daemon_is_not_success)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 848, in test_a_forged_removal_with_an_unreadable_daemon_is_not_success
+    self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 1 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [removed unknown]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [removed twice]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created after removed]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created twice]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created unknown]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [created after refused]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [refused after created]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [reused id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [volume with another id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [id that is not an id]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [retained unknown]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [unknown event]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [two events]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [extra field]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [not an object]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) [duplicate key]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 907, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+======================================================================
+FAIL: test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 909, in test_impossible_and_malformed_sequences_refuse_before_docker
+    self.assertEqual(self.daemon("shapes")["history"], before)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Lists differ: ['con[302 chars] 'ps', 'context', 'inspect', 'kill', 'wait', '[2002 chars]-ls'] != ['con[302 chars] 'ps']
+
+First list contains 182 additional elements.
+First extra element 31:
+'context'
+
+Diff is 3028 characters long. Set self.maxDiff to None to see it.
+
+======================================================================
+FAIL: test_recovery_after_a_torn_line_can_be_repeated (test_fleet_validation.ReconciliationTests.test_recovery_after_a_torn_line_can_be_repeated)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 918, in test_recovery_after_a_torn_line_can_be_repeated
+    self.assertEqual(run.returncode, 0, f"{attempt}: {run.stdout}{run.stderr}")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 0 : 1: refused: the journal is damaged: JSONDecodeError
+
+
+======================================================================
+FAIL: test_removal_before_any_create_reply_is_refused (test_fleet_validation.ReconciliationTests.test_removal_before_any_create_reply_is_refused) [create]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 865, in test_removal_before_any_create_reply_is_refused
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 2 : export-probe-recover: retained ['agentplane-export-d530e396ee25e59216595de0febbe36e']
+
+
+======================================================================
+FAIL: test_removal_before_any_create_reply_is_refused (test_fleet_validation.ReconciliationTests.test_removal_before_any_create_reply_is_refused) [volume-create]
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 865, in test_removal_before_any_create_reply_is_refused
+    self.assertEqual(run.returncode, 2, run.stdout + run.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 0 != 2 : export-probe-recover: retained []
+
+
+----------------------------------------------------------------------
+Ran 7 tests in 3.929s
+
+FAILED (failures=25)
+exit 1

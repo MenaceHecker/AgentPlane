@@ -1,6 +1,6 @@
 # ADR-013: Docker-isolated fleet runs with host-only API credentials
 
-Status: Accepted for D1–D5/Revision 2; export amendment below PROPOSED (not owner-approved; runtime unverified)
+Status: Accepted for D1–D5/Revision 2 and offline Revision 3 commits 11a–11c; runtime unverified
 Requirements: NFR-8, NFR-9; AGENTS.md owner gates and role separation; PR44 F1–F14/E1
 Plan: [P2-T11](../../agents/plans/P2-T11.md)
 
@@ -62,7 +62,7 @@ successful cancellation check under the state lock immediately before a ref
 move is the explicit publication cutoff; post-cutoff signals may leave that
 single transition committed while the invocation fails with a signal exit.
 
-## Proposed export amendment — Revision 3 (not accepted)
+## Revision 3 export amendment — owner-approved for offline commits 11a–11c only
 
 The executor stopped before commit 11. Docker's [copy corner cases](https://docs.docker.com/reference/cli/docker/container/cp/#corner-cases),
 [paused exec behavior](https://docs.docker.com/reference/cli/docker/container/exec/#try-to-run-docker-exec-on-a-paused-container)
@@ -71,8 +71,9 @@ Revision 2 combination of direct tmpfs and paused-container archive export.
 Documentation checked 2026-12-29; no Docker operation was run. That export path is
 blocked, not validated or silently replaced by this proposal.
 
-Propose a fresh, bounded Docker local-driver tmpfs **volume** per invocation and
-one additional trusted read-only collector container. Docker documents
+The approved offline design uses a fresh, bounded Docker local-driver tmpfs
+**volume** per invocation and one additional trusted read-only collector
+container. Docker documents
 [local tmpfs volume options on Desktop](https://docs.docker.com/reference/cli/docker/volume/create/#driver-specific-options--o---opt)
 and [read-only volume mounts alongside a writable mount](https://docs.docker.com/engine/storage/volumes/#use-a-read-only-volume).
 Direct `--tmpfs` mounts are not shared. The collector mounts before task launch,
@@ -95,9 +96,9 @@ publication. All IDs and resource reservations are journaled. Unknown cleanup
 fails and blocks resource reuse; tmpfs loss on collector/daemon death is an
 honest failed run, never empty successful output or a refunded attempt.
 
-The [Revision 3 plan](../../agents/plans/P2-T11.md#proposed-revision-3--export-block-draft-owner-decision-required)
-defines commits 11a–11d/12, offline fault tests and a separately owner-authorized
-Docker-only feasibility probe before integration depends on these primitives.
+The [Revision 3 plan](../../agents/plans/P2-T11.md#owner-approval-of-revision-3-and-commits-11a11c)
+defines commits 11a–11c for offline implementation, followed by a separately
+owner-authorized Docker-only feasibility probe before 11d and later integration.
 Size/inode enforcement, effective readonly mounts, mount lifetime through writer
 termination, aggregate resource bounds and hard cleanup on the selected Desktop
 version are **UNVERIFIED**. Neither generic volume documentation nor fake runtime
@@ -105,11 +106,17 @@ tests proves them. Probe failure stops work without a writable-root, disk-storag
 privilege or credential fallback. Full CLI/runtime/provider gates and later
 activation remain separate. Real execution stays disabled.
 
-**Owner decision requested:** approve this private tmpfs-volume/collector profile
-and the proposed sequence, or supply a different design meeting the same
-immutable bounded export and isolation guarantees. Design approval alone does
-not authorize Docker preparation/probing. No approval of this amendment is
-recorded here; the accepted retry policy is not weakened by B0 review findings.
+**Owner approval recorded (2026-12-30):** The owner approved this private
+tmpfs-volume/collector profile for offline implementation of commits 11a–11c
+only. Approved pre-record section SHA-256: plan
+`c6bac4efe8b08e9c7da364976d0906656bbe5edaa304dcd641675c3bc1e8f96f`; this ADR
+section `950d9e4e5306301bcb11dbf3d8d5daeccc71a0b98587f9aa7837288cb12ce96a`;
+labeled combined digest `aa095f860e43892ed61154ca6bd6ca6bd7f8f7c00cda7a83db5dbe1676dbb33a`.
+The approval does not authorize Docker operations, image preparation, the probe,
+11d, commits 12–18, provider requests or real runs. Concrete finite resource
+limits remain Claude proposals for owner review. A public linux/arm64 base-image
+manifest digest may be looked up without pulling the image. Runtime guarantees
+remain unverified; the accepted retry policy is unchanged.
 
 ## Consequences
 
@@ -131,11 +138,11 @@ The relay and Linux/arm64 CLI behavior are unverified. Failure to accept the pub
 
 ## Validation
 
-Both CLI gateway configurations are documented: [Claude gateway connection](https://code.claude.com/docs/en/llm-gateway-connect), [Claude gateway protocol](https://code.claude.com/docs/en/llm-gateway-protocol), [Codex authentication](https://learn.chatgpt.com/docs/auth#alternative-model-providers), and [Codex custom providers](https://learn.chatgpt.com/docs/config-file/config-advanced#custom-model-providers). Docker documents [loopback-only network none](https://docs.docker.com/engine/network/drivers/none/) and [interactive exec streams](https://docs.docker.com/reference/cli/docker/container/exec/). These support the primitives/configuration, not a claim that the proposed composed system has been tested.
+Both CLI gateway configurations are documented: [Claude gateway connection](https://code.claude.com/docs/en/llm-gateway-connect), [Claude gateway protocol](https://code.claude.com/docs/en/llm-gateway-protocol), [Codex authentication](https://learn.chatgpt.com/docs/auth#alternative-model-providers), and [Codex custom providers](https://learn.chatgpt.com/docs/config-file/config-advanced#custom-model-providers). Docker documents [loopback-only network none](https://docs.docker.com/engine/network/drivers/none/) and [interactive exec streams](https://docs.docker.com/reference/cli/docker/container/exec/). These support the primitives/configuration, not a claim that the approved design has been runtime-tested.
 
 The plan defines offline F1–F14/E1 controls and separate owner-authorized Docker-only synthetic CLI/runtime checks, then separately authorized API compatibility smoke checks. No provider calls are allowed from tests or CI. No Docker/provider operation or implementation result is claimed by this ADR. All actual measurements/results must live under agents/runs/P2-T11/.
 
 ## Owner acceptance
 
-- Evidence: [P2-T11 owner approval of Revision 2 and Stage B](../../agents/plans/P2-T11.md#owner-approval-of-revision-2-and-stage-b), recording the exact 2026-12-29 instruction and the approved content digest; D1–D5 remain in the plan's owner-decisions table.
-- Accepted by owner: yes — D1–D5 and Revision 2 implementation specification, including B0 and the offline Stage B handoff. This is design/implementation authorization, not an implementation result, Stage B review approval, operational validation permission, task completion or phase completion.
+- Evidence: [Revision 2 approval](../../agents/plans/P2-T11.md#owner-approval-of-revision-2-and-stage-b) records the 2026-12-29 decision and digest; D1–D5 remain in the plan.
+- Evidence: [Revision 3 approval](../../agents/plans/P2-T11.md#owner-approval-of-revision-3-and-commits-11a11c) records the 2026-12-30 owner decision and approved content digests. Authorization is offline implementation of 11a–11c only, not runtime validation or task/phase completion.
