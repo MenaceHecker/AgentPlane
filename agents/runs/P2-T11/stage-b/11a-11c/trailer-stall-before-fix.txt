@@ -1,0 +1,4 @@
+FAIL: test_a_capture_completes_while_the_collector_stays_mounted (test_fleet_export.EntrypointTests.test_a_capture_completes_while_the_collector_stays_mounted)
+AssertionError: 20.010959624996758 not less than 10
+Ran 1 test in 20.024s
+FAILED (failures=1)
