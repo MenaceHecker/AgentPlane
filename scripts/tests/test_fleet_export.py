@@ -644,7 +644,7 @@ class ImageTests(unittest.TestCase):
         self.assertRegex(versions["base"]["digest"], r"^sha256:[0-9a-f]{64}$")
         self.assertEqual(lines[0], "FROM docker.io/library/python@" + versions["base"]["digest"])
         self.assertEqual([line.split()[0] for line in lines[1:]], ["COPY", "USER", "ENTRYPOINT"])
-        self.assertIsNone(versions["collector_image"])  # recorded only when built
+        self.assertRegex(versions["collector_image"], r"^sha256:[0-9a-f]{64}$")  # never a tag
 
 
 # Each protection is removed from a disposable copy; its targeted case must fail.

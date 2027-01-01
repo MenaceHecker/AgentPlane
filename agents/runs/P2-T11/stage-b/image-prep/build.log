@@ -1,0 +1,47 @@
+$ docker build --platform linux/arm64 --no-cache --file scripts/fleet/Dockerfile --tag agentplane-fleet-collector:owner-probe scripts/fleet
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 504B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/python@sha256:251373b7c475f5f42f495b820558fab766b6fda7965d759d25db2f27ebbcc617
+#2 DONE 0.7s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [internal] load build context
+#4 transferring context: 12.07kB done
+#4 DONE 0.0s
+
+#5 [1/2] FROM docker.io/library/python@sha256:251373b7c475f5f42f495b820558fab766b6fda7965d759d25db2f27ebbcc617
+#5 resolve docker.io/library/python@sha256:251373b7c475f5f42f495b820558fab766b6fda7965d759d25db2f27ebbcc617 done
+#5 extracting sha256:e8aec582d9747d2837a39db4c7b4a443b1e28562159b1ad600f6237f25b83900
+#5 extracting sha256:e8aec582d9747d2837a39db4c7b4a443b1e28562159b1ad600f6237f25b83900 0.5s done
+#5 DONE 0.5s
+
+#5 [1/2] FROM docker.io/library/python@sha256:251373b7c475f5f42f495b820558fab766b6fda7965d759d25db2f27ebbcc617
+#5 extracting sha256:e0b3cb0de635c9924a170cd6494f07e26e4f0779c4c1b4e0167fd0144173d38b 0.1s done
+#5 extracting sha256:7de0f401fad6a9dc5c609032b88109aa9b096500fdab95eb5acfc9ca62590623
+#5 extracting sha256:7de0f401fad6a9dc5c609032b88109aa9b096500fdab95eb5acfc9ca62590623 0.2s done
+#5 DONE 0.8s
+
+#5 [1/2] FROM docker.io/library/python@sha256:251373b7c475f5f42f495b820558fab766b6fda7965d759d25db2f27ebbcc617
+#5 extracting sha256:52c4829f8ae604cf10b2192023423185bfcabc9ec656fc8768e7da336da8bc70 done
+#5 DONE 0.8s
+
+#6 [2/2] COPY exporter.py entrypoint.py /opt/fleet/
+#6 DONE 0.5s
+
+#7 exporting to image
+#7 exporting layers 0.0s done
+#7 exporting manifest sha256:a3865bc8cc4ca0462e129203e279f12a2e15b9ef6358e1b2892c4b11c2da600b done
+#7 exporting config sha256:cf70bdd4dec9216ae527494e6ece385a54d9f5bbb740185863de979057dd0dd5 done
+#7 exporting attestation manifest sha256:fc1e682177b3e12d3f1e554e1031e589f453472887725deed17a62522e062daf done
+#7 exporting manifest list sha256:a33c32304fba2c71ea77b42b8a1c3aabe9998b65775020314f8037b4b1d9b04d done
+#7 naming to docker.io/library/agentplane-fleet-collector:owner-probe done
+#7 unpacking to docker.io/library/agentplane-fleet-collector:owner-probe done
+#7 DONE 0.1s
+[exit 0]

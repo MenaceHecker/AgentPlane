@@ -1,0 +1,54 @@
+$ python3 -I -m unittest discover -s scripts/tests -p test_fleet_export.py -v
+test_concurrent_admission_cannot_exceed_the_aggregate (test_fleet_export.AdmissionTests.test_concurrent_admission_cannot_exceed_the_aggregate) ... ok
+test_each_aggregate_is_enforced (test_fleet_export.AdmissionTests.test_each_aggregate_is_enforced) ... ok
+test_a_matching_runtime_is_attested (test_fleet_export.AttestationTests.test_a_matching_runtime_is_attested) ... ok
+test_a_writable_collector_is_refused (test_fleet_export.AttestationTests.test_a_writable_collector_is_refused) ... ok
+test_a_wrong_or_reused_volume_is_refused (test_fleet_export.AttestationTests.test_a_wrong_or_reused_volume_is_refused) ... ok
+test_every_weakened_container_setting_is_refused (test_fleet_export.AttestationTests.test_every_weakened_container_setting_is_refused) ... ok
+test_volume_names_are_fresh (test_fleet_export.AttestationTests.test_volume_names_are_fresh) ... ok
+test_a_complete_tree_round_trips_with_residue (test_fleet_export.CollectorTests.test_a_complete_tree_round_trips_with_residue) ... ok
+test_a_mount_crossing_is_refused (test_fleet_export.CollectorTests.test_a_mount_crossing_is_refused) ... ok
+test_every_collector_bound_is_enforced (test_fleet_export.CollectorTests.test_every_collector_bound_is_enforced) ... ok
+test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) ... ok
+test_extended_attributes_are_refused (test_fleet_export.CollectorTests.test_extended_attributes_are_refused) ... ok
+test_special_mode_bits_set_on_disk_are_refused (test_fleet_export.CollectorTests.test_special_mode_bits_set_on_disk_are_refused)
+The same rule against real metadata, for each bit this host keeps. ... ok
+test_unsupported_entries_fail_the_whole_export (test_fleet_export.CollectorTests.test_unsupported_entries_fail_the_whole_export) ... ok
+test_each_removed_protection_is_detected (test_fleet_export.ControlTests.test_each_removed_protection_is_detected) ... ok
+test_a_capture_completes_while_the_collector_stays_mounted (test_fleet_export.EntrypointTests.test_a_capture_completes_while_the_collector_stays_mounted) ... ok
+test_nothing_is_read_until_asked (test_fleet_export.EntrypointTests.test_nothing_is_read_until_asked) ... ok
+test_other_requests_are_refused (test_fleet_export.EntrypointTests.test_other_requests_are_refused) ... export refused: Expecting value: line 1 column 1 (char 0)
+export refused: unknown request
+export refused: unknown request
+export refused: unknown request
+export refused: limit max_entries is not a positive integer
+export refused: unknown request
+ok
+test_the_lease_ends_the_process (test_fleet_export.EntrypointTests.test_the_lease_ends_the_process) ... ok
+test_the_image_is_pinned_and_holds_only_the_collector (test_fleet_export.ImageTests.test_the_image_is_pinned_and_holds_only_the_collector) ... ok
+test_a_bystanders_reservation_is_untouched (test_fleet_export.LifecycleTests.test_a_bystanders_reservation_is_untouched) ... ok
+test_a_failed_read_publishes_nothing (test_fleet_export.LifecycleTests.test_a_failed_read_publishes_nothing) ... ok
+test_a_resumed_controller_can_only_clean_up (test_fleet_export.LifecycleTests.test_a_resumed_controller_can_only_clean_up) ... ok
+test_an_unknown_identity_or_state_is_never_terminated (test_fleet_export.LifecycleTests.test_an_unknown_identity_or_state_is_never_terminated) ... ok
+test_cancellation_skips_export_and_still_needs_proof (test_fleet_export.LifecycleTests.test_cancellation_skips_export_and_still_needs_proof) ... ok
+test_collector_death_fails_the_capture (test_fleet_export.LifecycleTests.test_collector_death_fails_the_capture) ... ok
+test_nothing_is_published_before_disposal (test_fleet_export.LifecycleTests.test_nothing_is_published_before_disposal) ... ok
+test_unproved_cleanup_keeps_the_reservation (test_fleet_export.LifecycleTests.test_unproved_cleanup_keeps_the_reservation) ... ok
+test_a_proposed_policy_parses_as_unapproved (test_fleet_export.LimitTests.test_a_proposed_policy_parses_as_unapproved) ... ok
+test_an_unreadable_or_reshaped_policy_refuses (test_fleet_export.LimitTests.test_an_unreadable_or_reshaped_policy_refuses) ... ok
+test_missing_unknown_and_unbounded_limits_refuse (test_fleet_export.LimitTests.test_missing_unknown_and_unbounded_limits_refuse) ... ok
+test_the_committed_policy_is_complete_and_approved (test_fleet_export.LimitTests.test_the_committed_policy_is_complete_and_approved) ... ok
+test_an_oversized_claim_is_refused_before_it_is_read (test_fleet_export.ParserTests.test_an_oversized_claim_is_refused_before_it_is_read) ... ok
+test_data_after_the_trailer_is_refused_at_release (test_fleet_export.ParserTests.test_data_after_the_trailer_is_refused_at_release) ... ok
+test_every_parser_bound_is_enforced_independently (test_fleet_export.ParserTests.test_every_parser_bound_is_enforced_independently) ... ok
+test_hostile_streams_are_refused (test_fleet_export.ParserTests.test_hostile_streams_are_refused) ... ok
+test_non_utf8_names_stay_bytes (test_fleet_export.ParserTests.test_non_utf8_names_stay_bytes) ... ok
+test_a_writer_that_reappears_during_capture_discards_the_snapshot (test_fleet_export.QuiesceTests.test_a_writer_that_reappears_during_capture_discards_the_snapshot) ... ok
+test_capture_is_refused_before_the_writer_is_proved_dead (test_fleet_export.QuiesceTests.test_capture_is_refused_before_the_writer_is_proved_dead) ... ok
+test_quiescing_is_not_termination (test_fleet_export.QuiesceTests.test_quiescing_is_not_termination) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 1.957s
+
+OK
+[exit 0]
