@@ -1,6 +1,6 @@
 # AgentPlane progress
 
-Current work: P2-T11 B0 is approved for B0 only in [review r6](../agents/reviews/P2-T11-r6.md) and merged by PR #45 at `a8e35d0`. The owner approved Revision 3 on 2026-12-30 for offline implementation of commits 11a–11c only; see the [plan approval record](../agents/plans/P2-T11.md#owner-approval-of-revision-3-and-commits-11a11c) and [ADR-013](adr/ADR-013-agent-fleet-isolation.md). Commits 11a–11c are MERGED by PR #46 at `8bed1a3`, following [review r9](../agents/reviews/P2-T11-r9.md). Limits remain proposed; Docker probe, 11d and commits 12–18 remain gated. Their proposed resource limits await owner review. Docker/image operations, the probe, commit 11d, commits 12–18 and real runs remain unauthorized.
+Current work: P2-T11 B0 is approved for B0 only in [review r6](../agents/reviews/P2-T11-r6.md) and merged by PR #45 at `a8e35d0`. The owner approved Revision 3 on 2026-12-30 for offline implementation of commits 11a–11c only; see the [plan approval record](../agents/plans/P2-T11.md#owner-approval-of-revision-3-and-commits-11a11c) and [ADR-013](adr/ADR-013-agent-fleet-isolation.md). Commits 11a–11c are MERGED by PR #46 at `8bed1a3`, following [review r9](../agents/reviews/P2-T11-r9.md). The offline R11-1 policy-binding fix is APPROVED by [review r12](../agents/reviews/P2-T11-r12.md) and is included in PR #48. Limits remain proposed; Docker probe, 11d and commits 12–18 remain gated. Their proposed resource limits await owner review. Docker/image operations, the probe, commit 11d, commits 12–18 and real runs remain unauthorized.
 
 Phase plan: [P0 foundations and design](../agents/plans/P0.md), PLANNED. Planning branch: `phase-0/foundations-plan`. Task implementation stays on separate task branches.
 
@@ -34,7 +34,7 @@ DRAFT means planned but awaiting owner approval; PLANNED means the owner approve
 | P2-T1-F3 | `phase-2/secret-scan-timing` | MERGED (owner-authorized; r3 APPROVE with explicit minors) | [PR #40](https://github.com/MenaceHecker/AgentPlane/pull/40) (`3c8392b`) | 2026-12-19 |
 | P2-T1-F4 | `phase-2/secret-scan-batching` | MERGED (owner-authorized; r3 APPROVE with deferred minor) | [PR #41](https://github.com/MenaceHecker/AgentPlane/pull/41) (`7681234`) | 2026-12-20 |
 | P2-T2 | `phase-2/gateway-identity` | APPROVED | [PR #42](https://github.com/MenaceHecker/AgentPlane/pull/42) (draft) | 2026-12-21 |
-| P2-T11 | `phase-2/agent-fleet` | MERGED (11a–11c only; limits proposed; probe not run; 11d–18 gated) | [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44), [PR #45](https://github.com/MenaceHecker/AgentPlane/pull/45), [PR #46](https://github.com/MenaceHecker/AgentPlane/pull/46) (`8bed1a3`) | 2026-12-31 |
+| P2-T11 | `phase-2/agent-fleet` | APPROVED (11a–11c merged; R11-1 fix approved; limits proposed; probe not run; 11d–18 gated) | [PR #44](https://github.com/MenaceHecker/AgentPlane/pull/44), [PR #45](https://github.com/MenaceHecker/AgentPlane/pull/45), [PR #46](https://github.com/MenaceHecker/AgentPlane/pull/46) (`8bed1a3`), [PR #48](https://github.com/MenaceHecker/AgentPlane/pull/48) | 2027-01-01 |
 
 ## Task evidence and notes
 
@@ -367,3 +367,8 @@ P1-T8 live attempt 4 (2026-12-11, run `3e31e288`, tested SHA `83fd112`): PASS. S
 **P2-T11 review r7 fixes implemented (2026-12-31):** R7-1 to R7-3 fixed offline at `ca2a3b9`; evidence is in [the run report](../agents/runs/P2-T11.md). Status stays CHANGES_REQUESTED until Codex reviews them. The Docker probe has not run.
 
 **P2-T11 review r8 fix implemented (2026-12-31):** R8-1, and a probe container naming defect found while fixing it, are fixed offline at `b9e6913`; evidence is in [the run report](../agents/runs/P2-T11.md). Status stays CHANGES_REQUESTED until Codex reviews them. The Docker probe has not run.
+
+**P2-T11 review r10 (2026-12-31):** R10-4 (probe results did not identify the fixture) is fixed offline at `fc01c51` and awaits review; see [the run report](../agents/runs/P2-T11.md). R10-1 to R10-3 need a plan revision, and 11d stays blocked. The task row above is unchanged.
+
+
+**P2-T11 review r12 — APPROVE (R11-1 fix only; 2027-01-01):** [Review](../agents/reviews/P2-T11-r12.md), reviewed head `53e81a0`, fix `d292a9a`. The CLI uses only the committed runtime policy; it reads, parses and hashes the same bytes. `--policy` is refused before the Docker factory, and the separate policy digest is correctly outside `sources`. The executor records 38 focused tests, `make fleet-test` (5 + 210), and six detected mutation controls passing on Python 3.14.7. The reviewer reran `make fleet-test`; 209 of 210 fleet tests passed, with one existing process test unable to launch `ps` under the review environment's Python 3.9 process restriction (`PermissionError`). No product change, Docker/provider/cluster operation, push or merge. D4 still needs the owner to choose the pre/post-11d probe gate; D5 needs approval or amendment of the separately authorized base-image pull/build and pin-recording recipe; D6 needs an explicit decision on finite limits bound to the final policy digest. Limits remain proposed; probe and 11d remain blocked.

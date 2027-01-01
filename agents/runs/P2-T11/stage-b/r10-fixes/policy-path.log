@@ -1,0 +1,9 @@
+$ python3 -I -B agents/runs/P2-T11/stage-b/r10-fixes/policy-path.py .
+----------------------------------------------------------------------
+Ran 1 test in 0.087s
+
+OK
+policy passed with --policy: 70d16faf6b32090ba43a485df29a73c5afc51d83f534e76fba55b081033b4d06
+repository default policy:   86dfb76a01f5a5e848be5f51aa542b981987909e2b2a75859b03c2a1d92f75ce
+recorded in result.json:     86dfb76a01f5a5e848be5f51aa542b981987909e2b2a75859b03c2a1d92f75ce
+[exit 0]

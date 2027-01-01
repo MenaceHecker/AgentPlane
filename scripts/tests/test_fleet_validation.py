@@ -4,6 +4,7 @@ about Docker, and no test here runs it."""
 
 import contextlib
 import fcntl
+import hashlib
 import io
 import json
 import os
@@ -273,21 +274,24 @@ class Base(unittest.TestCase):
         path.write_text(json.dumps(document))
         return path
 
-    def run_probe(self, name="run", ack=True, versions=None, policy=None, **faults):
+    def run_probe(self, name="run", ack=True, versions=None, policy=None,
+                  fixtures=FIXTURES, started=None, **faults):
         directory = self.tmp / f"fake-{name}"
         directory.mkdir()
 
         def factory():
+            if started:  # runs after the inputs were read, before any case
+                started()
             self.dockers.append(FakeDocker(directory, **faults))
             return self.dockers[-1]
 
         evidence = self.tmp / f"evidence-{name}"
-        argv = ["export-probe", "--fixtures", str(FIXTURES), "--evidence", str(evidence),
-                "--versions", str(versions or self.versions),
-                "--policy", str(policy or self.policy)]
+        argv = ["export-probe", "--fixtures", str(fixtures), "--evidence", str(evidence),
+                "--versions", str(versions or self.versions)]
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-            code = fleet_validate.main(argv + (["--ack-owner-docker"] if ack else []), factory)
+            code = fleet_validate.main(argv + (["--ack-owner-docker"] if ack else []), factory,
+                                       policy_file=Path(policy or self.policy))
         result = evidence / "result.json"
         return code, json.loads(result.read_text()) if result.exists() else None, out.getvalue()
 
@@ -421,6 +425,129 @@ class ProbeTests(Base):
                 undetected.append(call[0])
         # Calls whose own failure is an expected or harmless outcome.
         self.assertLessEqual(set(undetected), {"kill", "wait", "exec"}, undetected)
+
+
+class FixtureBindingTests(Base):
+    """result.json names the exact fixture bytes the run used (r10 R10-4)."""
+
+    def recorded(self, name, **kwargs):
+        code, result, out = self.run_probe(name, **kwargs)
+        self.assertEqual((code, result["passed"]), (0, True), out)
+        return result["fixtures"]
+
+    def copy(self, name, **changes):
+        document = {**json.loads(FIXTURES.read_text()), **changes}
+        return self.write(name, document)
+
+    def test_the_committed_fixture_is_named_by_digest_and_repository_path(self):
+        self.assertEqual(self.recorded("committed"), {
+            "sha256": hashlib.sha256(FIXTURES.read_bytes()).hexdigest(),
+            "path": "scripts/fleet/fixtures/export.json"})
+
+    def test_changed_contents_change_the_digest_and_leak_no_host_path(self):
+        # short_lease_seconds changes what is exercised and is recorded nowhere else
+        first = self.copy("first.json")
+        second = self.copy("second.json", short_lease_seconds=6)
+        one = self.recorded("one", fixtures=first)
+        two = self.recorded("two", fixtures=second)
+        self.assertEqual(one, {"sha256": hashlib.sha256(first.read_bytes()).hexdigest(),
+                               "path": None})
+        self.assertEqual(two, {"sha256": hashlib.sha256(second.read_bytes()).hexdigest(),
+                               "path": None})
+        self.assertNotEqual(one["sha256"], two["sha256"])
+
+    def test_the_digest_is_of_the_bytes_that_were_parsed(self):
+        fixtures = self.copy("edited.json")
+        parsed = fixtures.read_bytes()
+        recorded = self.recorded("edited", fixtures=fixtures,
+                                 started=lambda: fixtures.write_text("{}"))
+        self.assertEqual(fixtures.read_text(), "{}")  # the file did change mid-run
+        self.assertEqual(recorded["sha256"], hashlib.sha256(parsed).hexdigest())
+
+
+class PolicyBindingTests(Base):
+    """result.json names the exact policy bytes behind its limits (r11 R11-1)."""
+
+    COMMITTED = SCRIPTS / "fleet/runtime-policy.json"
+
+    def identity(self, source, path=None):
+        return {"sha256": hashlib.sha256(source).hexdigest(), "path": path}
+
+    def passed(self, name, **kwargs):
+        code, result, out = self.run_probe(name, **kwargs)
+        self.assertEqual((code, result["passed"]), (0, True), out)
+        return result
+
+    def changed(self, name, **limits):
+        document = json.loads(self.policy.read_text())
+        document["limits"].update(limits)
+        return self.write(name, document)
+
+    def test_a_policy_option_is_refused_before_docker(self):
+        factory = mock.Mock()
+        argv = ["export-probe", "--ack-owner-docker", "--fixtures", str(FIXTURES),
+                "--versions", str(self.versions), "--evidence", str(self.tmp / "e"),
+                "--policy", str(self.policy)]
+        out = io.StringIO()
+        with contextlib.redirect_stderr(out), self.assertRaises(SystemExit) as stopped:
+            fleet_validate.main(argv, factory)
+        self.assertEqual(stopped.exception.code, 2, out.getvalue())
+        self.assertIn("unrecognized arguments: --policy", out.getvalue())
+        factory.assert_not_called()
+        self.assertFalse((self.tmp / "e").exists())
+
+    def test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once(self):
+        # The committed policy is a proposal, so only its approval is faked here.
+        parsed, reads = [], []
+        parse, read = sandbox.parse_policy, Path.read_bytes
+
+        def approve(source):
+            parsed.append(source)
+            return parse(source)[0], True
+
+        def counted(path):
+            if path.resolve() == self.COMMITTED.resolve():
+                reads.append(path)
+            return read(path)
+
+        directory = self.tmp / "fake-cli"
+        directory.mkdir()
+        argv = ["export-probe", "--ack-owner-docker", "--fixtures", str(FIXTURES),
+                "--versions", str(self.versions), "--evidence", str(self.tmp / "evidence-cli")]
+        out = io.StringIO()
+        with mock.patch.object(fleet_validate.sandbox, "parse_policy", approve), \
+                mock.patch.object(Path, "read_bytes", counted), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = fleet_validate.main(argv, lambda: FakeDocker(directory))
+            reads_by_probe = len(reads)
+        self.assertEqual(code, 0, out.getvalue())
+        result = json.loads((self.tmp / "evidence-cli/result.json").read_text())
+        self.assertEqual(parsed, [self.COMMITTED.read_bytes()])
+        self.assertEqual(reads_by_probe, 1)
+        self.assertEqual(result["policy"], self.identity(
+            parsed[0], "scripts/fleet/runtime-policy.json"))
+        self.assertNotIn("fleet/runtime-policy.json", result["sources"])
+
+    def test_an_edit_after_the_read_changes_neither_limits_nor_digest(self):
+        source = self.policy.read_bytes()
+        other = self.changed("other.json", capture_seconds=99).read_bytes()
+        result = self.passed("edited", started=lambda: self.policy.write_bytes(other))
+        self.assertEqual(self.policy.read_bytes(), other)  # it did change mid-run
+        self.assertEqual(result["policy"], self.identity(source))
+        self.assertEqual(result["limits"], json.loads(source)["limits"])
+
+    def test_changed_contents_change_the_digest_and_leak_no_host_path(self):
+        first = self.passed("one")
+        changed = self.changed("changed.json", capture_seconds=99)
+        second = self.passed("two", policy=changed)
+        self.assertEqual(first["policy"], self.identity(self.policy.read_bytes()))
+        self.assertEqual(second["policy"], self.identity(changed.read_bytes()))
+        self.assertNotEqual(first["policy"]["sha256"], second["policy"]["sha256"])
+        self.assertEqual(second["limits"]["capture_seconds"], 99)
+        for evidence in (self.tmp / "evidence-one", self.tmp / "evidence-two"):
+            for path in evidence.rglob("*"):
+                if path.is_file():
+                    self.assertNotIn(str(self.tmp).encode(), path.read_bytes(), path.name)
 
 
 class CaptureDeadlineTests(Base):
@@ -559,7 +686,8 @@ def drive(text):
     persisted fake."""
     spec = json.loads(text)
     fleet_validate.time.sleep = lambda seconds: None
-    sys.exit(fleet_validate.main(spec["argv"], lambda: Persisted(spec)))
+    injected = {"policy_file": Path(spec["policy"])} if spec["policy"] else {}
+    sys.exit(fleet_validate.main(spec["argv"], lambda: Persisted(spec), **injected))
 
 
 class ProcessBase(Base):
@@ -571,9 +699,9 @@ class ProcessBase(Base):
         argv = ["export-probe-recover" if recover else "export-probe", "--ack-owner-docker",
                 "--evidence", str(self.tmp / f"evidence-{name}")]
         if not recover:
-            argv += ["--fixtures", str(FIXTURES), "--versions", str(self.versions),
-                     "--policy", str(policy or self.policy)]
-        spec = {"directory": str(directory), "argv": argv, "at": at, "faults": faults or {}}
+            argv += ["--fixtures", str(FIXTURES), "--versions", str(self.versions)]
+        spec = {"directory": str(directory), "argv": argv, "at": at, "faults": faults or {},
+                "policy": None if recover else str(policy or self.policy)}
         code = ("import sys;sys.path[:0]=sys.argv[1:3];import test_fleet_validation as t;"
                 "t.drive(sys.argv[3])")
         return [sys.executable, "-I", "-c", code, str(SCRIPTS), str(SCRIPTS / "tests"),

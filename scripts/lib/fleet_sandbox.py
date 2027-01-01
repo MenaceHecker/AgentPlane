@@ -173,17 +173,27 @@ def parse_limits(values):
     return dict(values)
 
 
-def load_policy(path):
-    """Return (limits, owner approved). A proposal is not approved for runtime."""
+def parse_policy(source):
+    """Return (limits, owner approved) from a policy's bytes. A proposal is not
+    approved for runtime."""
     try:
-        document = json.loads(Path(path).read_bytes())
+        document = json.loads(source)
         if set(document) != {"schema", "status", "limits", "rationale"} or (
                 document["schema"] != 1 or document["status"] not in ("proposed", "approved")
                 or set(document["rationale"]) != set(LIMITS)):
             raise ValueError("unexpected policy shape")
-    except (OSError, ValueError, TypeError) as error:
+    except (ValueError, TypeError) as error:
         raise Unavailable(f"runtime policy unusable: {error}")
     return parse_limits(document["limits"]), document["status"] == "approved"
+
+
+def load_policy(path):
+    """parse_policy of a file, read once."""
+    try:
+        source = Path(path).read_bytes()
+    except OSError as error:
+        raise Unavailable(f"runtime policy unusable: {error}")
+    return parse_policy(source)
 
 
 class Admission:

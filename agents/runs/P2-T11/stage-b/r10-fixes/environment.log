@@ -1,0 +1,8 @@
+$ sh -c git rev-parse HEAD; git status --short; python3 --version; uname -sm
+fc01c514138ef914995f5877d8e267b122689718
+?? P2-T11-CLAUDE-HANDOFF.md
+?? agents/reviews/P2-T11-r10.md
+?? agents/runs/P2-T11/stage-b/r10-fixes/
+Python 3.14.7
+Darwin arm64
+[exit 0]
