@@ -306,14 +306,22 @@ class RefusalTests(Base):
     def test_without_the_acknowledgment_nothing_happens(self):
         self.assert_refused("--ack-owner-docker", ack=False)
 
+    def unpinned(self):
+        return self.write("unpinned.json", {
+            **json.loads(self.versions.read_text()), "collector_image": None,
+            "docker_desktop": None, "docker_engine": None})
+
     def test_an_unapproved_policy_and_unpinned_versions_each_refuse(self):
+        committed = json.loads((SCRIPTS / "fleet/versions.json").read_text())
+        self.assertRegex(committed["collector_image"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual((committed["collector_os"], committed["collector_architecture"]),
+                         ("linux", "arm64"))
+        self.assertRegex(committed["docker_desktop"], r"^Docker Desktop \d+\.\d+\.\d+ \(\d+\)$")
+        self.assertRegex(committed["docker_engine"], r"^\d+\.\d+\.\d+$")
         proposed = self.write("proposed.json", {
             **json.loads(self.policy.read_text()), "status": "proposed"})
         self.assert_refused("not approved", name="a", policy=proposed)
-        unpinned = self.write("unpinned.json", {
-            **json.loads(self.versions.read_text()), "collector_image": None,
-            "docker_desktop": None, "docker_engine": None})
-        self.assert_refused("does not pin", name="b", versions=unpinned,
+        self.assert_refused("does not pin", name="b", versions=self.unpinned(),
                             policy=SCRIPTS / "fleet/runtime-policy.json")
 
     def test_the_default_command_cannot_reach_docker(self):
@@ -324,9 +332,10 @@ class RefusalTests(Base):
         run = subprocess.run(
             [sys.executable, "-I", str(SCRIPTS / "fleet_validate.py"), "export-probe",
              "--ack-owner-docker", "--fixtures", str(FIXTURES), "--versions",
-             str(SCRIPTS / "fleet/versions.json"), "--evidence", str(self.tmp / "e")],
+             str(self.unpinned()), "--evidence", str(self.tmp / "e")],
             env={"PATH": str(stub)}, capture_output=True, text=True, timeout=60)
         self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertIn("does not pin", run.stderr)
         self.assertFalse((stub / "docker.called").exists())
         self.assertFalse((self.tmp / "e").exists())
 

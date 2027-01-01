@@ -1,0 +1,4 @@
+$ docker image inspect --format '{"Id":{{json .Id}},"Os":{{json .Os}},"Architecture":{{json .Architecture}},"RepoDigests":{{json .RepoDigests}},"RepoTags":{{json .RepoTags}},"User":{{json .Config.User}},"Entrypoint":{{json .Config.Entrypoint}},"Layers":{{json .RootFS.Layers}}}' docker.io/library/python@sha256:251373b7c475f5f42f495b820558fab766b6fda7965d759d25db2f27ebbcc617
+
+template parsing error: template: :1:162: executing "" at <.Config.User>: map has no entry for key "User"
+[exit 1]

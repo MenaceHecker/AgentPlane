@@ -10,7 +10,9 @@
     "looked_up": "2026-12-30",
     "method": "manifest index only; no image or layer was pulled"
   },
-  "collector_image": null,
-  "docker_desktop": null,
-  "docker_engine": null
+  "collector_image": "sha256:a33c32304fba2c71ea77b42b8a1c3aabe9998b65775020314f8037b4b1d9b04d",
+  "collector_os": "linux",
+  "collector_architecture": "arm64",
+  "docker_desktop": "Docker Desktop 4.100.0 (246961)",
+  "docker_engine": "29.9.3"
 }
