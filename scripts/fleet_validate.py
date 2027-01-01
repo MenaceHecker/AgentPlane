@@ -38,8 +38,9 @@ import fleet_sandbox as sandbox  # noqa: E402
 import fleet_state  # noqa: E402
 
 CONTEXT = "desktop-linux"
+POLICY = ROOT / "fleet/runtime-policy.json"  # the command takes no other
 SOURCES = ("fleet_validate.py", "lib/fleet_sandbox.py", "fleet/exporter.py",
-           "fleet/entrypoint.py", "fleet/Dockerfile", "fleet/runtime-policy.json")
+           "fleet/entrypoint.py", "fleet/Dockerfile")
 OUTPUT_BYTES = 1 << 20
 CALL_SECONDS = 60
 VOLUME_NAME = re.compile(r"agentplane-export-[0-9a-f]{32}")
@@ -173,7 +174,7 @@ class Expiry:
             raise exporter.ExportError("capture time limit reached")
 
 
-def preconditions(arguments):
+def preconditions(arguments, policy_file):
     """Everything that can be checked without any runtime."""
     if not arguments.ack_owner_docker:
         raise Refused("export-probe runs Docker: the owner must pass --ack-owner-docker")
@@ -181,7 +182,8 @@ def preconditions(arguments):
         versions = json.loads(Path(arguments.versions).read_text())
         source = Path(arguments.fixtures).read_bytes()  # one read: hashed and parsed
         fixtures = json.loads(source)
-        limits, approved = sandbox.load_policy(arguments.policy)
+        policy = policy_file.read_bytes()  # one read: hashed and parsed
+        limits, approved = sandbox.parse_policy(policy)
         small = sandbox.parse_limits({**limits, **fixtures["small_limits"]})
     except (OSError, ValueError, KeyError, TypeError, sandbox.Unavailable) as error:
         raise Refused(f"unusable input: {error}")
@@ -195,11 +197,13 @@ def preconditions(arguments):
         raise Refused("collector_image must be an immutable sha256 image id")
     if Path(arguments.evidence).exists():
         raise Refused("the evidence directory exists; evidence is never overwritten")
-    return versions, fixtures, limits, small, fixture_identity(arguments.fixtures, source)
+    read = {"fixtures": input_identity(arguments.fixtures, source),
+            "policy": input_identity(policy_file, policy)}
+    return versions, fixtures, limits, small, read
 
 
-def fixture_identity(path, source):
-    """Which fixture a result belongs to. A path outside the repository is not
+def input_identity(path, source):
+    """Which input a result belongs to. A path outside the repository is not
     recorded: it would put host directory names into committed evidence."""
     try:
         name = Path(path).resolve().relative_to(ROOT.parent).as_posix()
@@ -366,10 +370,10 @@ class Ledger:
 
 class Probe(Ledger):
     def __init__(self, docker, versions, fixtures, limits, small, evidence, signals=None,
-                 fixtures_read=None):
+                 inputs_read=None):
         super().__init__(docker, evidence, signals or Signals())
         self.versions, self.fixtures = versions, fixtures
-        self.fixtures_read = fixtures_read  # identity of the bytes behind fixtures
+        self.inputs_read = inputs_read or {}  # identities of the parsed bytes
         self.limits, self.small = limits, small
         self.evidence.mkdir(parents=True)
         self.lock()
@@ -730,7 +734,8 @@ class Probe(Ledger):
     def execute(self):
         result = {"run": self.run, "passed": False, "limits": self.limits,
                   "small_limits": self.small, "versions": self.versions,
-                  "fixtures": self.fixtures_read,
+                  "fixtures": self.inputs_read.get("fixtures"),
+                  "policy": self.inputs_read.get("policy"),
                   "sources": {s: hashlib.sha256((ROOT / s).read_bytes()).hexdigest()
                               for s in SOURCES}}
         error = ""
@@ -893,14 +898,14 @@ def recover(arguments, docker, signals):
     return 1 if ledger.owned else 0
 
 
-def main(argv=None, docker=Docker):
+def main(argv=None, docker=Docker, policy_file=POLICY):
+    """`policy_file` exists for tests. No argument or variable sets it."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     modes = parser.add_subparsers(dest="mode", required=True)
     probe = modes.add_parser("export-probe")
     probe.add_argument("--ack-owner-docker", action="store_true")
     for name in ("--fixtures", "--versions", "--evidence"):
         probe.add_argument(name, required=True)
-    probe.add_argument("--policy", default=str(ROOT / "fleet/runtime-policy.json"))
     again = modes.add_parser("export-probe-recover")
     again.add_argument("--ack-owner-docker", action="store_true")
     again.add_argument("--evidence", required=True)
@@ -910,7 +915,7 @@ def main(argv=None, docker=Docker):
         with signals.installed():
             if arguments.mode == "export-probe-recover":
                 return recover(arguments, docker, signals)
-            versions, fixtures, limits, small, read = preconditions(arguments)
+            versions, fixtures, limits, small, read = preconditions(arguments, policy_file)
             result = Probe(docker(), versions, fixtures, limits, small,
                            arguments.evidence, signals, read).execute()
     except Interrupted as received:
