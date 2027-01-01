@@ -306,9 +306,15 @@ class RefusalTests(Base):
     def test_without_the_acknowledgment_nothing_happens(self):
         self.assert_refused("--ack-owner-docker", ack=False)
 
-    def test_the_committed_proposal_and_pins_refuse(self):
-        self.assert_refused("not approved", name="a", policy=SCRIPTS / "fleet/runtime-policy.json")
-        self.assert_refused("does not pin", name="b", versions=SCRIPTS / "fleet/versions.json")
+    def test_an_unapproved_policy_and_unpinned_versions_each_refuse(self):
+        proposed = self.write("proposed.json", {
+            **json.loads(self.policy.read_text()), "status": "proposed"})
+        self.assert_refused("not approved", name="a", policy=proposed)
+        unpinned = self.write("unpinned.json", {
+            **json.loads(self.versions.read_text()), "collector_image": None,
+            "docker_desktop": None, "docker_engine": None})
+        self.assert_refused("does not pin", name="b", versions=unpinned,
+                            policy=SCRIPTS / "fleet/runtime-policy.json")
 
     def test_the_default_command_cannot_reach_docker(self):
         stub = self.tmp / "bin"
@@ -497,13 +503,12 @@ class PolicyBindingTests(Base):
         self.assertFalse((self.tmp / "e").exists())
 
     def test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once(self):
-        # The committed policy is a proposal, so only its approval is faked here.
         parsed, reads = [], []
         parse, read = sandbox.parse_policy, Path.read_bytes
 
-        def approve(source):
+        def observed(source):  # records the bytes; the real parser decides
             parsed.append(source)
-            return parse(source)[0], True
+            return parse(source)
 
         def counted(path):
             if path.resolve() == self.COMMITTED.resolve():
@@ -515,7 +520,7 @@ class PolicyBindingTests(Base):
         argv = ["export-probe", "--ack-owner-docker", "--fixtures", str(FIXTURES),
                 "--versions", str(self.versions), "--evidence", str(self.tmp / "evidence-cli")]
         out = io.StringIO()
-        with mock.patch.object(fleet_validate.sandbox, "parse_policy", approve), \
+        with mock.patch.object(fleet_validate.sandbox, "parse_policy", observed), \
                 mock.patch.object(Path, "read_bytes", counted), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = fleet_validate.main(argv, lambda: FakeDocker(directory))

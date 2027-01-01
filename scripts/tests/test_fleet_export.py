@@ -84,12 +84,18 @@ class Base(unittest.TestCase):
 
 
 class LimitTests(Base):
-    def test_the_proposed_policy_is_complete_and_not_approved(self):
+    def test_the_committed_policy_is_complete_and_approved(self):
         limits, approved = sandbox.load_policy(POLICY)
         self.assertEqual(set(limits), set(sandbox.LIMITS))
-        self.assertFalse(approved)  # numbers are the owner's to approve
+        self.assertTrue(approved)  # by the owner; see the run report
         self.assertGreaterEqual(limits["total_storage_bytes"],
                                 limits["size_bytes"] * limits["max_executions"])
+
+    def test_a_proposed_policy_parses_as_unapproved(self):
+        document = {**json.loads(POLICY.read_text()), "status": "proposed"}
+        limits, approved = sandbox.parse_policy(json.dumps(document).encode())
+        self.assertEqual(set(limits), set(sandbox.LIMITS))
+        self.assertFalse(approved)
 
     def test_missing_unknown_and_unbounded_limits_refuse(self):
         for name, value in (("size_bytes", 0), ("size_bytes", -1), ("size_bytes", 1.5),

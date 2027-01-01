@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "status": "proposed",
+  "status": "approved",
   "limits": {
     "size_bytes": 1073741824,
     "inode_limit": 200000,
