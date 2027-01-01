@@ -1,0 +1,8 @@
+$ sh -c git show HEAD~1:scripts/fleet/runtime-policy.json | shasum -a 256; shasum -a 256 scripts/fleet/runtime-policy.json scripts/fleet/versions.json; git show --format= --numstat HEAD
+86dfb76a01f5a5e848be5f51aa542b981987909e2b2a75859b03c2a1d92f75ce  -
+333ceb44229f24c88ca45fd1ca43351097e7471f3bb6333c6c44f479855167de  scripts/fleet/runtime-policy.json
+b0f4fb8366b5897f9be67e4eb98e90cba842d987e9ca239e0510400464826674  scripts/fleet/versions.json
+1	1	scripts/fleet/runtime-policy.json
+8	2	scripts/tests/test_fleet_export.py
+12	7	scripts/tests/test_fleet_validation.py
+[exit 0]

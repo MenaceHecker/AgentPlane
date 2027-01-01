@@ -1,0 +1,6 @@
+$ sh -c git rev-parse HEAD; git status --short; python3 --version; uname -sm
+b14632e76d9c128e971c8e9cbf6e34134c261692
+?? agents/runs/P2-T11/stage-b/policy-approval/
+Python 3.14.7
+Darwin arm64
+[exit 0]
