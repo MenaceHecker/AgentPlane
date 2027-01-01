@@ -1,0 +1,52 @@
+FEEE
+======================================================================
+ERROR: test_an_edit_after_the_read_changes_neither_limits_nor_digest (test_fleet_validation.PolicyBindingTests.test_an_edit_after_the_read_changes_neither_limits_nor_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 534, in test_an_edit_after_the_read_changes_neither_limits_nor_digest
+    result = self.passed("edited", started=lambda: self.policy.write_bytes(other))
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 477, in passed
+    code, result, out = self.run_probe(name, **kwargs)
+                        ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 293, in run_probe
+    code = fleet_validate.main(argv + (["--ack-owner-docker"] if ack else []), factory,
+                               policy_file=Path(policy or self.policy))
+TypeError: main() got an unexpected keyword argument 'policy_file'
+
+======================================================================
+ERROR: test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.PolicyBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 540, in test_changed_contents_change_the_digest_and_leak_no_host_path
+    first = self.passed("one")
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 477, in passed
+    code, result, out = self.run_probe(name, **kwargs)
+                        ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 293, in run_probe
+    code = fleet_validate.main(argv + (["--ack-owner-docker"] if ack else []), factory,
+                               policy_file=Path(policy or self.policy))
+TypeError: main() got an unexpected keyword argument 'policy_file'
+
+======================================================================
+ERROR: test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once (test_fleet_validation.PolicyBindingTests.test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 502, in test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once
+    parse, read = sandbox.parse_policy, Path.read_bytes
+                  ^^^^^^^^^^^^^^^^^^^^
+AttributeError: module 'fleet_sandbox' has no attribute 'parse_policy'
+
+======================================================================
+FAIL: test_a_policy_option_is_refused_before_docker (test_fleet_validation.PolicyBindingTests.test_a_policy_option_is_refused_before_docker)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 492, in test_a_policy_option_is_refused_before_docker
+    with contextlib.redirect_stderr(out), self.assertRaises(SystemExit) as stopped:
+                                          ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: SystemExit not raised
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.008s
+
+FAILED (failures=1, errors=3)
+export-probe: FAIL; 0 checks, failed [], retained [] TypeError: cannot unpack non-iterable Mock object

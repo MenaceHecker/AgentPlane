@@ -1,0 +1,170 @@
+$ python3 -I agents/runs/P2-T11/stage-b/r11-fixes/mutations.py . /private/tmp/claude-501/s/022449975108/scratchpad/r11-mut
+--- --policy option restored: exit 1
+F...
+======================================================================
+FAIL: test_a_policy_option_is_refused_before_docker (test_fleet_validation.PolicyBindingTests.test_a_policy_option_is_refused_before_docker)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m0/scripts/tests/test_fleet_validation.py", line 492, in test_a_policy_option_is_refused_before_docker
+    with contextlib.redirect_stderr(out), self.assertRaises(SystemExit) as stopped:
+                                          ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^
+AssertionError: SystemExit not raised
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.184s
+
+FAILED (failures=1)
+
+--- digest read again at execute time: exit 1
+.F.F
+======================================================================
+FAIL: test_an_edit_after_the_read_changes_neither_limits_nor_digest (test_fleet_validation.PolicyBindingTests.test_an_edit_after_the_read_changes_neither_limits_nor_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m1/scripts/tests/test_fleet_validation.py", line 536, in test_an_edit_after_the_read_changes_neither_limits_nor_digest
+    self.assertEqual(result["policy"], self.identity(source))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'path': None, 'sha256': '066a360d0e96085b4[44 chars]ac9'} != {'sha256': '70d16faf6b32090ba43a485df29a73c[44 chars]None}
+  {'path': None,
+-  'sha256': '066a360d0e96085b4ebd9422d92b57ea65d58498a5bcf9781f58491b0dd6fac9'}
++  'sha256': '70d16faf6b32090ba43a485df29a73c5afc51d83f534e76fba55b081033b4d06'}
+
+======================================================================
+FAIL: test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once (test_fleet_validation.PolicyBindingTests.test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m1/scripts/tests/test_fleet_validation.py", line 526, in test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once
+    self.assertEqual(reads_by_probe, 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.183s
+
+FAILED (failures=2)
+
+--- repository default recorded instead of the parsed file: exit 1
+.FFF
+======================================================================
+FAIL: test_an_edit_after_the_read_changes_neither_limits_nor_digest (test_fleet_validation.PolicyBindingTests.test_an_edit_after_the_read_changes_neither_limits_nor_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m2/scripts/tests/test_fleet_validation.py", line 536, in test_an_edit_after_the_read_changes_neither_limits_nor_digest
+    self.assertEqual(result["policy"], self.identity(source))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'path': 'scripts/fleet/runtime-policy.json[75 chars]5ce'} != {'sha256': '70d16faf6b32090ba43a485df29a73c[44 chars]None}
+- {'path': 'scripts/fleet/runtime-policy.json',
+-  'sha256': '86dfb76a01f5a5e848be5f51aa542b981987909e2b2a75859b03c2a1d92f75ce'}
++ {'path': None,
++  'sha256': '70d16faf6b32090ba43a485df29a73c5afc51d83f534e76fba55b081033b4d06'}
+
+======================================================================
+FAIL: test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.PolicyBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m2/scripts/tests/test_fleet_validation.py", line 543, in test_changed_contents_change_the_digest_and_leak_no_host_path
+    self.assertEqual(first["policy"], self.identity(self.policy.read_bytes()))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'path': 'scripts/fleet/runtime-policy.json[75 chars]5ce'} != {'sha256': '70d16faf6b32090ba43a485df29a73c[44 chars]None}
+- {'path': 'scripts/fleet/runtime-policy.json',
+-  'sha256': '86dfb76a01f5a5e848be5f51aa542b981987909e2b2a75859b03c2a1d92f75ce'}
++ {'path': None,
++  'sha256': '70d16faf6b32090ba43a485df29a73c5afc51d83f534e76fba55b081033b4d06'}
+
+======================================================================
+FAIL: test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once (test_fleet_validation.PolicyBindingTests.test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m2/scripts/tests/test_fleet_validation.py", line 526, in test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once
+    self.assertEqual(reads_by_probe, 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.181s
+
+FAILED (failures=3)
+
+--- parsed from a second read: exit 1
+...F
+======================================================================
+FAIL: test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once (test_fleet_validation.PolicyBindingTests.test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m3/scripts/tests/test_fleet_validation.py", line 526, in test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once
+    self.assertEqual(reads_by_probe, 1)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 2 != 1
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.199s
+
+FAILED (failures=1)
+
+--- external host path recorded: exit 1
+.FF.
+======================================================================
+FAIL: test_an_edit_after_the_read_changes_neither_limits_nor_digest (test_fleet_validation.PolicyBindingTests.test_an_edit_after_the_read_changes_neither_limits_nor_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m4/scripts/tests/test_fleet_validation.py", line 536, in test_an_edit_after_the_read_changes_neither_limits_nor_digest
+    self.assertEqual(result["policy"], self.identity(source))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'path': '/private/var/folders/rs/w080hsd90[122 chars]d06'} != {'sha256': '70d16faf6b32090ba43a485df29a73c[44 chars]None}
+- {'path': '/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpqofz_rfy/policy.json',
++ {'path': None,
+   'sha256': '70d16faf6b32090ba43a485df29a73c5afc51d83f534e76fba55b081033b4d06'}
+
+======================================================================
+FAIL: test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.PolicyBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m4/scripts/tests/test_fleet_validation.py", line 543, in test_changed_contents_change_the_digest_and_leak_no_host_path
+    self.assertEqual(first["policy"], self.identity(self.policy.read_bytes()))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: {'path': '/private/var/folders/rs/w080hsd90[122 chars]d06'} != {'sha256': '70d16faf6b32090ba43a485df29a73c[44 chars]None}
+- {'path': '/private/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmprvom9y6x/policy.json',
++ {'path': None,
+   'sha256': '70d16faf6b32090ba43a485df29a73c5afc51d83f534e76fba55b081033b4d06'}
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.174s
+
+FAILED (failures=2)
+
+--- no policy identity recorded: exit 1
+.EEE
+======================================================================
+ERROR: test_an_edit_after_the_read_changes_neither_limits_nor_digest (test_fleet_validation.PolicyBindingTests.test_an_edit_after_the_read_changes_neither_limits_nor_digest)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m5/scripts/tests/test_fleet_validation.py", line 536, in test_an_edit_after_the_read_changes_neither_limits_nor_digest
+    self.assertEqual(result["policy"], self.identity(source))
+                     ~~~~~~^^^^^^^^^^
+KeyError: 'policy'
+
+======================================================================
+ERROR: test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.PolicyBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m5/scripts/tests/test_fleet_validation.py", line 543, in test_changed_contents_change_the_digest_and_leak_no_host_path
+    self.assertEqual(first["policy"], self.identity(self.policy.read_bytes()))
+                     ~~~~~^^^^^^^^^^
+KeyError: 'policy'
+
+======================================================================
+ERROR: test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once (test_fleet_validation.PolicyBindingTests.test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/private/tmp/claude-501/s/022449975108/scratchpad/r11-mut/m5/scripts/tests/test_fleet_validation.py", line 527, in test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once
+    self.assertEqual(result["policy"], self.identity(
+                     ~~~~~~^^^^^^^^^^
+KeyError: 'policy'
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.182s
+
+FAILED (errors=3)
+
+survived: []
+[exit 0]
