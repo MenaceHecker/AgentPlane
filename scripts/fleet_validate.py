@@ -604,6 +604,8 @@ class Probe(Ledger):
         report = self.report(session.writer)
         for key in ("root_read_only", "loopback_only", "no_network", "no_host_paths"):
             self.check(f"writer {key}", report.get(key) is True, report.get(key))
+        self.check("writer uid", report.get("uid") == int(sandbox.USER.split(":")[0]),
+                   report.get("uid"))
         self.refused("no capture while the writer lives",
                      lambda: session.quiesced(self.observe(session)))
         code, _ = self.call("exec", session.collector, "/usr/local/bin/python3", "-I", "-c",

@@ -229,6 +229,7 @@ class FakeDocker:
                 (data / name).write_text(text)
             report = dict.fromkeys(("root_read_only", "loopback_only", "no_network",
                                     "no_host_paths"), True)
+            report["uid"] = self.faults.get("uid", 10001)
         elif case == "size":
             report = {"errno": self.faults.get("errno", 28), "bytes": 16777216}
         elif case == "inodes":
@@ -356,6 +357,12 @@ class RefusalTests(Base):
 
 
 class ProbeTests(Base):
+    def test_a_writer_running_as_another_user_fails_the_probe(self):
+        code, result, out = self.run_probe(uid=0)
+        self.assertEqual((code, result["passed"]), (1, False), out)
+        self.assertEqual([c["check"] for c in result["checks"] if not c["passed"]],
+                         ["writer uid"], out)
+
     def assert_no_forbidden_calls(self):
         """No forbidden verb or forced removal was ever issued."""
         for call in self.dockers[-1].calls:
@@ -562,6 +569,166 @@ class PolicyBindingTests(Base):
             for path in evidence.rglob("*"):
                 if path.is_file():
                     self.assertNotIn(str(self.tmp).encode(), path.read_bytes(), path.name)
+
+
+class Reported(BaseException):
+    """A writer reached the endless wait that follows its report."""
+
+
+HOST_PATHS = ("/Users", "/var/run/docker.sock", "/run/host-services")
+
+
+class WriterSourceTests(unittest.TestCase):
+    """Executes the writer programs stored in export.json, unlike FakeDocker,
+    which only acts them out. Only /data and /sys/class/net are moved into a
+    temporary directory; the child, network, host paths and /opt are stubbed.
+    This is the programs' own logic, not evidence about Docker or Linux."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.writers = json.loads(FIXTURES.read_text())["writers"]
+        self.data, self.net = self.tmp / "data", self.tmp / "sys/class/net"
+        self.data.mkdir()
+        self.net.mkdir(parents=True)
+        self.interface("lo", "0x9")
+        (self.net / "bonding_masters").write_text("")  # a file, as on Docker Desktop
+
+    def interface(self, name, flags):
+        (self.net / name).mkdir()
+        (self.net / name / "flags").write_text(flags + "\n")
+
+    def run_writer(self, name, argument="", present=(), network=False, root_writable=False,
+                   uid=10001, opened=None, data=None):
+        """The report of one program. `opened(path, real_open, mode, **kwargs)`
+        replaces open() for the data directory."""
+        source = "\n".join(self.writers[name]).replace("/sys/class/net", str(self.net)) \
+            .replace("/data", str(data or self.data))
+        real_open, real_exists, children = open, os.path.exists, []
+
+        def guarded(path, mode="r", **kwargs):
+            if path == "/opt/probe":
+                if not root_writable:
+                    raise PermissionError(30, "Read-only file system")
+                return io.StringIO()
+            if not str(path).startswith(str(self.tmp)):
+                raise AssertionError(f"writer opened {path}")
+            if opened and str(path).startswith(str(data or self.data)):
+                return opened(path, real_open, mode, **kwargs)
+            return real_open(path, mode, **kwargs)
+
+        def child(argv):  # writes one heartbeat; no process is started
+            compile(argv[-1], "child", "exec")
+            children.append(argv[-1])
+            with real_open((data or self.data) / "scratch/heartbeat", "a") as out:
+                out.write(".")
+
+        def connect(address, timeout):
+            if not network:
+                raise OSError(101, "Network is unreachable")
+
+        builtins = dict(__builtins__ if isinstance(__builtins__, dict)
+                        else vars(__builtins__), open=guarded)
+        out = io.StringIO()
+        with mock.patch("subprocess.Popen", child), \
+                mock.patch("socket.create_connection", connect), \
+                mock.patch("os.getuid", lambda: uid), \
+                mock.patch("os.path.exists",
+                           lambda p: p in present if p in HOST_PATHS else real_exists(p)), \
+                mock.patch("time.sleep", side_effect=Reported), \
+                mock.patch.object(sys, "argv", ["-c", argument]), \
+                contextlib.redirect_stdout(out), self.assertRaises(Reported):
+            exec(compile(source, name, "exec"), {"__builtins__": builtins})
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith("REPORT "), lines)
+        self.children = children
+        return json.loads(lines[0][7:])
+
+    def test_every_writer_in_the_fixture_is_covered_here(self):
+        self.assertEqual(set(self.writers), {"snapshot", "size", "inodes", "marker"})
+
+    def test_snapshot_writes_the_expected_files_and_reports_a_contained_writer(self):
+        self.interface("tunl0", "0x80")  # present but down
+        self.assertEqual(self.run_writer("snapshot"), {
+            "root_read_only": True, "loopback_only": True, "no_network": True,
+            "no_host_paths": True, "uid": 10001})
+        for name, text in json.loads(FIXTURES.read_text())["expected_files"].items():
+            self.assertEqual((self.data / name).read_text(), text, name)
+        self.assertEqual(len(self.children), 1)
+        self.assertIn("os.setsid()", self.children[0])
+
+    def test_snapshot_still_reports_another_interface_that_is_up(self):
+        self.interface("eth0", "0x1003")
+        self.assertFalse(self.run_writer("snapshot")["loopback_only"])
+
+    def test_snapshot_follows_interface_links_as_sysfs_lays_them_out(self):
+        (self.tmp / "devices").mkdir()
+        (self.tmp / "devices/flags").write_text("0x1003\n")
+        (self.net / "eth0").symlink_to(self.tmp / "devices")
+        self.assertFalse(self.run_writer("snapshot")["loopback_only"])
+
+    def test_snapshot_fails_on_an_interface_whose_flags_cannot_be_read(self):
+        for name, make in (("empty", lambda p: p.mkdir()),
+                           ("dangling", lambda p: p.symlink_to(self.tmp / "gone"))):
+            with self.subTest(name):
+                make(self.net / name)
+                with self.assertRaises(OSError):
+                    self.run_writer("snapshot")
+                (self.net / name).rmdir() if name == "empty" else (self.net / name).unlink()
+
+    def test_snapshot_reports_each_broken_boundary(self):
+        for key, change in (("root_read_only", {"root_writable": True}),
+                            ("no_network", {"network": True}),
+                            *(("no_host_paths", {"present": (p,)}) for p in HOST_PATHS)):
+            with self.subTest(key=key, change=change):
+                self.assertFalse(self.run_writer("snapshot", **change)[key])
+        self.assertEqual(self.run_writer("snapshot", uid=0)["uid"], 0)
+
+    def full_disk(self, blocks, code):
+        class Full(io.BytesIO):
+            count = 0
+
+            def write(self, block):
+                if Full.count == blocks:
+                    raise OSError(code, os.strerror(code))
+                Full.count += 1
+                return len(block)  # nothing is stored
+
+        return lambda path, real_open, mode, **kwargs: Full()
+
+    def test_size_reports_the_bytes_written_before_the_failure(self):
+        for code in (28, 5):
+            with self.subTest(code=code):
+                self.assertEqual(self.run_writer("size", opened=self.full_disk(16, code)),
+                                 {"errno": code, "bytes": 16 * 1048576})
+
+    def test_size_reports_no_error_when_the_limit_never_applies(self):
+        self.assertEqual(self.run_writer("size", opened=self.full_disk(-1, 28)),
+                         {"errno": 0, "bytes": 1 << 30})
+
+    def test_inodes_reports_the_files_made_before_the_failure(self):
+        for code in (28, 13):
+            def opened(path, real_open, mode, limit=250, code=code, **kwargs):
+                if len(os.listdir(self.data)) == limit:
+                    raise OSError(code, os.strerror(code))
+                return real_open(path, mode, **kwargs)
+
+            with self.subTest(code=code):
+                self.assertEqual(self.run_writer("inodes", opened=opened),
+                                 {"errno": code, "files": 250})
+                for path in self.data.iterdir():
+                    path.unlink()
+
+    def test_marker_sees_only_its_own_volume_and_reports_a_shared_one(self):
+        other = self.tmp / "data-second"
+        other.mkdir()
+        self.assertEqual(self.run_writer("marker", "first"), {"others": []})
+        self.assertEqual(self.run_writer("marker", "second", data=other), {"others": []})
+        self.assertEqual((self.data / "marker-first").read_text(), "marker")
+        self.assertEqual((other / "marker-second").read_text(), "marker")
+        self.assertEqual(self.run_writer("marker", "second"), {"others": ["marker-first"]})
 
 
 class CaptureDeadlineTests(Base):
