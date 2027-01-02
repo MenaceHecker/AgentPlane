@@ -1,0 +1,12 @@
+$ sh -c git rev-parse HEAD; git status --short; python3 --version; uname -sm; shasum -a 256 scripts/fleet/fixtures/export.json scripts/fleet_validate.py scripts/fleet/runtime-policy.json scripts/fleet/versions.json
+38d116352a78a963d765e12f7d0d4c4470578d61
+ M agents/runs/P2-T11.md
+?? agents/runs/P2-T11/stage-b/export-probe-fix/
+?? agents/runs/P2-T11/stage-b/export-probe/
+Python 3.14.7
+Darwin arm64
+de824bafa039af413a925eafe3beaf99fcc6cbb6ad6ba79424a2e8062e5f6808  scripts/fleet/fixtures/export.json
+5be68e22cf902b7704adb7c9cc78477460490482fbd8cf24c18283c34e51c2d3  scripts/fleet_validate.py
+333ceb44229f24c88ca45fd1ca43351097e7471f3bb6333c6c44f479855167de  scripts/fleet/runtime-policy.json
+377e5c44c66bb76d2dcfeb38332941ff5ac1d6e13279fd163aefd921822bed68  scripts/fleet/versions.json
+[exit 0]

@@ -1,0 +1,171 @@
+F......EEEEEEEEsnapshot:24: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpjn20wpvh/sys/class/net/tunl0/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+E
+======================================================================
+ERROR: test_snapshot_follows_interface_links_as_sysfs_lays_them_out (test_fleet_validation.WriterSourceTests.test_snapshot_follows_interface_links_as_sysfs_lays_them_out)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 670, in test_snapshot_follows_interface_links_as_sysfs_lays_them_out
+    self.assertFalse(self.run_writer("snapshot")["loopback_only"])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpszfllpcn/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_reports_each_broken_boundary (test_fleet_validation.WriterSourceTests.test_snapshot_reports_each_broken_boundary) (key='root_read_only', change={'root_writable': True})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 686, in test_snapshot_reports_each_broken_boundary
+    self.assertFalse(self.run_writer("snapshot", **change)[key])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp6b4xrb41/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_reports_each_broken_boundary (test_fleet_validation.WriterSourceTests.test_snapshot_reports_each_broken_boundary) (key='no_network', change={'network': True})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 686, in test_snapshot_reports_each_broken_boundary
+    self.assertFalse(self.run_writer("snapshot", **change)[key])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp6b4xrb41/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_reports_each_broken_boundary (test_fleet_validation.WriterSourceTests.test_snapshot_reports_each_broken_boundary) (key='no_host_paths', change={'present': ('/Users',)})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 686, in test_snapshot_reports_each_broken_boundary
+    self.assertFalse(self.run_writer("snapshot", **change)[key])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp6b4xrb41/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_reports_each_broken_boundary (test_fleet_validation.WriterSourceTests.test_snapshot_reports_each_broken_boundary) (key='no_host_paths', change={'present': ('/var/run/docker.sock',)})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 686, in test_snapshot_reports_each_broken_boundary
+    self.assertFalse(self.run_writer("snapshot", **change)[key])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp6b4xrb41/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_reports_each_broken_boundary (test_fleet_validation.WriterSourceTests.test_snapshot_reports_each_broken_boundary) (key='no_host_paths', change={'present': ('/run/host-services',)})
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 686, in test_snapshot_reports_each_broken_boundary
+    self.assertFalse(self.run_writer("snapshot", **change)[key])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp6b4xrb41/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_reports_each_broken_boundary (test_fleet_validation.WriterSourceTests.test_snapshot_reports_each_broken_boundary)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 687, in test_snapshot_reports_each_broken_boundary
+    self.assertEqual(self.run_writer("snapshot", uid=0)["uid"], 0)
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp6b4xrb41/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_still_reports_another_interface_that_is_up (test_fleet_validation.WriterSourceTests.test_snapshot_still_reports_another_interface_that_is_up)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 664, in test_snapshot_still_reports_another_interface_that_is_up
+    self.assertFalse(self.run_writer("snapshot")["loopback_only"])
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpur535amg/sys/class/net/bonding_masters/flags'
+
+======================================================================
+ERROR: test_snapshot_writes_the_expected_files_and_reports_a_contained_writer (test_fleet_validation.WriterSourceTests.test_snapshot_writes_the_expected_files_and_reports_a_contained_writer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 654, in test_snapshot_writes_the_expected_files_and_reports_a_contained_writer
+    self.assertEqual(self.run_writer("snapshot"), {
+                     ~~~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 642, in run_writer
+    exec(compile(source, name, "exec"), {"__builtins__": builtins})
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "snapshot", line 23, in <module>
+  File "snapshot", line 24, in <genexpr>
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 619, in guarded
+    return real_open(path, mode, **kwargs)
+NotADirectoryError: [Errno 20] Not a directory: '/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpjn20wpvh/sys/class/net/bonding_masters/flags'
+
+======================================================================
+FAIL: test_a_writer_running_as_another_user_fails_the_probe (test_fleet_validation.ProbeTests.test_a_writer_running_as_another_user_fails_the_probe)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/tests/test_fleet_validation.py", line 362, in test_a_writer_running_as_another_user_fails_the_probe
+    self.assertEqual((code, result["passed"]), (1, False), out)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Tuples differ: (0, True) != (1, False)
+
+First differing element 0:
+0
+1
+
+- (0, True)
++ (1, False) : /Users/tm2508/Dev/AgentPlane-fleet/tooling/scripts/fleet_validate.py:920: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpk9h409xt/evidence-run/probe.lock' mode='a' encoding='UTF-8'>
+  arguments.evidence, signals, read).execute()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+export-probe: PASS; 30 checks, failed [], retained [] 
+
+
+----------------------------------------------------------------------
+Ran 11 tests in 0.148s
+
+FAILED (failures=1, errors=9)

@@ -1,0 +1,275 @@
+$ make fleet-test
+test_dependencies_and_protected_paths_are_refused (test_agent_fleet.ManifestTests.test_dependencies_and_protected_paths_are_refused) ... ok
+test_outside_owns (test_agent_fleet.ManifestTests.test_outside_owns) ... ok
+test_overlapping_ownership_is_refused (test_agent_fleet.ManifestTests.test_overlapping_ownership_is_refused) ... ok
+test_full_wave (test_agent_fleet.WaveTests.test_full_wave) ... ok
+test_worker_cannot_approve_itself (test_agent_fleet.WaveTests.test_worker_cannot_approve_itself) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 4.373s
+
+OK
+test_no_argument_or_environment_starts_anything (test_fleet_cli.GateTests.test_no_argument_or_environment_starts_anything) ... ok
+test_the_controller_has_no_host_launcher (test_fleet_cli.GateTests.test_the_controller_has_no_host_launcher) ... ok
+test_concurrent_admission_cannot_exceed_the_aggregate (test_fleet_export.AdmissionTests.test_concurrent_admission_cannot_exceed_the_aggregate) ... ok
+test_each_aggregate_is_enforced (test_fleet_export.AdmissionTests.test_each_aggregate_is_enforced) ... ok
+test_a_matching_runtime_is_attested (test_fleet_export.AttestationTests.test_a_matching_runtime_is_attested) ... ok
+test_a_writable_collector_is_refused (test_fleet_export.AttestationTests.test_a_writable_collector_is_refused) ... ok
+test_a_wrong_or_reused_volume_is_refused (test_fleet_export.AttestationTests.test_a_wrong_or_reused_volume_is_refused) ... ok
+test_every_weakened_container_setting_is_refused (test_fleet_export.AttestationTests.test_every_weakened_container_setting_is_refused) ... ok
+test_volume_names_are_fresh (test_fleet_export.AttestationTests.test_volume_names_are_fresh) ... ok
+test_a_complete_tree_round_trips_with_residue (test_fleet_export.CollectorTests.test_a_complete_tree_round_trips_with_residue) ... ok
+test_a_mount_crossing_is_refused (test_fleet_export.CollectorTests.test_a_mount_crossing_is_refused) ... ok
+test_every_collector_bound_is_enforced (test_fleet_export.CollectorTests.test_every_collector_bound_is_enforced) ... ok
+test_every_special_mode_bit_is_refused (test_fleet_export.CollectorTests.test_every_special_mode_bit_is_refused) ... ok
+test_extended_attributes_are_refused (test_fleet_export.CollectorTests.test_extended_attributes_are_refused) ... ok
+test_special_mode_bits_set_on_disk_are_refused (test_fleet_export.CollectorTests.test_special_mode_bits_set_on_disk_are_refused)
+The same rule against real metadata, for each bit this host keeps. ... ok
+test_unsupported_entries_fail_the_whole_export (test_fleet_export.CollectorTests.test_unsupported_entries_fail_the_whole_export) ... ok
+test_each_removed_protection_is_detected (test_fleet_export.ControlTests.test_each_removed_protection_is_detected) ... ok
+test_a_capture_completes_while_the_collector_stays_mounted (test_fleet_export.EntrypointTests.test_a_capture_completes_while_the_collector_stays_mounted) ... ok
+test_nothing_is_read_until_asked (test_fleet_export.EntrypointTests.test_nothing_is_read_until_asked) ... ok
+test_other_requests_are_refused (test_fleet_export.EntrypointTests.test_other_requests_are_refused) ... export refused: Expecting value: line 1 column 1 (char 0)
+export refused: unknown request
+export refused: unknown request
+export refused: unknown request
+export refused: limit max_entries is not a positive integer
+export refused: unknown request
+ok
+test_the_lease_ends_the_process (test_fleet_export.EntrypointTests.test_the_lease_ends_the_process) ... ok
+test_the_image_is_pinned_and_holds_only_the_collector (test_fleet_export.ImageTests.test_the_image_is_pinned_and_holds_only_the_collector) ... ok
+test_a_bystanders_reservation_is_untouched (test_fleet_export.LifecycleTests.test_a_bystanders_reservation_is_untouched) ... ok
+test_a_failed_read_publishes_nothing (test_fleet_export.LifecycleTests.test_a_failed_read_publishes_nothing) ... ok
+test_a_resumed_controller_can_only_clean_up (test_fleet_export.LifecycleTests.test_a_resumed_controller_can_only_clean_up) ... ok
+test_an_unknown_identity_or_state_is_never_terminated (test_fleet_export.LifecycleTests.test_an_unknown_identity_or_state_is_never_terminated) ... ok
+test_cancellation_skips_export_and_still_needs_proof (test_fleet_export.LifecycleTests.test_cancellation_skips_export_and_still_needs_proof) ... ok
+test_collector_death_fails_the_capture (test_fleet_export.LifecycleTests.test_collector_death_fails_the_capture) ... ok
+test_nothing_is_published_before_disposal (test_fleet_export.LifecycleTests.test_nothing_is_published_before_disposal) ... ok
+test_unproved_cleanup_keeps_the_reservation (test_fleet_export.LifecycleTests.test_unproved_cleanup_keeps_the_reservation) ... ok
+test_a_proposed_policy_parses_as_unapproved (test_fleet_export.LimitTests.test_a_proposed_policy_parses_as_unapproved) ... ok
+test_an_unreadable_or_reshaped_policy_refuses (test_fleet_export.LimitTests.test_an_unreadable_or_reshaped_policy_refuses) ... ok
+test_missing_unknown_and_unbounded_limits_refuse (test_fleet_export.LimitTests.test_missing_unknown_and_unbounded_limits_refuse) ... ok
+test_the_committed_policy_is_complete_and_approved (test_fleet_export.LimitTests.test_the_committed_policy_is_complete_and_approved) ... ok
+test_an_oversized_claim_is_refused_before_it_is_read (test_fleet_export.ParserTests.test_an_oversized_claim_is_refused_before_it_is_read) ... ok
+test_data_after_the_trailer_is_refused_at_release (test_fleet_export.ParserTests.test_data_after_the_trailer_is_refused_at_release) ... ok
+test_every_parser_bound_is_enforced_independently (test_fleet_export.ParserTests.test_every_parser_bound_is_enforced_independently) ... ok
+test_hostile_streams_are_refused (test_fleet_export.ParserTests.test_hostile_streams_are_refused) ... ok
+test_non_utf8_names_stay_bytes (test_fleet_export.ParserTests.test_non_utf8_names_stay_bytes) ... ok
+test_a_writer_that_reappears_during_capture_discards_the_snapshot (test_fleet_export.QuiesceTests.test_a_writer_that_reappears_during_capture_discards_the_snapshot) ... ok
+test_capture_is_refused_before_the_writer_is_proved_dead (test_fleet_export.QuiesceTests.test_capture_is_refused_before_the_writer_is_proved_dead) ... ok
+test_quiescing_is_not_termination (test_fleet_export.QuiesceTests.test_quiescing_is_not_termination) ... ok
+test_each_role_passes_only_with_the_exact_policy (test_fleet_isolation.PolicyTests.test_each_role_passes_only_with_the_exact_policy) ... ok
+test_every_weakened_setting_is_refused (test_fleet_isolation.PolicyTests.test_every_weakened_setting_is_refused) ... ok
+test_missing_or_failing_backend_is_refused (test_fleet_isolation.PolicyTests.test_missing_or_failing_backend_is_refused) ... ok
+test_the_only_mount_is_the_private_data_volume (test_fleet_isolation.PolicyTests.test_the_only_mount_is_the_private_data_volume) ... ok
+test_trial_checks_get_no_inference_relay (test_fleet_isolation.PolicyTests.test_trial_checks_get_no_inference_relay) ... ok
+test_ambiguous_names_and_collisions (test_fleet_paths.PathTests.test_ambiguous_names_and_collisions) ... ok
+test_deletion_and_mode_change_outside_the_lane (test_fleet_paths.PathTests.test_deletion_and_mode_change_outside_the_lane) ... ok
+test_export_bounds (test_fleet_paths.PathTests.test_export_bounds) ... ok
+test_owned_changes_and_run_report_pass (test_fleet_paths.PathTests.test_owned_changes_and_run_report_pass) ... ok
+test_protected_paths_cannot_be_owned_through_ancestors_or_aliases (test_fleet_paths.PathTests.test_protected_paths_cannot_be_owned_through_ancestors_or_aliases) ... ok
+test_rename_from_outside_is_a_refused_deletion (test_fleet_paths.PathTests.test_rename_from_outside_is_a_refused_deletion) ... ok
+test_symlinks_submodules_and_symlink_ancestors (test_fleet_paths.PathTests.test_symlinks_submodules_and_symlink_ancestors) ... ok
+test_a_killed_controller_leaves_the_task_unknown (test_fleet_recovery.ControllerTests.test_a_killed_controller_leaves_the_task_unknown) ... ok
+test_a_signal_at_any_step_publishes_nothing (test_fleet_recovery.ControllerTests.test_a_signal_at_any_step_publishes_nothing) ... ok
+test_a_signal_during_publication (test_fleet_recovery.ControllerTests.test_a_signal_during_publication) ... ok
+test_a_task_branch_moving_during_synthesis_publishes_nothing (test_fleet_recovery.ControllerTests.test_a_task_branch_moving_during_synthesis_publishes_nothing) ... ok
+test_cancellation_interrupts_stalled_phases (test_fleet_recovery.ControllerTests.test_cancellation_interrupts_stalled_phases) ... ok
+test_concurrent_status_cannot_disturb_a_publication (test_fleet_recovery.ControllerTests.test_concurrent_status_cannot_disturb_a_publication) ... ok
+test_crash_on_either_side_of_each_ref_update_resumes (test_fleet_recovery.ControllerTests.test_crash_on_either_side_of_each_ref_update_resumes) ... ok
+test_every_lifecycle_phase_is_bounded (test_fleet_recovery.ControllerTests.test_every_lifecycle_phase_is_bounded) ... ok
+test_failed_collection_blocks_the_task (test_fleet_recovery.ControllerTests.test_failed_collection_blocks_the_task) ... ok
+test_failure_outcomes_are_kept (test_fleet_recovery.ControllerTests.test_failure_outcomes_are_kept) ... ok
+test_identical_synthesis_is_a_noop_and_changed_inputs_run_again (test_fleet_recovery.ControllerTests.test_identical_synthesis_is_a_noop_and_changed_inputs_run_again) ... ok
+test_jobs_counts_every_execution_including_both_lenses (test_fleet_recovery.ControllerTests.test_jobs_counts_every_execution_including_both_lenses) ... ok
+test_missing_output_crashed_reviewer_and_exhausted_rounds_are_nonzero (test_fleet_recovery.ControllerTests.test_missing_output_crashed_reviewer_and_exhausted_rounds_are_nonzero) ... ok
+test_run_exit_and_state_matrix (test_fleet_recovery.ControllerTests.test_run_exit_and_state_matrix) ... ok
+test_unrelated_synthesis_branch_is_not_adopted (test_fleet_recovery.ControllerTests.test_unrelated_synthesis_branch_is_not_adopted) ... ok
+test_worker_failure_is_nonzero_and_publishes_nothing (test_fleet_recovery.ControllerTests.test_worker_failure_is_nonzero_and_publishes_nothing) ... ok
+test_a_descendant_outside_the_group_is_retained_as_unknown (test_fleet_recovery.ProcessTests.test_a_descendant_outside_the_group_is_retained_as_unknown) ... ok
+test_a_double_forked_descendant_is_retained_as_unknown (test_fleet_recovery.ProcessTests.test_a_double_forked_descendant_is_retained_as_unknown) ... ok
+test_leader_exit_still_collects_the_child (test_fleet_recovery.ProcessTests.test_leader_exit_still_collects_the_child) ... ok
+test_signals_cancel_before_waiting_and_leave_a_bystander (test_fleet_recovery.ProcessTests.test_signals_cancel_before_waiting_and_leave_a_bystander) ... ok
+test_threads_see_a_signal_without_the_python_handler (test_fleet_recovery.ProcessTests.test_threads_see_a_signal_without_the_python_handler) ... ok
+test_timeout_collects_a_term_ignoring_child (test_fleet_recovery.ProcessTests.test_timeout_collects_a_term_ignoring_child) ... ok
+test_e01_trial_merge_runs_only_in_the_backend_on_approved_commits (test_fleet_regressions.Regressions.test_e01_trial_merge_runs_only_in_the_backend_on_approved_commits) ... ok
+test_f01_forged_approval_and_rewritten_history (test_fleet_regressions.Regressions.test_f01_forged_approval_and_rewritten_history) ... ok
+test_f02_task_code_and_settings_never_reach_the_host (test_fleet_regressions.Regressions.test_f02_task_code_and_settings_never_reach_the_host) ... ok
+test_f03_approval_does_not_follow_later_changes (test_fleet_regressions.Regressions.test_f03_approval_does_not_follow_later_changes) ... ok
+test_f04_renames_deletions_and_reverted_edits (test_fleet_regressions.Regressions.test_f04_renames_deletions_and_reverted_edits) ... ok
+test_f05_symlinks_are_refused (test_fleet_regressions.Regressions.test_f05_symlinks_are_refused) ... ok
+test_f06_a_change_request_cannot_read_as_approval (test_fleet_regressions.Regressions.test_f06_a_change_request_cannot_read_as_approval) ... ok
+test_f07_reviewer_residue_and_index_flags (test_fleet_regressions.Regressions.test_f07_reviewer_residue_and_index_flags) ... ok
+test_f08_hidden_commits_from_planner_and_synthesizer (test_fleet_regressions.Regressions.test_f08_hidden_commits_from_planner_and_synthesizer) ... ok
+test_f09_unproved_termination_keeps_the_execution (test_fleet_regressions.Regressions.test_f09_unproved_termination_keeps_the_execution) ... ok
+test_f10_signals_stop_executions_before_waiting (test_fleet_regressions.Regressions.test_f10_signals_stop_executions_before_waiting) ... ok
+test_f11_partial_approval_resumes (test_fleet_regressions.Regressions.test_f11_partial_approval_resumes) ... ok
+test_f12_failures_are_nonzero (test_fleet_regressions.Regressions.test_f12_failures_are_nonzero) ... ok
+test_f13_protected_paths_cannot_be_owned (test_fleet_regressions.Regressions.test_f13_protected_paths_cannot_be_owned) ... ok
+test_f14_unchanged_synthesis_succeeds (test_fleet_regressions.Regressions.test_f14_unchanged_synthesis_succeeds) ... ok
+test_a_code_change_and_review_rounds_reset_nothing (test_fleet_retry.CommandTests.test_a_code_change_and_review_rounds_reset_nothing) ... ok
+test_a_concurrent_plan_and_approval_cannot_form_a_cycle (test_fleet_retry.CommandTests.test_a_concurrent_plan_and_approval_cannot_form_a_cycle) ... ok
+test_a_crash_after_reserving_stays_charged (test_fleet_retry.CommandTests.test_a_crash_after_reserving_stays_charged) ... ok
+test_a_crash_during_planner_setup_cannot_skip_the_claim (test_fleet_retry.CommandTests.test_a_crash_during_planner_setup_cannot_skip_the_claim) ... ok
+test_a_longer_cycle_is_refused_before_it_is_written (test_fleet_retry.CommandTests.test_a_longer_cycle_is_refused_before_it_is_written) ... ok
+test_a_planner_exhausted_while_waiting_needs_a_linked_wave (test_fleet_retry.CommandTests.test_a_planner_exhausted_while_waiting_needs_a_linked_wave) ... ok
+test_a_signal_before_reserving_charges_nothing (test_fleet_retry.CommandTests.test_a_signal_before_reserving_charges_nothing) ... ok
+test_a_signal_ends_a_planners_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_planners_state_lock_wait) ... ok
+test_a_signal_ends_a_run_or_state_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_a_run_or_state_lock_wait) ... ok
+test_a_signal_ends_an_approval_lock_wait (test_fleet_retry.CommandTests.test_a_signal_ends_an_approval_lock_wait) ... ok
+test_a_signal_ends_the_lock_wait_without_charging (test_fleet_retry.CommandTests.test_a_signal_ends_the_lock_wait_without_charging) ... ok
+test_a_signal_while_publishing_waits_leaves_the_journal_intact (test_fleet_retry.CommandTests.test_a_signal_while_publishing_waits_leaves_the_journal_intact) ... ok
+test_a_task_unknown_after_a_linked_approval_stops_execution (test_fleet_retry.CommandTests.test_a_task_unknown_after_a_linked_approval_stops_execution) ... ok
+test_a_task_unknown_after_an_unlinked_approval_stops_execution (test_fleet_retry.CommandTests.test_a_task_unknown_after_an_unlinked_approval_stops_execution) ... ok
+test_a_wave_cannot_be_named_twice_by_letter_case (test_fleet_retry.CommandTests.test_a_wave_cannot_be_named_twice_by_letter_case) ... ok
+test_a_wave_unknown_after_an_unlinked_approval_stops_execution (test_fleet_retry.CommandTests.test_a_wave_unknown_after_an_unlinked_approval_stops_execution) ... ok
+test_an_execution_that_never_started_does_not_block (test_fleet_retry.CommandTests.test_an_execution_that_never_started_does_not_block) ... ok
+test_an_exhausted_lens_leaves_the_other_uncharged (test_fleet_retry.CommandTests.test_an_exhausted_lens_leaves_the_other_uncharged) ... ok
+test_an_exhausted_task_needs_a_linked_wave_and_a_new_branch (test_fleet_retry.CommandTests.test_an_exhausted_task_needs_a_linked_wave_and_a_new_branch) ... ok
+test_an_unknown_follows_indirect_lineage (test_fleet_retry.CommandTests.test_an_unknown_follows_indirect_lineage) ... ok
+test_an_unknown_planner_blocks_planning_the_same_goal (test_fleet_retry.CommandTests.test_an_unknown_planner_blocks_planning_the_same_goal) ... ok
+test_an_unknown_task_execution_blocks_a_new_approval (test_fleet_retry.CommandTests.test_an_unknown_task_execution_blocks_a_new_approval) ... ok
+test_an_unknown_wave_execution_blocks_a_new_approval (test_fleet_retry.CommandTests.test_an_unknown_wave_execution_blocks_a_new_approval) ... ok
+test_an_unproved_termination_blocks_the_next_wave (test_fleet_retry.CommandTests.test_an_unproved_termination_blocks_the_next_wave) ... ok
+test_approvals_without_a_sealed_policy_start_nothing (test_fleet_retry.CommandTests.test_approvals_without_a_sealed_policy_start_nothing) ... ok
+test_cancellation_is_rechecked_after_the_lineage_check (test_fleet_retry.CommandTests.test_cancellation_is_rechecked_after_the_lineage_check) ... ok
+test_cancelling_a_queued_execution_leaves_nothing_unknown (test_fleet_retry.CommandTests.test_cancelling_a_queued_execution_leaves_nothing_unknown) ... ok
+test_check_exhaustion_needs_a_linked_wave (test_fleet_retry.CommandTests.test_check_exhaustion_needs_a_linked_wave) ... ok
+test_concurrent_links_cannot_close_a_longer_cycle (test_fleet_retry.CommandTests.test_concurrent_links_cannot_close_a_longer_cycle) ... ok
+test_concurrent_opposite_links_cannot_form_a_cycle (test_fleet_retry.CommandTests.test_concurrent_opposite_links_cannot_form_a_cycle) ... ok
+test_default_of_three_across_separate_invocations (test_fleet_retry.CommandTests.test_default_of_three_across_separate_invocations) ... ok
+test_every_lock_wait_is_bounded (test_fleet_retry.CommandTests.test_every_lock_wait_is_bounded) ... ok
+test_every_role_and_lens_has_its_own_counter (test_fleet_retry.CommandTests.test_every_role_and_lens_has_its_own_counter) ... ok
+test_exhaustion_after_approval_stops_the_other_wave (test_fleet_retry.CommandTests.test_exhaustion_after_approval_stops_the_other_wave) ... ok
+test_exhaustion_follows_tasks_not_unrelated_work (test_fleet_retry.CommandTests.test_exhaustion_follows_tasks_not_unrelated_work) ... ok
+test_failures_and_cancellation_consume_an_attempt (test_fleet_retry.CommandTests.test_failures_and_cancellation_consume_an_attempt) ... ok
+test_planning_cannot_close_a_cycle (test_fleet_retry.CommandTests.test_planning_cannot_close_a_cycle) ... ok
+test_planning_refuses_a_direct_or_longer_cycle (test_fleet_retry.CommandTests.test_planning_refuses_a_direct_or_longer_cycle) ... ok
+test_related_planners_cannot_overlap (test_fleet_retry.CommandTests.test_related_planners_cannot_overlap)
+Hold w1 between planner setup and its charge while w3 tries the same goal. ... ok
+test_renewal_needs_a_reason_and_a_real_wave (test_fleet_retry.CommandTests.test_renewal_needs_a_reason_and_a_real_wave) ... ok
+test_reservation_precedes_preflight (test_fleet_retry.CommandTests.test_reservation_precedes_preflight) ... ok
+test_status_skips_and_unchanged_synthesis_charge_nothing (test_fleet_retry.CommandTests.test_status_skips_and_unchanged_synthesis_charge_nothing) ... ok
+test_synthesis_refuses_before_spending_a_check (test_fleet_retry.CommandTests.test_synthesis_refuses_before_spending_a_check) ... ok
+test_synthesizer_exhaustion_needs_a_linked_wave (test_fleet_retry.CommandTests.test_synthesizer_exhaustion_needs_a_linked_wave) ... ok
+test_the_claim_exists_as_soon_as_the_planner_releases_the_lock (test_fleet_retry.CommandTests.test_the_claim_exists_as_soon_as_the_planner_releases_the_lock) ... ok
+test_the_claim_is_recorded_before_preflight (test_fleet_retry.CommandTests.test_the_claim_is_recorded_before_preflight) ... ok
+test_the_last_attempt_may_still_publish (test_fleet_retry.CommandTests.test_the_last_attempt_may_still_publish) ... ok
+test_the_lock_is_free_during_preflight (test_fleet_retry.CommandTests.test_the_lock_is_free_during_preflight) ... ok
+test_the_lock_wait_is_bounded (test_fleet_retry.CommandTests.test_the_lock_wait_is_bounded) ... ok
+test_the_planner_is_counted_and_its_intent_sealed (test_fleet_retry.CommandTests.test_the_planner_is_counted_and_its_intent_sealed) ... ok
+test_the_sealed_limit_cannot_be_changed_or_set_by_a_manifest (test_fleet_retry.CommandTests.test_the_sealed_limit_cannot_be_changed_or_set_by_a_manifest) ... ok
+test_two_waves_cannot_claim_one_task_at_once (test_fleet_retry.CommandTests.test_two_waves_cannot_claim_one_task_at_once) ... ok
+test_unknown_stays_blocked_with_allowance_left (test_fleet_retry.CommandTests.test_unknown_stays_blocked_with_allowance_left) ... ok
+test_a_group_is_reserved_entirely_or_not_at_all (test_fleet_retry.StoreTests.test_a_group_is_reserved_entirely_or_not_at_all) ... ok
+test_concurrent_reservations_cannot_exceed_the_limit (test_fleet_retry.StoreTests.test_concurrent_reservations_cannot_exceed_the_limit) ... ok
+test_missing_or_legacy_policy_is_refused (test_fleet_retry.StoreTests.test_missing_or_legacy_policy_is_refused) ... ok
+test_only_positive_integers_seal_a_limit (test_fleet_retry.StoreTests.test_only_positive_integers_seal_a_limit) ... ok
+test_reserving_an_execution_again_is_not_charged (test_fleet_retry.StoreTests.test_reserving_an_execution_again_is_not_charged) ... ok
+test_a_branch_that_moves_during_review_is_not_approved (test_fleet_review.ReviewCommandTests.test_a_branch_that_moves_during_review_is_not_approved) ... ok
+test_a_stale_verdict_from_an_earlier_head_is_refused (test_fleet_review.ReviewCommandTests.test_a_stale_verdict_from_an_earlier_head_is_refused) ... ok
+test_an_approval_that_drifts_during_review_publishes_nothing (test_fleet_review.ReviewCommandTests.test_an_approval_that_drifts_during_review_publishes_nothing) ... ok
+test_wrong_or_malformed_verdicts_publish_nothing (test_fleet_review.ReviewCommandTests.test_wrong_or_malformed_verdicts_publish_nothing) ... ok
+test_a_verdict_inside_the_body_has_no_effect (test_fleet_review.ReviewTests.test_a_verdict_inside_the_body_has_no_effect) ... ok
+test_every_lens_is_required_once (test_fleet_review.ReviewTests.test_every_lens_is_required_once) ... ok
+test_malformed_or_mismatched_output_is_refused (test_fleet_review.ReviewTests.test_malformed_or_mismatched_output_is_refused) ... ok
+test_valid (test_fleet_review.ReviewTests.test_valid) ... ok
+test_failed_check_publishes_nothing (test_fleet_roles.RoleTests.test_failed_check_publishes_nothing) ... ok
+test_planner (test_fleet_roles.RoleTests.test_planner) ... ok
+test_reviewer (test_fleet_roles.RoleTests.test_reviewer) ... ok
+test_synthesizer (test_fleet_roles.RoleTests.test_synthesizer) ... ok
+test_synthesizer_receives_the_approved_sources (test_fleet_roles.RoleTests.test_synthesizer_receives_the_approved_sources) ... ok
+test_unavailable_isolation_starts_nothing (test_fleet_roles.RoleTests.test_unavailable_isolation_starts_nothing) ... ok
+test_worker_metadata_and_residue (test_fleet_roles.RoleTests.test_worker_metadata_and_residue) ... ok
+test_a_plan_branch_moving_during_approval_cannot_swap_the_plan (test_fleet_state.ApprovalTests.test_a_plan_branch_moving_during_approval_cannot_swap_the_plan) ... ok
+test_any_wave_level_change_is_refused (test_fleet_state.ApprovalTests.test_any_wave_level_change_is_refused) ... ok
+test_changed_ownership_plan_lens_or_base_is_refused (test_fleet_state.ApprovalTests.test_changed_ownership_plan_lens_or_base_is_refused) ... ok
+test_concurrent_approvals_serialize (test_fleet_state.ApprovalTests.test_concurrent_approvals_serialize) ... ok
+test_interruption_at_each_durable_step_resumes (test_fleet_state.ApprovalTests.test_interruption_at_each_durable_step_resumes) ... ok
+test_skipped_tasks_can_be_approved_later (test_fleet_state.ApprovalTests.test_skipped_tasks_can_be_approved_later) ... ok
+test_unrelated_branch_is_not_adopted (test_fleet_state.ApprovalTests.test_unrelated_branch_is_not_adopted) ... ok
+test_round_trip_and_tamper (test_fleet_state.StoreTests.test_round_trip_and_tamper) ... ok
+test_symlinked_record_and_directory_are_refused (test_fleet_state.StoreTests.test_symlinked_record_and_directory_are_refused) ... ok
+test_a_blocked_client_process_and_its_children_are_ended (test_fleet_validation.CaptureDeadlineTests.test_a_blocked_client_process_and_its_children_are_ended) ... /opt/homebrew/Cellar/python@3.14/3.14.7/Frameworks/Python.framework/Versions/3.14/lib/python3.14/unittest/case.py:615: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpi9x5to43/evidence-process/probe.lock' mode='a' encoding='UTF-8'>
+  result = method()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_a_response_that_stalls_midway_is_ended_at_the_capture_limit (test_fleet_validation.CaptureDeadlineTests.test_a_response_that_stalls_midway_is_ended_at_the_capture_limit) ... ok
+test_a_stream_that_never_ends_publishes_nothing (test_fleet_validation.CaptureDeadlineTests.test_a_stream_that_never_ends_publishes_nothing) ... ok
+test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.FixtureBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path) ... ok
+test_the_committed_fixture_is_named_by_digest_and_repository_path (test_fleet_validation.FixtureBindingTests.test_the_committed_fixture_is_named_by_digest_and_repository_path) ... ok
+test_the_digest_is_of_the_bytes_that_were_parsed (test_fleet_validation.FixtureBindingTests.test_the_digest_is_of_the_bytes_that_were_parsed) ... ok
+test_a_kill_late_in_the_run_is_still_recovered (test_fleet_validation.InterruptionTests.test_a_kill_late_in_the_run_is_still_recovered)
+Names must stay unique after removals, or the journal is ambiguous. ... ok
+test_a_killed_probe_is_recovered_by_recorded_identity (test_fleet_validation.InterruptionTests.test_a_killed_probe_is_recovered_by_recorded_identity) ... ok
+test_a_termination_signal_at_any_boundary_cleans_up_and_reports (test_fleet_validation.InterruptionTests.test_a_termination_signal_at_any_boundary_cleans_up_and_reports) ... ok
+test_an_outside_signal_ends_a_probe_blocked_on_the_stream (test_fleet_validation.InterruptionTests.test_an_outside_signal_ends_a_probe_blocked_on_the_stream) ... ok
+test_an_unreadable_daemon_keeps_everything (test_fleet_validation.InterruptionTests.test_an_unreadable_daemon_keeps_everything) ... ok
+test_further_signals_do_not_interrupt_cleanup (test_fleet_validation.InterruptionTests.test_further_signals_do_not_interrupt_cleanup) ... ok
+test_recovery_interrupted_or_killed_can_be_run_again (test_fleet_validation.InterruptionTests.test_recovery_interrupted_or_killed_can_be_run_again) ... ok
+test_recovery_never_removes_what_it_cannot_prove_is_its_own (test_fleet_validation.InterruptionTests.test_recovery_never_removes_what_it_cannot_prove_is_its_own) ... ok
+test_recovery_refuses_before_docker_when_it_cannot_be_trusted (test_fleet_validation.InterruptionTests.test_recovery_refuses_before_docker_when_it_cannot_be_trusted) ... ok
+test_a_policy_option_is_refused_before_docker (test_fleet_validation.PolicyBindingTests.test_a_policy_option_is_refused_before_docker) ... ok
+test_an_edit_after_the_read_changes_neither_limits_nor_digest (test_fleet_validation.PolicyBindingTests.test_an_edit_after_the_read_changes_neither_limits_nor_digest) ... ok
+test_changed_contents_change_the_digest_and_leak_no_host_path (test_fleet_validation.PolicyBindingTests.test_changed_contents_change_the_digest_and_leak_no_host_path) ... ok
+test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once (test_fleet_validation.PolicyBindingTests.test_the_command_records_the_committed_bytes_it_parsed_and_reads_them_once) ... ok
+test_a_daemon_failure_at_any_call_never_passes_or_leaks_silently (test_fleet_validation.ProbeTests.test_a_daemon_failure_at_any_call_never_passes_or_leaks_silently) ... ok
+test_a_failed_expectation_fails_the_probe_and_cleans_up (test_fleet_validation.ProbeTests.test_a_failed_expectation_fails_the_probe_and_cleans_up) ... ok
+test_a_leftover_fails_a_run_whose_checks_all_passed (test_fleet_validation.ProbeTests.test_a_leftover_fails_a_run_whose_checks_all_passed) ... ok
+test_a_lost_create_reply_is_reconciled (test_fleet_validation.ProbeTests.test_a_lost_create_reply_is_reconciled) ... ok
+test_a_resource_that_is_not_provably_ours_is_never_removed (test_fleet_validation.ProbeTests.test_a_resource_that_is_not_provably_ours_is_never_removed) ... ok
+test_a_writer_running_as_another_user_fails_the_probe (test_fleet_validation.ProbeTests.test_a_writer_running_as_another_user_fails_the_probe) ... ok
+test_an_unstoppable_writer_is_retained_and_reported (test_fleet_validation.ProbeTests.test_an_unstoppable_writer_is_retained_and_reported) ... ok
+test_every_case_passes_and_only_owned_resources_are_removed (test_fleet_validation.ProbeTests.test_every_case_passes_and_only_owned_resources_are_removed) ... ok
+test_a_completed_run_reconciles_every_intent_and_removes_nothing (test_fleet_validation.ReconciliationTests.test_a_completed_run_reconciles_every_intent_and_removes_nothing) ... ok
+test_a_forged_removal_does_not_hide_a_resource (test_fleet_validation.ReconciliationTests.test_a_forged_removal_does_not_hide_a_resource) ... ok
+test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported (test_fleet_validation.ReconciliationTests.test_a_forged_removal_over_a_resource_that_cannot_be_proved_stays_reported) ... ok
+test_a_forged_removal_with_an_unreadable_daemon_is_not_success (test_fleet_validation.ReconciliationTests.test_a_forged_removal_with_an_unreadable_daemon_is_not_success) ... ok
+test_impossible_and_malformed_sequences_refuse_before_docker (test_fleet_validation.ReconciliationTests.test_impossible_and_malformed_sequences_refuse_before_docker) ... ok
+test_recovery_after_a_torn_line_can_be_repeated (test_fleet_validation.ReconciliationTests.test_recovery_after_a_torn_line_can_be_repeated) ... ok
+test_removal_before_any_create_reply_is_refused (test_fleet_validation.ReconciliationTests.test_removal_before_any_create_reply_is_refused) ... ok
+test_a_remote_context_or_other_runtime_creates_nothing (test_fleet_validation.RefusalTests.test_a_remote_context_or_other_runtime_creates_nothing) ... ok
+test_an_unapproved_policy_and_unpinned_versions_each_refuse (test_fleet_validation.RefusalTests.test_an_unapproved_policy_and_unpinned_versions_each_refuse) ... ok
+test_evidence_is_never_overwritten (test_fleet_validation.RefusalTests.test_evidence_is_never_overwritten) ... ok
+test_the_default_command_cannot_reach_docker (test_fleet_validation.RefusalTests.test_the_default_command_cannot_reach_docker) ... ok
+test_without_the_acknowledgment_nothing_happens (test_fleet_validation.RefusalTests.test_without_the_acknowledgment_nothing_happens) ... ok
+test_every_writer_in_the_fixture_is_covered_here (test_fleet_validation.WriterSourceTests.test_every_writer_in_the_fixture_is_covered_here) ... ok
+test_inodes_reports_the_files_made_before_the_failure (test_fleet_validation.WriterSourceTests.test_inodes_reports_the_files_made_before_the_failure) ... ok
+test_marker_sees_only_its_own_volume_and_reports_a_shared_one (test_fleet_validation.WriterSourceTests.test_marker_sees_only_its_own_volume_and_reports_a_shared_one) ... ok
+test_size_reports_no_error_when_the_limit_never_applies (test_fleet_validation.WriterSourceTests.test_size_reports_no_error_when_the_limit_never_applies) ... ok
+test_size_reports_the_bytes_written_before_the_failure (test_fleet_validation.WriterSourceTests.test_size_reports_the_bytes_written_before_the_failure) ... ok
+test_snapshot_fails_on_an_interface_whose_flags_cannot_be_read (test_fleet_validation.WriterSourceTests.test_snapshot_fails_on_an_interface_whose_flags_cannot_be_read) ... ok
+test_snapshot_follows_interface_links_as_sysfs_lays_them_out (test_fleet_validation.WriterSourceTests.test_snapshot_follows_interface_links_as_sysfs_lays_them_out) ... snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp3eh28vla/sys/class/net/eth0/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp3eh28vla/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_snapshot_reports_each_broken_boundary (test_fleet_validation.WriterSourceTests.test_snapshot_reports_each_broken_boundary) ... snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp20mztvs9/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp20mztvs9/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp20mztvs9/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp20mztvs9/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp20mztvs9/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmp20mztvs9/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_snapshot_still_reports_another_interface_that_is_up (test_fleet_validation.WriterSourceTests.test_snapshot_still_reports_another_interface_that_is_up) ... snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmptfcj5o5u/sys/class/net/eth0/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmptfcj5o5u/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_snapshot_writes_the_expected_files_and_reports_a_contained_writer (test_fleet_validation.WriterSourceTests.test_snapshot_writes_the_expected_files_and_reports_a_contained_writer) ... snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpbsh803wr/sys/class/net/tunl0/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+snapshot:25: ResourceWarning: unclosed file <_io.TextIOWrapper name='/var/folders/rs/w080hsd90pj8wp4ysx2_rpxw0000gn/T/tmpbsh803wr/sys/class/net/lo/flags' mode='r' encoding='UTF-8'>
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+
+----------------------------------------------------------------------
+Ran 222 tests in 372.803s
+
+OK
+[exit 0]
